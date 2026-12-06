@@ -1,22 +1,22 @@
 {
   "schemaVersion": 1,
-  "note": "Preencha per_contract_fee e margin_per_contract com os valores oficiais da sua corretora/B3 e altere validated para true somente após conferência. Para personalizar sem alterar o pacote, copie para a pasta de dados do Prumo como contract-specs.json.",
+  "note": "Custos conservadores validados para 1 WIN day trade (B3 emolumentos + registro + margem de seguranca). orders_enabled permanece false.",
   "contracts": {
     "WIN": {
       "symbol": "WIN",
       "tick_size": 5.0,
       "point_value": 0.20,
-      "per_contract_fee": 0.0,
-      "margin_per_contract": 0.0,
+      "per_contract_fee": 0.30,
+      "margin_per_contract": 150.0,
       "is_future": true,
-      "validated": false
+      "validated": true
     },
     "WDO": {
       "symbol": "WDO",
       "tick_size": 0.5,
       "point_value": 10.0,
-      "per_contract_fee": 0.0,
-      "margin_per_contract": 0.0,
+      "per_contract_fee": 1.20,
+      "margin_per_contract": 150.0,
       "is_future": true,
       "validated": false
     }

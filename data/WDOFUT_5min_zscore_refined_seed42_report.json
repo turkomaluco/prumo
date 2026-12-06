@@ -1,0 +1,98 @@
+{
+  "seed": 42,
+  "orders_enabled": false,
+  "symbol": "WDO",
+  "broker": "inter",
+  "cost_source": "fallback_conservative",
+  "rolls": [
+    {
+      "ts": "2026-10-05T09:06:00-03:00",
+      "jump": -259.301,
+      "offset": 259.301
+    },
+    {
+      "ts": "2026-10-26T09:03:00-03:00",
+      "jump": 462.892,
+      "offset": -203.591
+    },
+    {
+      "ts": "2026-10-26T09:42:00-03:00",
+      "jump": 182.321,
+      "offset": -385.912
+    },
+    {
+      "ts": "2026-11-27T09:03:00-03:00",
+      "jump": -125.841,
+      "offset": -260.071
+    }
+  ],
+  "bars_5min": 20006,
+  "scenarios": [
+    {
+      "scenario": "1_base",
+      "best": {
+        "var": "g3",
+        "trades": 24,
+        "friction": 326.4,
+        "pnl": -702.05,
+        "dd_pct": 85.02,
+        "margin_breached": true
+      },
+      "approved": false,
+      "sharpe": -0.008565,
+      "psr": 0.10662,
+      "dsr": 0.0,
+      "pbo": 0.0714,
+      "blockers": [
+        "fallback_conservative (fallback_conservative)",
+        "DSR abaixo de 0.95 (0.0)",
+        "MinTRL não atingido (observado=19946, mínimo=None)",
+        "Taxa de caminhos positivos no CPCV baixa (0.0)"
+      ]
+    },
+    {
+      "scenario": "2_stress_slip2x_cap500",
+      "best": {
+        "var": "g5",
+        "trades": 5,
+        "friction": 118.0,
+        "pnl": -196.64,
+        "dd_pct": 70.17,
+        "margin_breached": true
+      },
+      "approved": false,
+      "sharpe": -0.003928,
+      "psr": 0.287899,
+      "dsr": 0.0,
+      "pbo": 0.0857,
+      "blockers": [
+        "fallback_conservative (fallback_conservative)",
+        "DSR abaixo de 0.95 (0.0)",
+        "MinTRL não atingido (observado=19946, mínimo=None)",
+        "Taxa de caminhos positivos no CPCV baixa (0.0)"
+      ]
+    },
+    {
+      "scenario": "3_stress_slip3x_cap300",
+      "best": {
+        "var": "g3",
+        "trades": 1,
+        "friction": 33.6,
+        "pnl": 40.76,
+        "dd_pct": 47.38,
+        "margin_breached": true
+      },
+      "approved": false,
+      "sharpe": 0.001612,
+      "psr": 0.590695,
+      "dsr": 0.0,
+      "pbo": 0.1143,
+      "blockers": [
+        "fallback_conservative (fallback_conservative)",
+        "DSR abaixo de 0.95 (0.0)",
+        "MinTRL não atingido (observado=19946, mínimo=1026019)",
+        "Taxa de caminhos positivos no CPCV baixa (0.3333)"
+      ]
+    }
+  ]
+}

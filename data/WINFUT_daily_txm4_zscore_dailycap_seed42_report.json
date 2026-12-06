@@ -1,0 +1,225 @@
+{
+  "seed": 42,
+  "orders_enabled": false,
+  "aggregation": "daily_session_txm4",
+  "scenarios": [
+    {
+      "scenario": "1_base",
+      "capital_per_contract_brl": 1000.0,
+      "slippage_pts": 5.0,
+      "orders_enabled": false,
+      "matrix_shape_txm": [
+        178,
+        4
+      ],
+      "best_candidate": {
+        "trading_days": 178,
+        "closed_trades": 482,
+        "daily_cap_triggers": 20,
+        "daily_cap_brl": 150.0,
+        "friction_paid_brl": 771.2,
+        "net_pnl_brl": 2830.2,
+        "net_return_pct": 283.02,
+        "max_drawdown_pct": 28.84,
+        "margin_call_breached": false,
+        "variation": "dc15_lb18_z215_zx02_std95_cd3_st220_tg320"
+      },
+      "validation_raw": {
+        "approved": false,
+        "blockers": [
+          "DSR abaixo de 0.95 (0.0)",
+          "PBO elevado (0.4857)"
+        ],
+        "psr": {
+          "n": 178,
+          "sharpe": 0.12611,
+          "benchmark_sr": 0.0,
+          "skew": 0.497305,
+          "kurtosis": 3.048073,
+          "z_score": 1.725522,
+          "psr": 0.957783
+        },
+        "dsr": {
+          "n": 178,
+          "sharpe": 0.12611,
+          "benchmark_sr": 0.526061,
+          "skew": 0.497305,
+          "kurtosis": 3.048073,
+          "z_score": -5.472428,
+          "psr": 0.0,
+          "n_trials": 4,
+          "expected_max_sr": 0.526061,
+          "dsr": 0.0
+        },
+        "min_trl": {
+          "min_trl": 162,
+          "observed_n": 178,
+          "sufficient": true,
+          "confidence": 0.95
+        },
+        "cpcv": {
+          "n_paths": 15,
+          "mean_oos_sharpe": 0.122256,
+          "median_oos_sharpe": 0.13832,
+          "min_oos_sharpe": -0.026199,
+          "positive_path_rate": 0.9333
+        },
+        "pbo": {
+          "pbo": 0.4857,
+          "combinations_evaluated": 70,
+          "n_models": 4,
+          "n_subperiods": 8,
+          "mean_logit": 0.0116,
+          "overfitting_risk": "MODERADO"
+        },
+        "orders_enabled": false
+      }
+    },
+    {
+      "scenario": "2_stress_slip2x_cap500",
+      "capital_per_contract_brl": 500.0,
+      "slippage_pts": 10.0,
+      "orders_enabled": false,
+      "matrix_shape_txm": [
+        178,
+        4
+      ],
+      "best_candidate": {
+        "trading_days": 178,
+        "closed_trades": 421,
+        "daily_cap_triggers": 67,
+        "daily_cap_brl": 75.0,
+        "friction_paid_brl": 1094.6,
+        "net_pnl_brl": 1339.4,
+        "net_return_pct": 267.88,
+        "max_drawdown_pct": 43.77,
+        "margin_call_breached": false,
+        "variation": "dc15_lb18_z215_zx02_std95_cd3_st220_tg320"
+      },
+      "validation_raw": {
+        "approved": false,
+        "blockers": [
+          "DSR abaixo de 0.95 (0.0)",
+          "MinTRL não atingido (observado=178, mínimo=662)",
+          "PBO elevado (0.5)"
+        ],
+        "psr": {
+          "n": 178,
+          "sharpe": 0.062424,
+          "benchmark_sr": 0.0,
+          "skew": 0.82027,
+          "kurtosis": 3.273582,
+          "z_score": 0.851615,
+          "psr": 0.802786
+        },
+        "dsr": {
+          "n": 178,
+          "sharpe": 0.062424,
+          "benchmark_sr": 0.526061,
+          "skew": 0.82027,
+          "kurtosis": 3.273582,
+          "z_score": -6.325177,
+          "psr": 0.0,
+          "n_trials": 4,
+          "expected_max_sr": 0.526061,
+          "dsr": 0.0
+        },
+        "min_trl": {
+          "min_trl": 662,
+          "observed_n": 178,
+          "sufficient": false,
+          "confidence": 0.95
+        },
+        "cpcv": {
+          "n_paths": 15,
+          "mean_oos_sharpe": 0.056349,
+          "median_oos_sharpe": 0.059466,
+          "min_oos_sharpe": -0.069244,
+          "positive_path_rate": 0.8
+        },
+        "pbo": {
+          "pbo": 0.5,
+          "combinations_evaluated": 70,
+          "n_models": 4,
+          "n_subperiods": 8,
+          "mean_logit": -0.3643,
+          "overfitting_risk": "ALTO"
+        },
+        "orders_enabled": false
+      }
+    },
+    {
+      "scenario": "3_stress_slip3x_cap300",
+      "capital_per_contract_brl": 300.0,
+      "slippage_pts": 15.0,
+      "orders_enabled": false,
+      "matrix_shape_txm": [
+        178,
+        4
+      ],
+      "best_candidate": {
+        "trading_days": 178,
+        "closed_trades": 356,
+        "daily_cap_triggers": 94,
+        "daily_cap_brl": 45.0,
+        "friction_paid_brl": 1281.6,
+        "net_pnl_brl": 891.0,
+        "net_return_pct": 297.0,
+        "max_drawdown_pct": 62.15,
+        "margin_call_breached": false,
+        "variation": "dc15_lb18_z215_zx02_std95_cd3_st220_tg320"
+      },
+      "validation_raw": {
+        "approved": false,
+        "blockers": [
+          "DSR abaixo de 0.95 (0.0)",
+          "MinTRL não atingido (observado=178, mínimo=1274)",
+          "PBO elevado (0.5857)"
+        ],
+        "psr": {
+          "n": 178,
+          "sharpe": 0.0451,
+          "benchmark_sr": 0.0,
+          "skew": 1.000493,
+          "kurtosis": 3.807415,
+          "z_score": 0.613569,
+          "psr": 0.73025
+        },
+        "dsr": {
+          "n": 178,
+          "sharpe": 0.0451,
+          "benchmark_sr": 0.526061,
+          "skew": 1.000493,
+          "kurtosis": 3.807415,
+          "z_score": -6.543327,
+          "psr": 0.0,
+          "n_trials": 4,
+          "expected_max_sr": 0.526061,
+          "dsr": 0.0
+        },
+        "min_trl": {
+          "min_trl": 1274,
+          "observed_n": 178,
+          "sufficient": false,
+          "confidence": 0.95
+        },
+        "cpcv": {
+          "n_paths": 15,
+          "mean_oos_sharpe": 0.040726,
+          "median_oos_sharpe": 0.054095,
+          "min_oos_sharpe": -0.150826,
+          "positive_path_rate": 0.6
+        },
+        "pbo": {
+          "pbo": 0.5857,
+          "combinations_evaluated": 70,
+          "n_models": 4,
+          "n_subperiods": 8,
+          "mean_logit": -0.644,
+          "overfitting_risk": "ALTO"
+        },
+        "orders_enabled": false
+      }
+    }
+  ]
+}

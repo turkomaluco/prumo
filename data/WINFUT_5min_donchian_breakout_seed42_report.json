@@ -1,0 +1,91 @@
+{
+  "seed": 42,
+  "orders_enabled": false,
+  "strategy_family": "donchian_channel_breakout",
+  "scenarios": [
+    {
+      "scenario": "1_base",
+      "capital_per_contract_brl": 1000.0,
+      "slippage_pts": 5.0,
+      "orders_enabled": false,
+      "best_candidate": {
+        "closed_trades": 24,
+        "friction_paid_brl": 38.4,
+        "net_pnl_brl": -698.0,
+        "net_return_pct": -69.8,
+        "max_drawdown_pct": 91.02,
+        "margin_call_breached": true,
+        "variation": "db_w24_buf40_min260_st350_tg700"
+      },
+      "validation": {
+        "approved": false,
+        "blockers": [
+          "DSR abaixo de 0.95 (0.0)",
+          "MinTRL não atingido (observado=19999, mínimo=None)",
+          "Taxa de caminhos positivos no CPCV baixa (0.0)"
+        ],
+        "sharpe": -0.007641,
+        "psr": 0.139158,
+        "dsr": 0.0,
+        "pbo": 0.2286,
+        "min_trl_sufficient": false
+      }
+    },
+    {
+      "scenario": "2_stress_slip2x_cap500",
+      "capital_per_contract_brl": 500.0,
+      "slippage_pts": 10.0,
+      "orders_enabled": false,
+      "best_candidate": {
+        "closed_trades": 26,
+        "friction_paid_brl": 67.6,
+        "net_pnl_brl": -203.6,
+        "net_return_pct": -40.72,
+        "max_drawdown_pct": 87.14,
+        "margin_call_breached": true,
+        "variation": "db_w24_buf30_min240_st300_tg650"
+      },
+      "validation": {
+        "approved": false,
+        "blockers": [
+          "DSR abaixo de 0.95 (0.0)",
+          "MinTRL não atingido (observado=19999, mínimo=None)",
+          "Taxa de caminhos positivos no CPCV baixa (0.0)"
+        ],
+        "sharpe": -0.002356,
+        "psr": 0.369684,
+        "dsr": 0.0,
+        "pbo": 0.2286,
+        "min_trl_sufficient": false
+      }
+    },
+    {
+      "scenario": "3_stress_slip3x_cap300",
+      "capital_per_contract_brl": 300.0,
+      "slippage_pts": 15.0,
+      "orders_enabled": false,
+      "best_candidate": {
+        "closed_trades": 16,
+        "friction_paid_brl": 57.6,
+        "net_pnl_brl": -44.6,
+        "net_return_pct": -14.87,
+        "max_drawdown_pct": 81.46,
+        "margin_call_breached": true,
+        "variation": "db_w24_buf30_min240_st300_tg650"
+      },
+      "validation": {
+        "approved": false,
+        "blockers": [
+          "DSR abaixo de 0.95 (0.0)",
+          "MinTRL não atingido (observado=19999, mínimo=None)",
+          "Taxa de caminhos positivos no CPCV baixa (0.0)"
+        ],
+        "sharpe": -0.00063,
+        "psr": 0.464554,
+        "dsr": 0.0,
+        "pbo": 0.2286,
+        "min_trl_sufficient": false
+      }
+    }
+  ]
+}

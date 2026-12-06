@@ -240,3 +240,301 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+
+# === WIN INTRADAY VALIDATED STRATEGY ===
+def _ema_series(values: list[float], period: int) -> list[float]:
+    if not values:
+        return []
+    alpha = 2.0 / (period + 1.0)
+    out = [float(values[0])]
+    for val in values[1:]:
+        out.append(alpha * float(val) + (1.0 - alpha) * out[-1])
+    return out
+
+
+def _in_hhmm_window(timestamp: str, start_hhmm: str, end_hhmm: str) -> bool:
+    if len(timestamp) < 16:
+        return True
+    hhmm = timestamp[11:16]
+    return start_hhmm <= hhmm <= end_hhmm
+
+
+def normalize_bar_volatility_pct(
+    open_price: float,
+    high_price: float,
+    low_price: float,
+    close_price: float,
+    *,
+    is_aggregated: bool = False,
+    tick_size: float = 5.0,
+    max_pct: float = 0.25,
+) -> float:
+    ref = max(abs(close_price), abs(open_price), 1e-9)
+    raw_range = max(0.0, high_price - low_price)
+    if is_aggregated:
+        effective_span = min(raw_range * 0.15, max(tick_size, abs(close_price - open_price)))
+    else:
+        effective_span = min(raw_range, max(tick_size, abs(close_price - open_price)))
+    pct = (effective_span / ref) * 100.0
+    return round(min(max_pct, max(0.0, pct)), 6)
+
+
+def resample_ohlcv_bars(bars: list[dict], factor: int) -> list[dict]:
+    if factor <= 1:
+        return [
+            {
+                **bar,
+                "volatility_pct": normalize_bar_volatility_pct(
+                    float(bar["open"]),
+                    float(bar["high"]),
+                    float(bar["low"]),
+                    float(bar["close"]),
+                    is_aggregated=False,
+                ),
+            }
+            for bar in bars
+        ]
+    resampled: list[dict] = []
+    for idx in range(0, len(bars) - factor + 1, factor):
+        chunk = bars[idx : idx + factor]
+        o = float(chunk[0]["open"])
+        c = float(chunk[-1]["close"])
+        h = max(float(b["high"]) for b in chunk)
+        l = min(float(b["low"]) for b in chunk)
+        vol = sum(float(b.get("volume", 0.0) or 0.0) for b in chunk)
+        resampled.append(
+            {
+                "timestamp": str(chunk[-1]["timestamp"]),
+                "open": o,
+                "high": h,
+                "low": l,
+                "close": c,
+                "volume": vol,
+                "volatility_pct": normalize_bar_volatility_pct(o, h, l, c, is_aggregated=True),
+            }
+        )
+    return resampled
+
+
+def _signals_tarde_meanrev_5m(
+    bars5: list[dict],
+    *,
+    z_thresh: float = 2.2,
+    stop_atr: float = 1.5,
+    payoff_r: float = 1.5,
+    stop_cap_pts: float = 250.0,
+    start_hhmm: str = "13:00",
+    end_hhmm: str = "16:15",
+) -> list[dict]:
+    if len(bars5) < 27:
+        return []
+    closes = [float(b["close"]) for b in bars5]
+    trs = [
+        max(
+            float(bars5[i]["high"]) - float(bars5[i]["low"]),
+            abs(float(bars5[i]["high"]) - closes[i - 1]),
+            abs(float(bars5[i]["low"]) - closes[i - 1]),
+        )
+        for i in range(1, len(bars5))
+    ]
+    signals: list[dict] = []
+    for i in range(25, len(bars5) - 1):
+        ts = str(bars5[i]["timestamp"])
+        if not _in_hhmm_window(ts, start_hhmm, end_hhmm):
+            continue
+        window = closes[i - 20 : i]
+        sma = sum(window) / 20.0
+        std = (sum((x - sma) ** 2 for x in window) / 20.0) ** 0.5
+        atr = max(1e-6, sum(trs[i - 14 : i]) / 14.0)
+        if std <= 0.0:
+            continue
+        z = (closes[i] - sma) / std
+        risk_pts = min(stop_atr * atr, stop_cap_pts)
+        reward_pts = risk_pts * payoff_r
+        o = float(bars5[i]["open"])
+        h = float(bars5[i]["high"])
+        l = float(bars5[i]["low"])
+        c = closes[i]
+        bar_rng = h - l
+        if z <= -z_thresh and c > o and (c - o) >= 0.3 * bar_rng:
+            signals.append(
+                {
+                    "bar_index": i,
+                    "timestamp": ts,
+                    "side": "compra",
+                    "stop_price": c - risk_pts,
+                    "target_price": c + reward_pts,
+                    "source": "win_5m_tarde_meanrev",
+                }
+            )
+        elif z >= z_thresh and c < o and (o - c) >= 0.3 * bar_rng:
+            signals.append(
+                {
+                    "bar_index": i,
+                    "timestamp": ts,
+                    "side": "venda",
+                    "stop_price": c + risk_pts,
+                    "target_price": c - reward_pts,
+                    "source": "win_5m_tarde_meanrev",
+                }
+            )
+    return signals
+
+
+def _signals_manha_pullback_15m(
+    bars15: list[dict],
+    *,
+    stop_atr: float = 1.5,
+    payoff_r: float = 1.5,
+    stop_cap_pts: float = 250.0,
+    slope_thresh: float = 0.8,
+    start_hhmm: str = "09:30",
+    end_hhmm: str = "12:00",
+) -> list[dict]:
+    if len(bars15) < 42:
+        return []
+    closes = [float(b["close"]) for b in bars15]
+    ema_fast = _ema_series(closes, 9)
+    ema_slow = _ema_series(closes, 34)
+    trs = [
+        max(
+            float(bars15[i]["high"]) - float(bars15[i]["low"]),
+            abs(float(bars15[i]["high"]) - closes[i - 1]),
+            abs(float(bars15[i]["low"]) - closes[i - 1]),
+        )
+        for i in range(1, len(bars15))
+    ]
+    signals: list[dict] = []
+    for i in range(40, len(bars15) - 1):
+        ts = str(bars15[i]["timestamp"])
+        if not _in_hhmm_window(ts, start_hhmm, end_hhmm):
+            continue
+        atr = max(1e-6, sum(trs[i - 14 : i]) / 14.0)
+        slope = (ema_slow[i] - ema_slow[i - 6]) / atr
+        risk_pts = min(stop_atr * atr, stop_cap_pts)
+        reward_pts = risk_pts * payoff_r
+        o = float(bars15[i]["open"])
+        c = closes[i]
+        if (
+            ema_fast[i] > ema_slow[i]
+            and slope > slope_thresh
+            and closes[i - 1] <= ema_fast[i - 1]
+            and c > ema_fast[i]
+            and c > o
+        ):
+            signals.append(
+                {
+                    "bar_index": i,
+                    "timestamp": ts,
+                    "side": "compra",
+                    "stop_price": c - risk_pts,
+                    "target_price": c + reward_pts,
+                    "source": "win_15m_manha_pullback",
+                }
+            )
+        elif (
+            ema_fast[i] < ema_slow[i]
+            and slope < -slope_thresh
+            and closes[i - 1] >= ema_fast[i - 1]
+            and c < ema_fast[i]
+            and c < o
+        ):
+            signals.append(
+                {
+                    "bar_index": i,
+                    "timestamp": ts,
+                    "side": "venda",
+                    "stop_price": c + risk_pts,
+                    "target_price": c - reward_pts,
+                    "source": "win_15m_manha_pullback",
+                }
+            )
+    return signals
+
+
+def apply_intraday_risk_guards(
+    trades: list[dict],
+    *,
+    daily_max_loss_brl: float = 75.0,
+    initial_capital: float = 1000.0,
+    allow_overlap: bool = False,
+    allow_overnight: bool = False,
+) -> dict:
+    ordered = sorted(trades, key=lambda item: str(item.get("entry_time", "")))
+    filtered: list[dict] = []
+    last_exit = ""
+    for trade in ordered:
+        entry_ts = str(trade.get("entry_time", ""))
+        exit_ts = str(trade.get("exit_time", ""))
+        if not allow_overnight and entry_ts[:10] != exit_ts[:10]:
+            continue
+        if not allow_overlap and last_exit and entry_ts < last_exit:
+            continue
+        filtered.append(trade)
+        if exit_ts:
+            last_exit = exit_ts
+
+    by_day: dict[str, list[dict]] = {}
+    for trade in filtered:
+        day = str(trade.get("entry_time", ""))[:10] or "unknown"
+        by_day.setdefault(day, []).append(trade)
+
+    kept: list[dict] = []
+    for day in sorted(by_day.keys()):
+        day_pnl = 0.0
+        for trade in by_day[day]:
+            if day_pnl <= -abs(daily_max_loss_brl):
+                break
+            kept.append(trade)
+            day_pnl += float(trade.get("net_pnl", 0.0))
+
+    equity = float(initial_capital)
+    peak = equity
+    max_dd = 0.0
+    for trade in kept:
+        equity += float(trade.get("net_pnl", 0.0))
+        peak = max(peak, equity)
+        max_dd = max(max_dd, peak - equity)
+
+    return {
+        "trades": kept,
+        "trades_count": len(kept),
+        "net_pnl": round(equity - float(initial_capital), 2),
+        "final_equity": round(equity, 2),
+        "max_drawdown_brl": round(max_dd, 2),
+        "orders_enabled": False,
+    }
+
+
+def generate_win_intraday_signals(
+    bars_1m: list[dict],
+    *,
+    stop_cap_pts: float = 250.0,
+    payoff_r: float = 1.5,
+    z_thresh: float = 2.2,
+    slope_thresh: float = 0.8,
+) -> dict[str, list[dict]]:
+    bars5 = resample_ohlcv_bars(bars_1m, 5)
+    bars15 = resample_ohlcv_bars(bars_1m, 15)
+    return {
+        "bars_5m": bars5,
+        "bars_15m": bars15,
+        "signals_5m_tarde": _signals_tarde_meanrev_5m(
+            bars5,
+            z_thresh=z_thresh,
+            stop_atr=1.5,
+            payoff_r=payoff_r,
+            stop_cap_pts=stop_cap_pts,
+            start_hhmm="13:00",
+            end_hhmm="16:15",
+        ),
+        "signals_15m_manha": _signals_manha_pullback_15m(
+            bars15,
+            stop_atr=1.5,
+            payoff_r=payoff_r,
+            stop_cap_pts=stop_cap_pts,
+            slope_thresh=slope_thresh,
+            start_hhmm="09:30",
+            end_hhmm="12:00",
+        ),
+    }

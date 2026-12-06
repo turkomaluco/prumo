@@ -1,0 +1,589 @@
+{
+  "seed": 42,
+  "symbol": "WIN",
+  "broker": "inter",
+  "orders_enabled": false,
+  "fail_closed": true,
+  "csv_audit": {
+    "csv_path": "C:\\Projetos\\prumo\\data\\WINFUT_5min_clean.csv",
+    "raw_rows": 20059,
+    "valid_unique_bars": 20059,
+    "invalid_rows": 0,
+    "duplicate_timestamps": 0,
+    "total_sessions": 178,
+    "first_session": "2026-03-20",
+    "last_session": "2026-12-04",
+    "min_trl_targets_from_prior_audit": {
+      "1_base": 162,
+      "2_stress_slip2x_cap500": 236,
+      "3_stress_slip3x_cap300": 387
+    },
+    "additional_sessions_needed_for_stress_2x": 58,
+    "additional_sessions_needed_for_stress_3x": 209,
+    "intraday_jumps_ge_1500pts_count": 12,
+    "overnight_gaps_ge_2500pts_count": 6,
+    "overnight_gaps_ge_2500pts_sample": [
+      {
+        "date_prev": "2026-03-30",
+        "date_curr": "2026-03-31",
+        "abs_pts": 2981.0
+      },
+      {
+        "date_prev": "2026-04-01",
+        "date_curr": "2026-04-02",
+        "abs_pts": 2932.0
+      },
+      {
+        "date_prev": "2026-05-14",
+        "date_curr": "2026-05-15",
+        "abs_pts": 2764.0
+      },
+      {
+        "date_prev": "2026-05-22",
+        "date_curr": "2026-05-25",
+        "abs_pts": 2520.0
+      },
+      {
+        "date_prev": "2026-08-28",
+        "date_curr": "2026-08-31",
+        "abs_pts": 2584.0
+      },
+      {
+        "date_prev": "2026-10-30",
+        "date_curr": "2026-11-03",
+        "abs_pts": 2590.0
+      }
+    ]
+  },
+  "frozen_params": {
+    "primary_candidate": "dc15_lb18_z215_zx02_std95_cd3_st220_tg320 (max_std=320.0)",
+    "reference_candidate": "dc15_lb18_z215_zx02_std95_cd3_st220_tg320 (max_std=None)",
+    "lookback": 18,
+    "z_entry": 2.15,
+    "z_exit": 0.2,
+    "min_std_pts": 95.0,
+    "max_std_pts_primary": 320.0,
+    "cooldown_bars": 3,
+    "stop_pts": 220.0,
+    "target_pts": 320.0,
+    "daily_cap_pct": 0.15,
+    "reoptimization": "NONE_FROZEN"
+  },
+  "scenarios": [
+    {
+      "scenario": "1_base",
+      "capital_per_contract_brl": 1000.0,
+      "slippage_pts": 5.0,
+      "orders_enabled": false,
+      "full_sample_max320": {
+        "days": 178,
+        "closed_trades": 357,
+        "daily_cap_triggers": 12,
+        "friction_paid_brl": 571.2,
+        "net_pnl_brl": 1968.4,
+        "net_return_pct": 196.84,
+        "max_drawdown_pct": 35.49,
+        "margin_call_breached": false
+      },
+      "full_sample_max_none": {
+        "days": 178,
+        "closed_trades": 482,
+        "daily_cap_triggers": 20,
+        "friction_paid_brl": 771.2,
+        "net_pnl_brl": 2830.2,
+        "net_return_pct": 283.02,
+        "max_drawdown_pct": 28.84,
+        "margin_call_breached": false
+      },
+      "walk_forward_oos": {
+        "windows_count": 6,
+        "positive_oos_windows_max320": 3,
+        "oos_window_win_rate_max320": 0.5,
+        "stitched_oos_days": 118,
+        "stitched_oos_pnl_max320_brl": 724.6,
+        "stitched_oos_pnl_max_none_brl": 1284.8,
+        "stitched_oos_return_max320_pct": 72.46,
+        "matrix_shape_txm": [
+          118,
+          2
+        ],
+        "empirical_oos_trial_sr_std": 0.020407,
+        "oos_dsr_with_empirical_std": {
+          "n": 118,
+          "sharpe": 0.06075,
+          "benchmark_sr": 0.010606,
+          "skew": 0.689003,
+          "kurtosis": 3.662121,
+          "z_score": 0.553398,
+          "psr": 0.710004,
+          "n_trials": 2,
+          "expected_max_sr": 0.010606,
+          "dsr": 0.710004
+        },
+        "windows": [
+          {
+            "window": 1,
+            "train_range": "2026-03-20..2026-06-17",
+            "oos_range": "2026-06-18..2026-07-15",
+            "train_days": 60,
+            "oos_days": 20,
+            "oos_pnl_max320_brl": 178.4,
+            "oos_pnl_max_none_brl": 416.0,
+            "oos_return_max320_pct": 17.84,
+            "oos_positive_max320": true
+          },
+          {
+            "window": 2,
+            "train_range": "2026-04-20..2026-07-15",
+            "oos_range": "2026-07-16..2026-08-12",
+            "train_days": 60,
+            "oos_days": 20,
+            "oos_pnl_max320_brl": 336.8,
+            "oos_pnl_max_none_brl": 1.6,
+            "oos_return_max320_pct": 33.68,
+            "oos_positive_max320": true
+          },
+          {
+            "window": 3,
+            "train_range": "2026-05-20..2026-08-12",
+            "oos_range": "2026-08-13..2026-09-10",
+            "train_days": 60,
+            "oos_days": 20,
+            "oos_pnl_max320_brl": -240.0,
+            "oos_pnl_max_none_brl": -299.2,
+            "oos_return_max320_pct": -24.0,
+            "oos_positive_max320": false
+          },
+          {
+            "window": 4,
+            "train_range": "2026-06-18..2026-09-10",
+            "oos_range": "2026-09-11..2026-10-08",
+            "train_days": 60,
+            "oos_days": 20,
+            "oos_pnl_max320_brl": -127.4,
+            "oos_pnl_max_none_brl": 479.8,
+            "oos_return_max320_pct": -12.74,
+            "oos_positive_max320": false
+          },
+          {
+            "window": 5,
+            "train_range": "2026-07-16..2026-10-08",
+            "oos_range": "2026-10-09..2026-11-09",
+            "train_days": 60,
+            "oos_days": 20,
+            "oos_pnl_max320_brl": 710.2,
+            "oos_pnl_max_none_brl": 799.6,
+            "oos_return_max320_pct": 71.02,
+            "oos_positive_max320": true
+          },
+          {
+            "window": 6,
+            "train_range": "2026-08-13..2026-11-09",
+            "oos_range": "2026-11-10..2026-12-04",
+            "train_days": 60,
+            "oos_days": 18,
+            "oos_pnl_max320_brl": -133.4,
+            "oos_pnl_max_none_brl": -113.0,
+            "oos_return_max320_pct": -13.34,
+            "oos_positive_max320": false
+          }
+        ]
+      },
+      "oos_validation_raw": {
+        "approved": false,
+        "blockers": [
+          "DSR abaixo de 0.95 (0.013988)",
+          "MinTRL não atingido (observado=118, mínimo=706)",
+          "PBO elevado (0.5429)"
+        ],
+        "psr": {
+          "n": 118,
+          "sharpe": 0.06075,
+          "benchmark_sr": 0.0,
+          "skew": 0.689003,
+          "kurtosis": 3.662121,
+          "z_score": 0.670453,
+          "psr": 0.748716
+        },
+        "dsr": {
+          "n": 118,
+          "sharpe": 0.06075,
+          "benchmark_sr": 0.259878,
+          "skew": 0.689003,
+          "kurtosis": 3.662121,
+          "z_score": -2.197624,
+          "psr": 0.013988,
+          "n_trials": 2,
+          "expected_max_sr": 0.259878,
+          "dsr": 0.013988
+        },
+        "min_trl": {
+          "min_trl": 706,
+          "observed_n": 118,
+          "sufficient": false,
+          "confidence": 0.95
+        },
+        "cpcv": {
+          "n_paths": 15,
+          "mean_oos_sharpe": 0.056873,
+          "median_oos_sharpe": 0.026878,
+          "min_oos_sharpe": -0.127381,
+          "positive_path_rate": 0.6667
+        },
+        "pbo": {
+          "pbo": 0.5429,
+          "combinations_evaluated": 70,
+          "n_models": 2,
+          "n_subperiods": 8,
+          "mean_logit": -0.0594,
+          "overfitting_risk": "ALTO"
+        },
+        "orders_enabled": false
+      }
+    },
+    {
+      "scenario": "2_stress_slip2x_cap500",
+      "capital_per_contract_brl": 500.0,
+      "slippage_pts": 10.0,
+      "orders_enabled": false,
+      "full_sample_max320": {
+        "days": 178,
+        "closed_trades": 328,
+        "daily_cap_triggers": 45,
+        "friction_paid_brl": 852.8,
+        "net_pnl_brl": 1846.8,
+        "net_return_pct": 369.36,
+        "max_drawdown_pct": 32.61,
+        "margin_call_breached": false
+      },
+      "full_sample_max_none": {
+        "days": 178,
+        "closed_trades": 421,
+        "daily_cap_triggers": 67,
+        "friction_paid_brl": 1094.6,
+        "net_pnl_brl": 1339.4,
+        "net_return_pct": 267.88,
+        "max_drawdown_pct": 43.77,
+        "margin_call_breached": false
+      },
+      "walk_forward_oos": {
+        "windows_count": 6,
+        "positive_oos_windows_max320": 2,
+        "oos_window_win_rate_max320": 0.3333,
+        "stitched_oos_days": 118,
+        "stitched_oos_pnl_max320_brl": 279.6,
+        "stitched_oos_pnl_max_none_brl": 53.6,
+        "stitched_oos_return_max320_pct": 55.92,
+        "matrix_shape_txm": [
+          118,
+          2
+        ],
+        "empirical_oos_trial_sr_std": 0.014219,
+        "oos_dsr_with_empirical_std": {
+          "n": 118,
+          "sharpe": 0.023975,
+          "benchmark_sr": 0.00739,
+          "skew": 0.903146,
+          "kurtosis": 3.734162,
+          "z_score": 0.181332,
+          "psr": 0.571947,
+          "n_trials": 2,
+          "expected_max_sr": 0.00739,
+          "dsr": 0.571947
+        },
+        "windows": [
+          {
+            "window": 1,
+            "train_range": "2026-03-20..2026-06-17",
+            "oos_range": "2026-06-18..2026-07-15",
+            "train_days": 60,
+            "oos_days": 20,
+            "oos_pnl_max320_brl": -73.4,
+            "oos_pnl_max_none_brl": 29.6,
+            "oos_return_max320_pct": -14.68,
+            "oos_positive_max320": false
+          },
+          {
+            "window": 2,
+            "train_range": "2026-04-20..2026-07-15",
+            "oos_range": "2026-07-16..2026-08-12",
+            "train_days": 60,
+            "oos_days": 20,
+            "oos_pnl_max320_brl": 182.0,
+            "oos_pnl_max_none_brl": -285.2,
+            "oos_return_max320_pct": 36.4,
+            "oos_positive_max320": true
+          },
+          {
+            "window": 3,
+            "train_range": "2026-05-20..2026-08-12",
+            "oos_range": "2026-08-13..2026-09-10",
+            "train_days": 60,
+            "oos_days": 20,
+            "oos_pnl_max320_brl": -119.0,
+            "oos_pnl_max_none_brl": -161.6,
+            "oos_return_max320_pct": -23.8,
+            "oos_positive_max320": false
+          },
+          {
+            "window": 4,
+            "train_range": "2026-06-18..2026-09-10",
+            "oos_range": "2026-09-11..2026-10-08",
+            "train_days": 60,
+            "oos_days": 20,
+            "oos_pnl_max320_brl": -187.0,
+            "oos_pnl_max_none_brl": 232.2,
+            "oos_return_max320_pct": -37.4,
+            "oos_positive_max320": false
+          },
+          {
+            "window": 5,
+            "train_range": "2026-07-16..2026-10-08",
+            "oos_range": "2026-10-09..2026-11-09",
+            "train_days": 60,
+            "oos_days": 20,
+            "oos_pnl_max320_brl": 603.8,
+            "oos_pnl_max_none_brl": 458.2,
+            "oos_return_max320_pct": 120.76,
+            "oos_positive_max320": true
+          },
+          {
+            "window": 6,
+            "train_range": "2026-08-13..2026-11-09",
+            "oos_range": "2026-11-10..2026-12-04",
+            "train_days": 60,
+            "oos_days": 18,
+            "oos_pnl_max320_brl": -126.8,
+            "oos_pnl_max_none_brl": -219.6,
+            "oos_return_max320_pct": -25.36,
+            "oos_positive_max320": false
+          }
+        ]
+      },
+      "oos_validation_raw": {
+        "approved": false,
+        "blockers": [
+          "DSR abaixo de 0.95 (0.004951)",
+          "MinTRL não atingido (observado=118, mínimo=4608)",
+          "Taxa de caminhos positivos no CPCV baixa (0.4667)",
+          "PBO elevado (0.7714)"
+        ],
+        "psr": {
+          "n": 118,
+          "sharpe": 0.023975,
+          "benchmark_sr": 0.0,
+          "skew": 0.903146,
+          "kurtosis": 3.734162,
+          "z_score": 0.262135,
+          "psr": 0.603391
+        },
+        "dsr": {
+          "n": 118,
+          "sharpe": 0.023975,
+          "benchmark_sr": 0.259878,
+          "skew": 0.903146,
+          "kurtosis": 3.734162,
+          "z_score": -2.579238,
+          "psr": 0.004951,
+          "n_trials": 2,
+          "expected_max_sr": 0.259878,
+          "dsr": 0.004951
+        },
+        "min_trl": {
+          "min_trl": 4608,
+          "observed_n": 118,
+          "sufficient": false,
+          "confidence": 0.95
+        },
+        "cpcv": {
+          "n_paths": 15,
+          "mean_oos_sharpe": 0.014024,
+          "median_oos_sharpe": -0.001269,
+          "min_oos_sharpe": -0.117175,
+          "positive_path_rate": 0.4667
+        },
+        "pbo": {
+          "pbo": 0.7714,
+          "combinations_evaluated": 70,
+          "n_models": 2,
+          "n_subperiods": 8,
+          "mean_logit": -0.3763,
+          "overfitting_risk": "ALTO"
+        },
+        "orders_enabled": false
+      }
+    },
+    {
+      "scenario": "3_stress_slip3x_cap300",
+      "capital_per_contract_brl": 300.0,
+      "slippage_pts": 15.0,
+      "orders_enabled": false,
+      "full_sample_max320": {
+        "days": 178,
+        "closed_trades": 287,
+        "daily_cap_triggers": 82,
+        "friction_paid_brl": 1033.2,
+        "net_pnl_brl": 1340.2,
+        "net_return_pct": 446.73,
+        "max_drawdown_pct": 39.7,
+        "margin_call_breached": false
+      },
+      "full_sample_max_none": {
+        "days": 178,
+        "closed_trades": 356,
+        "daily_cap_triggers": 94,
+        "friction_paid_brl": 1281.6,
+        "net_pnl_brl": 891.0,
+        "net_return_pct": 297.0,
+        "max_drawdown_pct": 62.15,
+        "margin_call_breached": false
+      },
+      "walk_forward_oos": {
+        "windows_count": 6,
+        "positive_oos_windows_max320": 3,
+        "oos_window_win_rate_max320": 0.5,
+        "stitched_oos_days": 118,
+        "stitched_oos_pnl_max320_brl": -93.8,
+        "stitched_oos_pnl_max_none_brl": -603.8,
+        "stitched_oos_return_max320_pct": -31.27,
+        "matrix_shape_txm": [
+          118,
+          2
+        ],
+        "empirical_oos_trial_sr_std": 0.027374,
+        "oos_dsr_with_empirical_std": {
+          "n": 118,
+          "sharpe": -0.008751,
+          "benchmark_sr": 0.014228,
+          "skew": 1.108231,
+          "kurtosis": 4.433287,
+          "z_score": -0.247345,
+          "psr": 0.402321,
+          "n_trials": 2,
+          "expected_max_sr": 0.014228,
+          "dsr": 0.402321
+        },
+        "windows": [
+          {
+            "window": 1,
+            "train_range": "2026-03-20..2026-06-17",
+            "oos_range": "2026-06-18..2026-07-15",
+            "train_days": 60,
+            "oos_days": 20,
+            "oos_pnl_max320_brl": -89.2,
+            "oos_pnl_max_none_brl": 105.2,
+            "oos_return_max320_pct": -29.73,
+            "oos_positive_max320": false
+          },
+          {
+            "window": 2,
+            "train_range": "2026-04-20..2026-07-15",
+            "oos_range": "2026-07-16..2026-08-12",
+            "train_days": 60,
+            "oos_days": 20,
+            "oos_pnl_max320_brl": 83.8,
+            "oos_pnl_max_none_brl": -378.4,
+            "oos_return_max320_pct": 27.93,
+            "oos_positive_max320": true
+          },
+          {
+            "window": 3,
+            "train_range": "2026-05-20..2026-08-12",
+            "oos_range": "2026-08-13..2026-09-10",
+            "train_days": 60,
+            "oos_days": 20,
+            "oos_pnl_max320_brl": 11.6,
+            "oos_pnl_max_none_brl": -193.8,
+            "oos_return_max320_pct": 3.87,
+            "oos_positive_max320": true
+          },
+          {
+            "window": 4,
+            "train_range": "2026-06-18..2026-09-10",
+            "oos_range": "2026-09-11..2026-10-08",
+            "train_days": 60,
+            "oos_days": 20,
+            "oos_pnl_max320_brl": -423.8,
+            "oos_pnl_max_none_brl": -130.8,
+            "oos_return_max320_pct": -141.27,
+            "oos_positive_max320": false
+          },
+          {
+            "window": 5,
+            "train_range": "2026-07-16..2026-10-08",
+            "oos_range": "2026-10-09..2026-11-09",
+            "train_days": 60,
+            "oos_days": 20,
+            "oos_pnl_max320_brl": 690.8,
+            "oos_pnl_max_none_brl": 523.2,
+            "oos_return_max320_pct": 230.27,
+            "oos_positive_max320": true
+          },
+          {
+            "window": 6,
+            "train_range": "2026-08-13..2026-11-09",
+            "oos_range": "2026-11-10..2026-12-04",
+            "train_days": 60,
+            "oos_days": 18,
+            "oos_pnl_max320_brl": -367.0,
+            "oos_pnl_max_none_brl": -529.2,
+            "oos_return_max320_pct": -122.33,
+            "oos_positive_max320": false
+          }
+        ]
+      },
+      "oos_validation_raw": {
+        "approved": false,
+        "blockers": [
+          "DSR abaixo de 0.95 (0.001917)",
+          "MinTRL não atingido (observado=118, mínimo=None)",
+          "Taxa de caminhos positivos no CPCV baixa (0.4)",
+          "PBO elevado (0.6857)"
+        ],
+        "psr": {
+          "n": 118,
+          "sharpe": -0.008751,
+          "benchmark_sr": 0.0,
+          "skew": 1.108231,
+          "kurtosis": 4.433287,
+          "z_score": -0.094195,
+          "psr": 0.462477
+        },
+        "dsr": {
+          "n": 118,
+          "sharpe": -0.008751,
+          "benchmark_sr": 0.259878,
+          "skew": 1.108231,
+          "kurtosis": 4.433287,
+          "z_score": -2.891579,
+          "psr": 0.001917,
+          "n_trials": 2,
+          "expected_max_sr": 0.259878,
+          "dsr": 0.001917
+        },
+        "min_trl": {
+          "min_trl": null,
+          "observed_n": 118,
+          "sufficient": false,
+          "confidence": 0.95
+        },
+        "cpcv": {
+          "n_paths": 15,
+          "mean_oos_sharpe": -0.030998,
+          "median_oos_sharpe": -0.023818,
+          "min_oos_sharpe": -0.315923,
+          "positive_path_rate": 0.4
+        },
+        "pbo": {
+          "pbo": 0.6857,
+          "combinations_evaluated": 70,
+          "n_models": 2,
+          "n_subperiods": 8,
+          "mean_logit": -0.2575,
+          "overfitting_risk": "ALTO"
+        },
+        "orders_enabled": false
+      }
+    }
+  ]
+}

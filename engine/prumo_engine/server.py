@@ -36,6 +36,7 @@ from .risk_controls import evaluate_operational_risk
 from .safety import evaluate_gate
 from .sentiment import classify_sentiment, sentiment_status
 from .simulation import PaperSimulator
+from .broker_costs import resolve_broker_costs
 from .storage import counts, data_dir, record_decision, record_event
 from .telemetry import TELEMETRY, run_hotpath_benchmark
 from .validation import full_validation_suite
@@ -153,6 +154,12 @@ class Handler(BaseHTTPRequestHandler):
                 return
             if path == "/health":
                 self._send(200, {"status": "ok", "service": "prumo-engine", "version": "0.8.0"})
+            elif path in {"/api/v1/costs/resolve", "/api/v1/costs/resolve/"}:
+                query = parse_qs(urlparse(self.path).query)
+                sym = (query.get("symbol", ["WIN"])[0] or "WIN").upper()
+                brk = query.get("broker", [None])[0]
+                resolved = resolve_broker_costs(ROOT / "config", symbol=sym, broker_id=brk)
+                self._send(200, {**resolved, "orders_enabled": False})
             elif path == "/api/v1/system/status":
                 ai = ai_status()
                 ai_state = "enabled" if ai["enabled"] else ("configured" if ai["configured"] else "not_configured")
@@ -205,14 +212,6 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(200, feed_status())
             elif path == "/api/v1/intelligence/news/sentiment/status":
                 self._send(200, sentiment_status())
-            elif path == "/api/v1/journal/decisions":
-                query = parse_qs(urlparse(self.path).query)
-                one = lambda key, default=None: query.get(key, [default])[0]  # noqa: E731
-                try:
-                    limit = int(one("limit", "100"))
-                except ValueError:
-                    raise ApiError(400, "invalid_limit", "limit deve ser inteiro")
-                self._send(200, list_forward_decisions(one("symbol"), one("status"), limit))
             elif path == "/api/v1/intelligence/reactions":
                 query = parse_qs(urlparse(self.path).query)
                 one = lambda key, default=None: query.get(key, [default])[0]  # noqa: E731
@@ -228,37 +227,31 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(200, list_macro_surprises(one("indicator"), limit))
             elif path == "/api/v1/orders/status":
                 self._send(200, ORDERS.status())
-            elif path == "/api/v1/telemetry/latency":
-                self._send(200, TELEMETRY.snapshot())
-            else:
-                self._send(404, {"error": "not_found"})
-        except Exception as exc:  # noqa: BLE001 - toda falha vira resposta JSON, nunca conexão derrubada
+        except Exception as exc:  # noqa: BLE001
             self._fail(exc)
-
-    def _read_json(self) -> dict:
-        try:
-            length = int(self.headers.get("Content-Length", "0"))
-        except ValueError:
-            raise ApiError(400, "invalid_content_length")
-        if length < 0:
-            raise ApiError(400, "invalid_content_length")
-        if length > MAX_BODY:
-            raise ApiError(413, "payload_too_large")
-        raw = json.loads(self.rfile.read(length) or b"{}")
-        if not isinstance(raw, dict):
-            raise ApiError(400, "invalid_request", "O corpo deve ser um objeto JSON")
-        return raw
 
     def do_PUT(self) -> None:  # noqa: N802
         try:
             path = self._guard()
             if path is None:
                 return
-            if path != "/api/v1/policy/risk":
-                raise ApiError(404, "not_found")
-            raw = self._read_json()
-            policy = set_policy(raw.get("limits", raw))
-            self._send(200, {"policy": policy, "approved": True, "scope": "paper_trading_only"})
+            cl_header = self.headers.get("Content-Length")
+            if cl_header is None:
+                length = 0
+            else:
+                try:
+                    length = int(cl_header.strip())
+                except ValueError as exc:
+                    raise ApiError(400, "invalid_content_length", "Content-Length inválido") from exc
+                if length < 0:
+                    raise ApiError(400, "invalid_content_length", "Content-Length não pode ser negativo")
+            raw_bytes = self.rfile.read(length) if length > 0 else b"{}"
+            raw = json.loads(raw_bytes.decode("utf-8")) if raw_bytes.strip() else {}
+            if path == "/api/v1/policy/risk":
+                saved = set_policy(raw)
+                self._send(200, {"approved": True, "policy": saved, "risk_limits": saved, "orders_enabled": False})
+            else:
+                raise ApiError(404, "not_found", f"Rota não encontrada: {path}")
         except Exception as exc:  # noqa: BLE001
             self._fail(exc)
 
@@ -267,28 +260,19 @@ class Handler(BaseHTTPRequestHandler):
             path = self._guard()
             if path is None:
                 return
-            allowed = {
-                "/api/v1/decision/evaluate", "/api/v1/ai/review", "/api/v1/risk/kill-switch",
-                "/api/v1/simulation/tick", "/api/v1/simulation/open",
-                "/api/v1/simulation/close", "/api/v1/intelligence/calendar/refresh",
-                "/api/v1/intelligence/news/refresh", "/api/v1/backtest/run",
-                "/api/v1/validation/evaluate", "/api/v1/journal/decisions",
-                "/api/v1/journal/resolve", "/api/v1/intelligence/reactions",
-                "/api/v1/intelligence/macro/surprises", "/api/v1/intelligence/news/sentiment",
-                "/api/v1/system/backup", "/api/v1/orders/submit", "/api/v1/orders/transition",
-                "/api/v1/orders/reconcile", "/api/v1/orders/breaker/reset",
-                "/api/v1/monitoring/drift", "/api/v1/telemetry/benchmark",
-                "/api/v1/journal/auto-resolve", "/api/v1/intelligence/reactions/capture",
-                "/api/v1/research/cycle",
-            }
-            if path not in allowed:
-                raise ApiError(404, "not_found")
-            raw = self._read_json()
-            if path == "/api/v1/intelligence/news/refresh":
-                started = refresh_in_background(CONFIG_DIR, force=True)
-                self._send(202, {"started": started, "refreshing": True,
-                                 "message": "Atualização iniciada em segundo plano" if started else "Já há uma atualização em andamento"})
-            elif path == "/api/v1/intelligence/calendar/refresh":
+            cl_header = self.headers.get("Content-Length")
+            if cl_header is None:
+                length = 0
+            else:
+                try:
+                    length = int(cl_header.strip())
+                except ValueError as exc:
+                    raise ApiError(400, "invalid_content_length", "Content-Length inválido") from exc
+                if length < 0:
+                    raise ApiError(400, "invalid_content_length", "Content-Length não pode ser negativo")
+            raw_bytes = self.rfile.read(length) if length > 0 else b"{}"
+            raw = json.loads(raw_bytes.decode("utf-8")) if raw_bytes.strip() else {}
+            if path == "/api/v1/intelligence/calendar/refresh":
                 result = refresh_bcb_calendar()
                 record_event("intelligence_calendar_sync", {"ok": result.get("ok"), "source": result.get("source")})
                 self._send(200 if result.get("ok") else 502, result)
@@ -336,10 +320,18 @@ class Handler(BaseHTTPRequestHandler):
                     embargo=raw.get("embargo", 1),
                 )
                 self._send(200, result)
-            elif path == "/api/v1/journal/decisions":
-                result = record_forward_decision(raw)
+            elif path in {"/api/v1/journal/decisions", "/api/v1/journal/decisions/"}:
+                enriched = dict(raw)
+                sym = str(enriched.get("symbol") or "WIN").upper()
+                brk = enriched.get("broker") or enriched.get("broker_id")
+                cost_info = resolve_broker_costs(CONFIG_DIR, symbol=sym, broker_id=brk)
+                if "expected_cost" not in enriched or enriched.get("expected_cost") is None:
+                    enriched["expected_cost"] = round(float(cost_info["per_contract_fee"]) * 2.0, 4)
+                if "expected_slippage_pts" not in enriched or enriched.get("expected_slippage_pts") is None:
+                    enriched["expected_slippage_pts"] = float(cost_info["default_slippage_pts"])
+                result = record_forward_decision(enriched)
                 record_event("forward_decision_recorded", result)
-                self._send(201, result)
+                self._send(201, {**result, "cost_resolution": cost_info, "orders_enabled": False})
             elif path == "/api/v1/journal/resolve":
                 result = resolve_forward_decision(
                     decision_id=str(raw.get("decision_id", "")),
@@ -468,6 +460,7 @@ class Handler(BaseHTTPRequestHandler):
                 context[key] = max(declared, stats[key]) if isinstance(declared, int) and not isinstance(declared, bool) else stats[key]
         except (KeyError, ValueError, TypeError):
             extra_blockers.append("Intenção sem timestamp válido: contadores de sessão não verificáveis")
+
         # O contexto de risco precisa descrever EXATAMENTE a ordem proposta.
         if intent.get("units") != context.get("proposed_units"):
             extra_blockers.append("Quantidade da intenção difere de proposed_units do contexto de risco")

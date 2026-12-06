@@ -1,0 +1,90 @@
+{
+  "seed": 42,
+  "orders_enabled": false,
+  "strategy_family": "zscore_mean_reversion",
+  "scenarios": [
+    {
+      "scenario": "1_base",
+      "capital_per_contract_brl": 1000.0,
+      "slippage_pts": 5.0,
+      "orders_enabled": false,
+      "best_candidate": {
+        "closed_trades": 594,
+        "friction_paid_brl": 950.4,
+        "net_pnl_brl": 1899.4,
+        "net_return_pct": 189.94,
+        "max_drawdown_pct": 40.04,
+        "margin_call_breached": false,
+        "variation": "zr_lb20_z21_std90_st250_tg350"
+      },
+      "validation": {
+        "approved": false,
+        "blockers": [
+          "DSR abaixo de 0.95 (0.0)",
+          "MinTRL não atingido (observado=19999, mínimo=60374)"
+        ],
+        "sharpe": 0.006684,
+        "psr": 0.828098,
+        "dsr": 0.0,
+        "pbo": 0.0,
+        "min_trl_sufficient": false
+      }
+    },
+    {
+      "scenario": "2_stress_slip2x_cap500",
+      "capital_per_contract_brl": 500.0,
+      "slippage_pts": 10.0,
+      "orders_enabled": false,
+      "best_candidate": {
+        "closed_trades": 73,
+        "friction_paid_brl": 189.8,
+        "net_pnl_brl": -217.6,
+        "net_return_pct": -43.52,
+        "max_drawdown_pct": 92.15,
+        "margin_call_breached": true,
+        "variation": "zr_lb48_z24_std140_st450_tg600"
+      },
+      "validation": {
+        "approved": false,
+        "blockers": [
+          "DSR abaixo de 0.95 (0.0)",
+          "MinTRL não atingido (observado=19999, mínimo=None)",
+          "Taxa de caminhos positivos no CPCV baixa (0.2667)"
+        ],
+        "sharpe": -0.001379,
+        "psr": 0.422678,
+        "dsr": 0.0,
+        "pbo": 0.0857,
+        "min_trl_sufficient": false
+      }
+    },
+    {
+      "scenario": "3_stress_slip3x_cap300",
+      "capital_per_contract_brl": 300.0,
+      "slippage_pts": 15.0,
+      "orders_enabled": false,
+      "best_candidate": {
+        "closed_trades": 186,
+        "friction_paid_brl": 669.6,
+        "net_pnl_brl": -124.4,
+        "net_return_pct": -41.47,
+        "max_drawdown_pct": 93.69,
+        "margin_call_breached": true,
+        "variation": "zr_lb24_z20_std90_st300_tg350"
+      },
+      "validation": {
+        "approved": false,
+        "blockers": [
+          "DSR abaixo de 0.95 (0.0)",
+          "MinTRL não atingido (observado=19999, mínimo=None)",
+          "Taxa de caminhos positivos no CPCV baixa (0.2667)"
+        ],
+        "sharpe": -0.000766,
+        "psr": 0.456873,
+        "dsr": 0.0,
+        "pbo": 0.2286,
+        "min_trl_sufficient": false
+      }
+    }
+  ]
+}

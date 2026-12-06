@@ -1,0 +1,211 @@
+{
+  "seed": 42,
+  "orders_enabled": false,
+  "aggregation": "daily_session",
+  "scenarios": [
+    {
+      "scenario": "1_base",
+      "capital_per_contract_brl": 1000.0,
+      "slippage_pts": 5.0,
+      "orders_enabled": false,
+      "best_candidate": {
+        "trading_days": 178,
+        "closed_trades": 482,
+        "daily_cap_triggers": 20,
+        "daily_cap_brl": 150.0,
+        "friction_paid_brl": 771.2,
+        "net_pnl_brl": 2830.2,
+        "net_return_pct": 283.02,
+        "max_drawdown_pct": 28.84,
+        "margin_call_breached": false,
+        "variation": "dc15_lb18_z215_zx02_std95_cd3_st220_tg320"
+      },
+      "validation_raw": {
+        "approved": false,
+        "blockers": [
+          "DSR abaixo de 0.95 (0.0)"
+        ],
+        "psr": {
+          "n": 178,
+          "sharpe": 0.12611,
+          "benchmark_sr": 0.0,
+          "skew": 0.497305,
+          "kurtosis": 3.048073,
+          "z_score": 1.725522,
+          "psr": 0.957783
+        },
+        "dsr": {
+          "n": 178,
+          "sharpe": 0.12611,
+          "benchmark_sr": 0.729507,
+          "skew": 0.497305,
+          "kurtosis": 3.048073,
+          "z_score": -8.256118,
+          "psr": 0.0,
+          "n_trials": 8,
+          "expected_max_sr": 0.729507,
+          "dsr": 0.0
+        },
+        "min_trl": {
+          "min_trl": 162,
+          "observed_n": 178,
+          "sufficient": true,
+          "confidence": 0.95
+        },
+        "cpcv": {
+          "n_paths": 15,
+          "mean_oos_sharpe": 0.122256,
+          "median_oos_sharpe": 0.13832,
+          "min_oos_sharpe": -0.026199,
+          "positive_path_rate": 0.9333
+        },
+        "pbo": {
+          "pbo": 0.0,
+          "combinations_evaluated": 70,
+          "n_models": 178,
+          "n_subperiods": 8,
+          "mean_logit": 1.7027,
+          "overfitting_risk": "BAIXO"
+        },
+        "orders_enabled": false
+      }
+    },
+    {
+      "scenario": "2_stress_slip2x_cap500",
+      "capital_per_contract_brl": 500.0,
+      "slippage_pts": 10.0,
+      "orders_enabled": false,
+      "best_candidate": {
+        "trading_days": 178,
+        "closed_trades": 390,
+        "daily_cap_triggers": 29,
+        "daily_cap_brl": 125.0,
+        "friction_paid_brl": 1014.0,
+        "net_pnl_brl": 1558.0,
+        "net_return_pct": 311.6,
+        "max_drawdown_pct": 67.57,
+        "margin_call_breached": false,
+        "variation": "dc25_lb20_z22_zx02_std100_cd3_st250_tg350"
+      },
+      "validation_raw": {
+        "approved": false,
+        "blockers": [
+          "DSR abaixo de 0.95 (0.0)",
+          "MinTRL não atingido (observado=178, mínimo=429)"
+        ],
+        "psr": {
+          "n": 178,
+          "sharpe": 0.078364,
+          "benchmark_sr": 0.0,
+          "skew": 0.421741,
+          "kurtosis": 2.99572,
+          "z_score": 1.058561,
+          "psr": 0.8551
+        },
+        "dsr": {
+          "n": 178,
+          "sharpe": 0.078364,
+          "benchmark_sr": 0.729507,
+          "skew": 0.421741,
+          "kurtosis": 2.99572,
+          "z_score": -8.795767,
+          "psr": 0.0,
+          "n_trials": 8,
+          "expected_max_sr": 0.729507,
+          "dsr": 0.0
+        },
+        "min_trl": {
+          "min_trl": 429,
+          "observed_n": 178,
+          "sufficient": false,
+          "confidence": 0.95
+        },
+        "cpcv": {
+          "n_paths": 15,
+          "mean_oos_sharpe": 0.072555,
+          "median_oos_sharpe": 0.084793,
+          "min_oos_sharpe": -0.120368,
+          "positive_path_rate": 0.8
+        },
+        "pbo": {
+          "pbo": 0.0143,
+          "combinations_evaluated": 70,
+          "n_models": 178,
+          "n_subperiods": 8,
+          "mean_logit": 3.0547,
+          "overfitting_risk": "BAIXO"
+        },
+        "orders_enabled": false
+      }
+    },
+    {
+      "scenario": "3_stress_slip3x_cap300",
+      "capital_per_contract_brl": 300.0,
+      "slippage_pts": 15.0,
+      "orders_enabled": false,
+      "best_candidate": {
+        "trading_days": 178,
+        "closed_trades": 356,
+        "daily_cap_triggers": 94,
+        "daily_cap_brl": 45.0,
+        "friction_paid_brl": 1281.6,
+        "net_pnl_brl": 891.0,
+        "net_return_pct": 297.0,
+        "max_drawdown_pct": 62.15,
+        "margin_call_breached": false,
+        "variation": "dc15_lb18_z215_zx02_std95_cd3_st220_tg320"
+      },
+      "validation_raw": {
+        "approved": false,
+        "blockers": [
+          "DSR abaixo de 0.95 (0.0)",
+          "MinTRL não atingido (observado=178, mínimo=1274)",
+          "PBO elevado (0.7857)"
+        ],
+        "psr": {
+          "n": 178,
+          "sharpe": 0.0451,
+          "benchmark_sr": 0.0,
+          "skew": 1.000493,
+          "kurtosis": 3.807415,
+          "z_score": 0.613569,
+          "psr": 0.73025
+        },
+        "dsr": {
+          "n": 178,
+          "sharpe": 0.0451,
+          "benchmark_sr": 0.729507,
+          "skew": 1.000493,
+          "kurtosis": 3.807415,
+          "z_score": -9.31114,
+          "psr": 0.0,
+          "n_trials": 8,
+          "expected_max_sr": 0.729507,
+          "dsr": 0.0
+        },
+        "min_trl": {
+          "min_trl": 1274,
+          "observed_n": 178,
+          "sufficient": false,
+          "confidence": 0.95
+        },
+        "cpcv": {
+          "n_paths": 15,
+          "mean_oos_sharpe": 0.040726,
+          "median_oos_sharpe": 0.054095,
+          "min_oos_sharpe": -0.150826,
+          "positive_path_rate": 0.6
+        },
+        "pbo": {
+          "pbo": 0.7857,
+          "combinations_evaluated": 70,
+          "n_models": 178,
+          "n_subperiods": 8,
+          "mean_logit": -2.6864,
+          "overfitting_risk": "ALTO"
+        },
+        "orders_enabled": false
+      }
+    }
+  ]
+}

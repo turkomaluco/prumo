@@ -1,0 +1,88 @@
+{
+  "seed": 42,
+  "orders_enabled": false,
+  "strategy_family": "zscore_mean_reversion_refined",
+  "scenarios": [
+    {
+      "scenario": "1_base",
+      "capital_per_contract_brl": 1000.0,
+      "slippage_pts": 5.0,
+      "orders_enabled": false,
+      "best_candidate": {
+        "closed_trades": 411,
+        "friction_paid_brl": 657.6,
+        "net_pnl_brl": 1909.0,
+        "net_return_pct": 190.9,
+        "max_drawdown_pct": 39.18,
+        "margin_call_breached": false,
+        "variation": "zrf_lb20_z22_zx02_std100_cd3_st250_tg350"
+      },
+      "validation": {
+        "approved": false,
+        "blockers": [
+          "DSR abaixo de 0.95 (0.0)",
+          "MinTRL não atingido (observado=19999, mínimo=41474)"
+        ],
+        "sharpe": 0.008069,
+        "psr": 0.873313,
+        "dsr": 0.0,
+        "pbo": 0.0714,
+        "min_trl_sufficient": false
+      }
+    },
+    {
+      "scenario": "2_stress_slip2x_cap500",
+      "capital_per_contract_brl": 500.0,
+      "slippage_pts": 10.0,
+      "orders_enabled": false,
+      "best_candidate": {
+        "closed_trades": 411,
+        "friction_paid_brl": 1068.6,
+        "net_pnl_brl": 1498.0,
+        "net_return_pct": 299.6,
+        "max_drawdown_pct": 55.97,
+        "margin_call_breached": false,
+        "variation": "zrf_lb20_z22_zx02_std100_cd3_st250_tg350"
+      },
+      "validation": {
+        "approved": false,
+        "blockers": [
+          "DSR abaixo de 0.95 (0.0)",
+          "MinTRL não atingido (observado=19999, mínimo=67416)"
+        ],
+        "sharpe": 0.006331,
+        "psr": 0.814839,
+        "dsr": 0.0,
+        "pbo": 0.0714,
+        "min_trl_sufficient": false
+      }
+    },
+    {
+      "scenario": "3_stress_slip3x_cap300",
+      "capital_per_contract_brl": 300.0,
+      "slippage_pts": 15.0,
+      "orders_enabled": false,
+      "best_candidate": {
+        "closed_trades": 208,
+        "friction_paid_brl": 748.8,
+        "net_pnl_brl": 623.8,
+        "net_return_pct": 207.93,
+        "max_drawdown_pct": 69.2,
+        "margin_call_breached": false,
+        "variation": "zrf_lb24_z25_zx025_std120_cd5_st300_tg450"
+      },
+      "validation": {
+        "approved": false,
+        "blockers": [
+          "DSR abaixo de 0.95 (0.0)",
+          "MinTRL não atingido (observado=19999, mínimo=250784)"
+        ],
+        "sharpe": 0.003291,
+        "psr": 0.67885,
+        "dsr": 0.0,
+        "pbo": 0.0714,
+        "min_trl_sufficient": false
+      }
+    }
+  ]
+}
