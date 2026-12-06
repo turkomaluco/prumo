@@ -119,5 +119,5 @@ def test_news_stale_warning_and_age(tmp_path, monkeypatch) -> None:
     monkeypatch.setenv("PRUMO_DATA_DIR", str(tmp_path))
     st = news.news_status()
     assert st["stale"] is True
-    assert st["warning"] == "DADOS DE NOTÍCIAS DESATUALIZADOS"
+    assert st["warning"] == "DADOS DE NOTÍCIAS DESATUALIZADAS"
     assert st["last_success_age_seconds"] is None

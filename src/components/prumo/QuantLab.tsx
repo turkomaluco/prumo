@@ -567,7 +567,7 @@ export function QuantLab({ capital, riskPct }: Props) {
       </div>
 
       <ProductionOpsPanel
-        oosReturns={walkForward.report?.folds.flatMap((f) => f.oosTrades.map((t) => t.returnPct / 100)) ?? []}
+        oosReturns={walkForward.report?.folds.flatMap((f) => f.oosTrades.map((t) => t.netPnl / Math.max(1, t.entryPrice * t.shares))) ?? []}
         nTrials={STRATEGY_LABELS.length}
       />
     </div>
