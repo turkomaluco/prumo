@@ -1,0 +1,186 @@
+{
+  "seed": 42,
+  "orders_enabled": false,
+  "fail_closed": true,
+  "fail_closed_blocked_write": false,
+  "wrote_output_csv": false,
+  "dry_run": true,
+  "overwrite_existing": false,
+  "allow_roll_gaps": false,
+  "new_session_gap_block_threshold_pts": 3500.0,
+  "base_csv": "C:\\Projetos\\prumo\\data\\WINFUT_5min_clean.csv",
+  "input_csv": "C:\\Projetos\\prumo\\data\\WINFUT_1min.csv",
+  "output_csv": "C:\\Projetos\\prumo\\data\\WINFUT_5min_clean.csv",
+  "base_read_stats": {
+    "raw_rows": 20059,
+    "invalid_rows": 0,
+    "duplicate_timestamps_in_source": 0
+  },
+  "input_read_stats": {
+    "raw_rows": 100000,
+    "invalid_rows": 0,
+    "duplicate_timestamps_in_source": 79941
+  },
+  "merge_stats": {
+    "added_new_bars": 0,
+    "skipped_existing_bars": 20059,
+    "overwritten_existing_bars": 0,
+    "final_unique_bars": 20059
+  },
+  "base_audit_summary": {
+    "valid_unique_bars": 20059,
+    "total_sessions": 178,
+    "intraday_jumps_ge_1500pts_count": 12,
+    "session_gaps_ge_2500pts_count": 6,
+    "session_gaps_ge_3500pts_count": 0
+  },
+  "new_session_gaps_ge_3500pts_count": 0,
+  "new_session_gaps_ge_3500pts": [],
+  "merged_audit": {
+    "valid_unique_bars": 20059,
+    "total_sessions": 178,
+    "first_session": "2026-03-20",
+    "last_session": "2026-12-04",
+    "min_trl_targets": {
+      "1_base": 162,
+      "2_stress_slip2x_cap500": 236,
+      "3_stress_slip3x_cap300": 387
+    },
+    "additional_sessions_needed_for_stress_2x": 58,
+    "additional_sessions_needed_for_stress_3x": 209,
+    "intraday_jumps_ge_1500pts_count": 12,
+    "intraday_jumps_ge_1500pts": [
+      {
+        "ts_prev": "2026-03-20T18:15:00-03:00",
+        "ts_curr": "2026-03-20T18:20:00-03:00",
+        "prev_close": 194098.0,
+        "curr_close": 195737.0,
+        "abs_pts": 1639.0
+      },
+      {
+        "ts_prev": "2026-03-24T17:15:00-03:00",
+        "ts_curr": "2026-03-24T17:20:00-03:00",
+        "prev_close": 200049.0,
+        "curr_close": 202400.0,
+        "abs_pts": 2351.0
+      },
+      {
+        "ts_prev": "2026-09-17T10:25:00-03:00",
+        "ts_curr": "2026-09-17T10:30:00-03:00",
+        "prev_close": 182537.0,
+        "curr_close": 181015.0,
+        "abs_pts": 1522.0
+      },
+      {
+        "ts_prev": "2026-10-05T10:25:00-03:00",
+        "ts_curr": "2026-10-05T10:30:00-03:00",
+        "prev_close": 186174.0,
+        "curr_close": 188008.0,
+        "abs_pts": 1834.0
+      },
+      {
+        "ts_prev": "2026-10-05T10:30:00-03:00",
+        "ts_curr": "2026-10-05T10:35:00-03:00",
+        "prev_close": 188008.0,
+        "curr_close": 189525.0,
+        "abs_pts": 1517.0
+      },
+      {
+        "ts_prev": "2026-10-05T10:40:00-03:00",
+        "ts_curr": "2026-10-05T10:45:00-03:00",
+        "prev_close": 188631.0,
+        "curr_close": 187007.0,
+        "abs_pts": 1624.0
+      },
+      {
+        "ts_prev": "2026-10-05T11:00:00-03:00",
+        "ts_curr": "2026-10-05T11:05:00-03:00",
+        "prev_close": 187094.0,
+        "curr_close": 188723.0,
+        "abs_pts": 1629.0
+      },
+      {
+        "ts_prev": "2026-10-05T11:10:00-03:00",
+        "ts_curr": "2026-10-05T11:15:00-03:00",
+        "prev_close": 188923.0,
+        "curr_close": 186987.0,
+        "abs_pts": 1936.0
+      },
+      {
+        "ts_prev": "2026-10-23T17:45:00-03:00",
+        "ts_curr": "2026-10-23T17:50:00-03:00",
+        "prev_close": 183495.0,
+        "curr_close": 181855.0,
+        "abs_pts": 1640.0
+      },
+      {
+        "ts_prev": "2026-10-26T09:40:00-03:00",
+        "ts_curr": "2026-10-26T09:45:00-03:00",
+        "prev_close": 183450.0,
+        "curr_close": 185585.0,
+        "abs_pts": 2135.0
+      },
+      {
+        "ts_prev": "2026-10-26T09:45:00-03:00",
+        "ts_curr": "2026-10-26T09:50:00-03:00",
+        "prev_close": 185585.0,
+        "curr_close": 187265.0,
+        "abs_pts": 1680.0
+      },
+      {
+        "ts_prev": "2026-10-26T10:10:00-03:00",
+        "ts_curr": "2026-10-26T10:15:00-03:00",
+        "prev_close": 188600.0,
+        "curr_close": 186770.0,
+        "abs_pts": 1830.0
+      }
+    ],
+    "session_gaps_ge_2500pts_count": 6,
+    "session_gaps_ge_2500pts": [
+      {
+        "date_prev": "2026-03-30",
+        "date_curr": "2026-03-31",
+        "prev_close": 199028.0,
+        "curr_close": 202009.0,
+        "abs_pts": 2981.0
+      },
+      {
+        "date_prev": "2026-04-01",
+        "date_curr": "2026-04-02",
+        "prev_close": 205022.0,
+        "curr_close": 202090.0,
+        "abs_pts": 2932.0
+      },
+      {
+        "date_prev": "2026-05-14",
+        "date_curr": "2026-05-15",
+        "prev_close": 186362.0,
+        "curr_close": 183598.0,
+        "abs_pts": 2764.0
+      },
+      {
+        "date_prev": "2026-05-22",
+        "date_curr": "2026-05-25",
+        "prev_close": 183247.0,
+        "curr_close": 185767.0,
+        "abs_pts": 2520.0
+      },
+      {
+        "date_prev": "2026-08-28",
+        "date_curr": "2026-08-31",
+        "prev_close": 175749.0,
+        "curr_close": 178333.0,
+        "abs_pts": 2584.0
+      },
+      {
+        "date_prev": "2026-10-30",
+        "date_curr": "2026-11-03",
+        "prev_close": 186215.0,
+        "curr_close": 183625.0,
+        "abs_pts": 2590.0
+      }
+    ],
+    "session_gaps_ge_3500pts_count": 0,
+    "session_gaps_ge_3500pts": []
+  }
+}
