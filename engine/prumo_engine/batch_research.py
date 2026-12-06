@@ -20,7 +20,7 @@ from typing import Any
 from .ai import ai_status, run_read_only_review
 from .execution_model import load_contract_specs, run_unified_backtest
 from .forward_journal import backup_database
-from .storage import batch_db_session, data_dir, get_state, record_event, set_state
+from .storage import batch_db_session, data_dir, flush_batch_db, get_state, record_event, set_state
 from .validation import full_validation_suite
 
 CHECKPOINT_KEY = "batch_research_checkpoint_v1"
@@ -196,6 +196,7 @@ def main() -> None:
     out_dir.mkdir(parents=True, exist_ok=True)
 
     last_report: dict[str, Any] = {}
+    cycle_count = 0
     with batch_db_session():
         while time.monotonic() < deadline:
             last_report = run_research_cycle(
@@ -206,14 +207,20 @@ def main() -> None:
                 max_windows=20,
                 use_ai_audit=False,
             )
+            cycle_count += 1
             if last_report["finished_dataset"]:
-                # Reinicia varredura a partir do início após backup consistente
+                # Reinicia varredura a partir do início após backup consistente (limitado por intervalo em lote)
+                flush_batch_db()
                 backup_database(min_interval_sec=30.0)
                 set_state(CHECKPOINT_KEY, {"next_offset": 0, "completed_windows": last_report["completed_windows_total"], "all_returns": []})
+            if cycle_count % 50 == 0:
+                flush_batch_db()
+                backup_database(min_interval_sec=30.0)
             if time.monotonic() + args.sleep_seconds >= deadline:
                 break
             time.sleep(args.sleep_seconds)
         if last_report is not None:
+            flush_batch_db()
             backup_database(min_interval_sec=0.0)
 
     if args.ai_audit:

@@ -49,26 +49,48 @@ def _get_batch_db() -> _Conn | None:
 
 @contextmanager
 def batch_db_session():
+    """Mantém uma única conexão SQLite aberta com transação explícita durante um lote de pesquisa/escritas."""
     existing = _ACTIVE_BATCH_DB.get()
     if existing is not None:
         yield existing
         return
     db = connect()
     db._managed_externally = True  # type: ignore[attr-defined]
+    db.isolation_level = None  # desativa o autocommit implícito do sqlite3
+    try:
+        db.execute("PRAGMA journal_mode=WAL;")
+        db.execute("PRAGMA synchronous=NORMAL;")
+        db.execute("PRAGMA busy_timeout=5000;")
+        db.execute("BEGIN;")
+    except sqlite3.Error:
+        pass
     token = _ACTIVE_BATCH_DB.set(db)
     try:
         yield db
+        if db.in_transaction:
+            db.execute("COMMIT;")
     except Exception:
-        db.rollback()
+        try:
+            if db.in_transaction:
+                db.execute("ROLLBACK;")
+        except sqlite3.Error:
+            pass
         raise
-    else:
-        db.commit()
     finally:
         _ACTIVE_BATCH_DB.reset(token)
         try:
             db.close()
-        except Exception:
+        except sqlite3.Error:
             pass
+
+
+def flush_batch_db() -> None:
+    """Confirma a transação ativa do lote e abre a próxima sem fechar a conexão."""
+    active = _ACTIVE_BATCH_DB.get()
+    if active is not None and active.in_transaction:
+        active.execute("COMMIT;")
+    if active is not None:
+        active.execute("BEGIN;")
 
 
 class _Conn(sqlite3.Connection):
@@ -128,7 +150,6 @@ def record_event(kind: str, payload: dict[str, Any]) -> None:
     if active is not None:
         active.execute("INSERT INTO events(kind,payload_json) VALUES (?,?)", (kind, json.dumps(payload, ensure_ascii=False)))
         _maybe_prune(active)
-        active.commit()
         return
     with connect() as db:
         db.execute("INSERT INTO events(kind,payload_json) VALUES (?,?)", (kind, json.dumps(payload, ensure_ascii=False)))
@@ -167,7 +188,6 @@ def set_state(key: str, value: Any) -> None:
             "value_json=excluded.value_json, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')",
             (key, json.dumps(value, ensure_ascii=False)),
         )
-        active.commit()
         return
     with connect() as db:
         db.execute(
