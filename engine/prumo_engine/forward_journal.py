@@ -10,6 +10,7 @@ import math
 import sqlite3
 import statistics
 import threading
+import time
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -443,8 +444,15 @@ def capture_event_reactions_from_bars(
     return {"event_uid": event_uid, "instrument": inst, "recorded": len(recorded), "horizons": recorded}
 
 
-def backup_database(destination_dir: Path | None = None) -> dict[str, Any]:
+_LAST_BACKUP_MONO: float | None = None
+
+
+def backup_database(destination_dir: Path | None = None, min_interval_sec: float = 0.0) -> dict[str, Any]:
     """Cria backup consistente (atômico) do banco SQLite em disco."""
+    global _LAST_BACKUP_MONO
+    if min_interval_sec > 0.0 and _LAST_BACKUP_MONO is not None:
+        if time.monotonic() - _LAST_BACKUP_MONO < min_interval_sec:
+            return {"ok": True, "skipped": True, "reason": "min_interval_not_elapsed"}
     target_dir = destination_dir or (data_dir() / "backups")
     target_dir.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
@@ -455,4 +463,5 @@ def backup_database(destination_dir: Path | None = None) -> dict[str, Any]:
             src.backup(dst)
         finally:
             dst.close()
-    return {"ok": True, "path": str(dest), "size_bytes": dest.stat().st_size, "created_at": stamp}
+    _LAST_BACKUP_MONO = time.monotonic()
+    return {"ok": True, "path": str(dest), "size_bytes": dest.stat().st_size, "created_at": stamp, "skipped": False}

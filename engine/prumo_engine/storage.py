@@ -4,8 +4,10 @@ import json
 import os
 import sqlite3
 import threading
+from contextlib import contextmanager
+from contextvars import ContextVar
 from pathlib import Path
-from typing import Any
+from typing import Any, Optional
 
 MAX_EVENT_ROWS = int(os.getenv("PRUMO_MAX_EVENT_ROWS", "200000"))
 MAX_DECISION_ROWS = int(os.getenv("PRUMO_MAX_DECISION_ROWS", "50000"))
@@ -38,6 +40,37 @@ _write_lock = threading.Lock()
 _write_counter = 0
 
 
+_ACTIVE_BATCH_DB: ContextVar[Optional["_Conn"]] = ContextVar("_ACTIVE_BATCH_DB", default=None)
+
+
+def _get_batch_db() -> _Conn | None:
+    return _ACTIVE_BATCH_DB.get()
+
+
+@contextmanager
+def batch_db_session():
+    existing = _ACTIVE_BATCH_DB.get()
+    if existing is not None:
+        yield existing
+        return
+    db = connect()
+    db._managed_externally = True  # type: ignore[attr-defined]
+    token = _ACTIVE_BATCH_DB.set(db)
+    try:
+        yield db
+    except Exception:
+        db.rollback()
+        raise
+    else:
+        db.commit()
+    finally:
+        _ACTIVE_BATCH_DB.reset(token)
+        try:
+            db.close()
+        except Exception:
+            pass
+
+
 class _Conn(sqlite3.Connection):
     """`with connect() as db` confirma/desfaz E FECHA a conexão (o padrão do sqlite3 não fecha)."""
 
@@ -45,7 +78,8 @@ class _Conn(sqlite3.Connection):
         try:
             return super().__exit__(exc_type, exc, tb)
         finally:
-            self.close()
+            if not getattr(self, "_managed_externally", False):
+                self.close()
 
 
 def data_dir() -> Path:
@@ -90,6 +124,12 @@ def _maybe_prune(db: sqlite3.Connection) -> None:
 
 
 def record_event(kind: str, payload: dict[str, Any]) -> None:
+    active = _ACTIVE_BATCH_DB.get()
+    if active is not None:
+        active.execute("INSERT INTO events(kind,payload_json) VALUES (?,?)", (kind, json.dumps(payload, ensure_ascii=False)))
+        _maybe_prune(active)
+        active.commit()
+        return
     with connect() as db:
         db.execute("INSERT INTO events(kind,payload_json) VALUES (?,?)", (kind, json.dumps(payload, ensure_ascii=False)))
         _maybe_prune(db)
@@ -110,12 +150,25 @@ def counts() -> dict[str, int]:
 
 
 def get_state(key: str, default: Any = None) -> Any:
+    active = _ACTIVE_BATCH_DB.get()
+    if active is not None:
+        row = active.execute("SELECT value_json FROM control_state WHERE key=?", (key,)).fetchone()
+        return default if row is None else json.loads(row["value_json"])
     with connect() as db:
         row = db.execute("SELECT value_json FROM control_state WHERE key=?", (key,)).fetchone()
     return default if row is None else json.loads(row["value_json"])
 
 
 def set_state(key: str, value: Any) -> None:
+    active = _ACTIVE_BATCH_DB.get()
+    if active is not None:
+        active.execute(
+            "INSERT INTO control_state(key,value_json) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET "
+            "value_json=excluded.value_json, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now')",
+            (key, json.dumps(value, ensure_ascii=False)),
+        )
+        active.commit()
+        return
     with connect() as db:
         db.execute(
             "INSERT INTO control_state(key,value_json) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET "

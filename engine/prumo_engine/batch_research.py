@@ -20,7 +20,7 @@ from typing import Any
 from .ai import ai_status, run_read_only_review
 from .execution_model import load_contract_specs, run_unified_backtest
 from .forward_journal import backup_database
-from .storage import data_dir, get_state, record_event, set_state
+from .storage import batch_db_session, data_dir, get_state, record_event, set_state
 from .validation import full_validation_suite
 
 CHECKPOINT_KEY = "batch_research_checkpoint_v1"
@@ -99,82 +99,83 @@ def run_research_cycle(
     """Executa ciclo de pesquisa por janelas deslizantes com checkpoint persistente."""
     specs = load_contract_specs(config_dir)
     spec = specs[symbol.upper()]
-    ckpt = get_state(CHECKPOINT_KEY) or {"next_offset": 0, "completed_windows": 0, "all_returns": []}
-    offset = int(ckpt.get("next_offset", 0))
-    all_returns: list[float] = list(ckpt.get("all_returns", []))
-    completed = int(ckpt.get("completed_windows", 0))
+    with batch_db_session():
+        ckpt = get_state(CHECKPOINT_KEY) or {"next_offset": 0, "completed_windows": 0, "all_returns": []}
+        offset = int(ckpt.get("next_offset", 0))
+        all_returns: list[float] = list(ckpt.get("all_returns", []))
+        completed = int(ckpt.get("completed_windows", 0))
 
-    processed_now = 0
-    window_summaries: list[dict[str, Any]] = []
+        processed_now = 0
+        window_summaries: list[dict[str, Any]] = []
 
-    while offset + window_bars <= len(bars):
-        if max_windows is not None and processed_now >= max_windows:
-            break
-        chunk = bars[offset : offset + window_bars]
-        signals = generate_baseline_signals(chunk)
-        bt = run_unified_backtest(
-            bars=chunk,
-            signals=signals,
-            symbol=spec.symbol,
-            spec_overrides={
-                "per_contract_fee": spec.per_contract_fee,
-                "margin_per_contract": spec.margin_per_contract,
-                "validated": spec.validated,
-            },
-            units=1,
-        )
-        all_returns.extend(bt["returns"])
-        completed += 1
-        processed_now += 1
-        offset += max(1, step_bars)
+        while offset + window_bars <= len(bars):
+            if max_windows is not None and processed_now >= max_windows:
+                break
+            chunk = bars[offset : offset + window_bars]
+            signals = generate_baseline_signals(chunk)
+            bt = run_unified_backtest(
+                bars=chunk,
+                signals=signals,
+                symbol=spec.symbol,
+                spec_overrides={
+                    "per_contract_fee": spec.per_contract_fee,
+                    "margin_per_contract": spec.margin_per_contract,
+                    "validated": spec.validated,
+                },
+                units=1,
+            )
+            all_returns.extend(bt["returns"])
+            completed += 1
+            processed_now += 1
+            offset += max(1, step_bars)
 
-        window_summaries.append({
-            "window_index": completed,
-            "trades": bt["trades_count"],
-            "win_rate": bt["win_rate"],
-            "net_pnl": bt["net_pnl"],
-            "max_dd_pct": bt["max_drawdown_pct"],
-        })
-        set_state(CHECKPOINT_KEY, {
-            "next_offset": offset,
-            "completed_windows": completed,
-            "all_returns": all_returns[-5000:],
-            "updated_at": datetime.now(timezone.utc).isoformat(),
-        })
+            window_summaries.append({
+                "window_index": completed,
+                "trades": bt["trades_count"],
+                "win_rate": bt["win_rate"],
+                "net_pnl": bt["net_pnl"],
+                "max_dd_pct": bt["max_drawdown_pct"],
+            })
+            set_state(CHECKPOINT_KEY, {
+                "next_offset": offset,
+                "completed_windows": completed,
+                "all_returns": all_returns[-5000:],
+                "updated_at": datetime.now(timezone.utc).isoformat(),
+            })
 
-    validation_report: dict[str, Any] | None = None
-    if len(all_returns) >= 10:
-        validation_report = full_validation_suite(all_returns[-2000:], n_trials=4)
+        validation_report: dict[str, Any] | None = None
+        if len(all_returns) >= 10:
+            validation_report = full_validation_suite(all_returns[-2000:], n_trials=4)
 
-    ai_review: dict[str, Any] | None = None
-    if use_ai_audit and ai_status()["enabled"] and validation_report is not None:
-        ai_review = run_read_only_review({
+        ai_review: dict[str, Any] | None = None
+        if use_ai_audit and ai_status()["enabled"] and validation_report is not None:
+            ai_review = run_read_only_review({
+                "symbol": spec.symbol,
+                "costs_validated": spec.validated,
+                "completed_windows": completed,
+                "validation": validation_report,
+                "recent_windows": window_summaries[-5:],
+            })
+
+        report = {
             "symbol": spec.symbol,
             "costs_validated": spec.validated,
-            "completed_windows": completed,
+            "completed_windows_total": completed,
+            "windows_processed_now": processed_now,
+            "next_offset": offset,
+            "total_bars": len(bars),
+            "finished_dataset": (offset + window_bars > len(bars)),
             "validation": validation_report,
-            "recent_windows": window_summaries[-5:],
+            "ai_review": ai_review,
+            "orders_enabled": False,
+        }
+        record_event("batch_research_cycle", {
+            "symbol": spec.symbol,
+            "windows_processed_now": processed_now,
+            "completed_windows_total": completed,
+            "approved": validation_report["approved"] if validation_report else False,
         })
-
-    report = {
-        "symbol": spec.symbol,
-        "costs_validated": spec.validated,
-        "completed_windows_total": completed,
-        "windows_processed_now": processed_now,
-        "next_offset": offset,
-        "total_bars": len(bars),
-        "finished_dataset": (offset + window_bars > len(bars)),
-        "validation": validation_report,
-        "ai_review": ai_review,
-        "orders_enabled": False,
-    }
-    record_event("batch_research_cycle", {
-        "symbol": spec.symbol,
-        "windows_processed_now": processed_now,
-        "completed_windows_total": completed,
-        "approved": validation_report["approved"] if validation_report else False,
-    })
-    return report
+        return report
 
 
 def main() -> None:
@@ -195,22 +196,25 @@ def main() -> None:
     out_dir.mkdir(parents=True, exist_ok=True)
 
     last_report: dict[str, Any] = {}
-    while time.monotonic() < deadline:
-        last_report = run_research_cycle(
-            bars=bars,
-            symbol=args.symbol,
-            window_bars=args.window_bars,
-            step_bars=args.step_bars,
-            max_windows=20,
-            use_ai_audit=False,
-        )
-        if last_report["finished_dataset"]:
-            # Reinicia varredura a partir do início após backup consistente
-            backup_database()
-            set_state(CHECKPOINT_KEY, {"next_offset": 0, "completed_windows": last_report["completed_windows_total"], "all_returns": []})
-        if time.monotonic() + args.sleep_seconds >= deadline:
-            break
-        time.sleep(args.sleep_seconds)
+    with batch_db_session():
+        while time.monotonic() < deadline:
+            last_report = run_research_cycle(
+                bars=bars,
+                symbol=args.symbol,
+                window_bars=args.window_bars,
+                step_bars=args.step_bars,
+                max_windows=20,
+                use_ai_audit=False,
+            )
+            if last_report["finished_dataset"]:
+                # Reinicia varredura a partir do início após backup consistente
+                backup_database(min_interval_sec=30.0)
+                set_state(CHECKPOINT_KEY, {"next_offset": 0, "completed_windows": last_report["completed_windows_total"], "all_returns": []})
+            if time.monotonic() + args.sleep_seconds >= deadline:
+                break
+            time.sleep(args.sleep_seconds)
+        if last_report is not None:
+            backup_database(min_interval_sec=0.0)
 
     if args.ai_audit:
         last_report = run_research_cycle(
