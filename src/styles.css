@@ -1,0 +1,73 @@
+@import "tailwindcss";
+
+@theme {
+  --color-bg: #f3eee6;
+  --color-surface: #fffcf7;
+  --color-ink: #1a1714;
+  --color-muted: #6e665c;
+  --color-line: #e3dacd;
+  --color-pine: #1d6b45;
+  --color-oxide: #9a3412;
+  --color-pine-soft: #e7f3ec;
+  --color-oxide-soft: #f8ece7;
+  --font-sans: "Outfit", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Fraunces", ui-serif, Georgia, serif;
+  --radius-card: 1rem;
+}
+
+@layer base {
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+
+  html {
+    -webkit-font-smoothing: antialiased;
+    background: var(--color-bg);
+    color: var(--color-ink);
+  }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    font-family: var(--font-sans);
+    background: var(--color-bg);
+    color: var(--color-ink);
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+  }
+}
+
+/* Rodapé de notícias em looping: a faixa tem a lista duplicada; deslocar -50% fecha o ciclo sem emenda. */
+@keyframes prumo-ticker {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+.prumo-ticker-track {
+  animation: prumo-ticker 120s linear infinite;
+  will-change: transform;
+}
+.prumo-ticker-viewport:hover .prumo-ticker-track,
+.prumo-ticker-viewport:focus-within .prumo-ticker-track {
+  animation-play-state: paused;
+}
+@media (prefers-reduced-motion: reduce) {
+  /* Sem movimento automático: o usuário rola a faixa manualmente. */
+  .prumo-ticker-viewport { overflow-x: auto; }
+  .prumo-ticker-track { animation: none; }
+}

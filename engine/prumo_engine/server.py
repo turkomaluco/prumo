@@ -1,0 +1,537 @@
+from __future__ import annotations
+
+import json
+import os
+import secrets
+import sqlite3
+import sys
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, urlparse
+
+from .ai import ai_status, run_read_only_review
+from .batch_research import run_research_cycle
+from .controls import effective_limits, get_policy, kill_switch_active, set_kill_switch, set_policy
+from .drift_monitor import evaluate_execution_drift
+from .execution_model import run_unified_backtest
+from .feed_adapter import feed_status
+from .forward_journal import (
+    auto_resolve_from_bars,
+    backup_database,
+    capture_event_reactions_from_bars,
+    initialize_journal_storage,
+    list_forward_decisions,
+    record_forward_decision,
+    record_market_reaction,
+    resolve_forward_decision,
+    summarize_conditional_reactions,
+)
+from .intelligence_calendar import calendar_status, initialize_calendar_storage, list_events, refresh_bcb_calendar
+from .macro_bcb import initialize_macro_storage, list_macro_surprises, record_macro_surprise
+from .news import initialize_news_storage, is_refreshing, list_news, news_status, refresh_in_background, start_autorefresh, stop_autorefresh
+from .order_lifecycle import OrderStateMachine
+from .parameter_guard import verify_snapshot
+from .risk_controls import evaluate_operational_risk
+from .safety import evaluate_gate
+from .sentiment import classify_sentiment, sentiment_status
+from .simulation import PaperSimulator
+from .storage import counts, data_dir, record_decision, record_event
+from .telemetry import TELEMETRY, run_hotpath_benchmark
+from .validation import full_validation_suite
+
+HOST = "127.0.0.1"
+PORT = int(os.getenv("PRUMO_ENGINE_PORT", "18741"))
+TOKEN = os.getenv("PRUMO_LOCAL_TOKEN") or secrets.token_urlsafe(32)
+ROOT = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[2]))
+PARAMETER_INTEGRITY = verify_snapshot(ROOT / "config")
+MAX_BODY = 64_000
+
+# Estado do paper corrompido NÃO derruba o serviço (evita crash-loop do supervisor): a simulação fica
+# bloqueada com mensagem clara e o restante da API continua disponível.
+PAPER: PaperSimulator | None
+PAPER_ERROR: str | None = None
+try:
+    PAPER = PaperSimulator(state_path=data_dir() / "paper-simulation.json")
+except RuntimeError as exc:
+    PAPER, PAPER_ERROR = None, str(exc)
+initialize_calendar_storage()
+initialize_news_storage()
+initialize_journal_storage()
+initialize_macro_storage()
+CONFIG_DIR = ROOT / "config"
+_OPEN_LOCK = threading.Lock()
+ORDERS = OrderStateMachine()
+
+
+class ApiError(Exception):
+    def __init__(self, status: int, code: str, message: str | None = None, extra: dict | None = None) -> None:
+        super().__init__(message or code)
+        self.status, self.code, self.message, self.extra = status, code, message or code, extra or {}
+
+
+def _paper() -> PaperSimulator:
+    if PAPER is None:
+        raise ApiError(503, "paper_state_unavailable", PAPER_ERROR)
+    return PAPER
+
+
+def _allowed_host(header: str) -> bool:
+    host = header.strip().lower()
+    if host.startswith("["):  # IPv6 literal não é aceito (serviço só em IPv4 loopback)
+        return False
+    return host.rsplit(":", 1)[0] in {"127.0.0.1", "localhost"} if ":" in host else host in {"127.0.0.1", "localhost"}
+
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "PrumoEngine/0.8"
+    timeout = 15  # corta clientes lentos/travados
+
+    def log_message(self, fmt: str, *args: object) -> None:
+        # Não registrar tokens, payloads de mercado ou dados pessoais.
+        print(f"[PrumoEngine] {self.address_string()} {fmt % args}")
+
+    def _send(self, status: int, payload: dict) -> None:
+        body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        origin = self.headers.get("Origin", "")
+        if origin in {"tauri://localhost", "http://tauri.localhost", "http://localhost:1420", "http://127.0.0.1:1420"}:
+            self.send_header("Access-Control-Allow-Origin", origin)
+            self.send_header("Vary", "Origin")
+            self.send_header("Access-Control-Allow-Headers", "Authorization, Content-Type")
+            self.send_header("Access-Control-Allow-Methods", "GET, POST, PUT, OPTIONS")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _fail(self, exc: Exception) -> None:
+        if isinstance(exc, ApiError):
+            self._send(exc.status, {"error": exc.code, "message": exc.message, **exc.extra})
+        elif isinstance(exc, json.JSONDecodeError):
+            self._send(400, {"error": "invalid_json", "message": str(exc)})
+        elif isinstance(exc, PermissionError):
+            self._send(403, {"error": "forbidden", "message": str(exc)})
+        elif isinstance(exc, KeyError):
+            self._send(404, {"error": "not_found", "message": str(exc.args[0]) if exc.args else "não encontrado"})
+        elif isinstance(exc, (ValueError, TypeError, AttributeError)):
+            self._send(400, {"error": "invalid_request", "message": str(exc)})
+        elif isinstance(exc, RuntimeError):
+            self._send(409, {"error": "conflict", "message": str(exc)})
+        elif isinstance(exc, sqlite3.Error):
+            print(f"[PrumoEngine] erro de armazenamento: {exc!r}")
+            self._send(503, {"error": "storage_error", "message": "Falha no armazenamento local"})
+        else:
+            print(f"[PrumoEngine] erro interno: {exc!r}")
+            self._send(500, {"error": "internal_error", "message": "Erro interno (veja o log do serviço)"})
+
+    def _guard(self) -> str | None:
+        """Valida Host (anti DNS-rebinding) e token. Retorna o path ou None se já respondeu."""
+        if not _allowed_host(self.headers.get("Host", "")):
+            self._send(403, {"error": "forbidden_host"})
+            return None
+        path = urlparse(self.path).path
+        if path == "/health":
+            return path
+        supplied = self.headers.get("Authorization", "").encode("utf-8", "surrogateescape")
+        if not secrets.compare_digest(supplied, f"Bearer {TOKEN}".encode("utf-8")):
+            self._send(401, {"error": "unauthorized"})
+            return None
+        return path
+
+    def do_OPTIONS(self) -> None:  # noqa: N802
+        if not _allowed_host(self.headers.get("Host", "")):
+            self._send(403, {"error": "forbidden_host"})
+            return
+        self._send(200, {"ok": True})
+
+    def do_GET(self) -> None:  # noqa: N802
+        try:
+            path = self._guard()
+            if path is None:
+                return
+            if path == "/health":
+                self._send(200, {"status": "ok", "service": "prumo-engine", "version": "0.8.0"})
+            elif path == "/api/v1/system/status":
+                ai = ai_status()
+                ai_state = "enabled" if ai["enabled"] else ("configured" if ai["configured"] else "not_configured")
+                self._send(200, {
+                    "service": "online", "mode": "local-observer", "market_feed": "not_configured",
+                    "ai": ai_state, "order_execution": "disabled", "storage": counts(),
+                    "decision": "AGUARDAR", "original_parameters": PARAMETER_INTEGRITY,
+                    "paper_state": "ok" if PAPER is not None else "blocked",
+                    "paper_state_error": PAPER_ERROR,
+                    "news": {k: v for k, v in news_status().items() if k != "sources"},
+                    "risk_policy_approved": get_policy() is not None,
+                    "kill_switch_active": kill_switch_active(),
+                })
+            elif path == "/api/v1/config/original":
+                cfg_path = ROOT / "config" / "original-parameters.json"
+                if not cfg_path.is_file():
+                    raise ApiError(404, "config_not_found", "original-parameters.json não encontrado")
+                self._send(200, json.loads(cfg_path.read_text(encoding="utf-8")))
+            elif path == "/api/v1/ai/status":
+                self._send(200, ai_status())
+            elif path == "/api/v1/policy/risk":
+                self._send(200, {"policy": get_policy(), "approved": get_policy() is not None})
+            elif path == "/api/v1/risk/kill-switch":
+                self._send(200, {"active": kill_switch_active()})
+            elif path == "/api/v1/simulation/status":
+                self._send(200, _paper().status())
+            elif path == "/api/v1/intelligence/calendar/events":
+                query = parse_qs(urlparse(self.path).query)
+                one = lambda key: query.get(key, [None])[0]  # noqa: E731
+                try:
+                    limit = int(one("limit") or "200")
+                except ValueError:
+                    raise ApiError(400, "invalid_limit", "limit deve ser inteiro")
+                self._send(200, list_events(one("start"), one("end"), one("instrument"), one("category"), limit))
+            elif path == "/api/v1/intelligence/news":
+                query = parse_qs(urlparse(self.path).query)
+                one = lambda key, default=None: query.get(key, [default])[0]  # noqa: E731
+                try:
+                    limit, min_rel = int(one("limit", "60")), int(one("min_relevance", "15"))
+                except ValueError:
+                    raise ApiError(400, "invalid_query", "limit e min_relevance devem ser inteiros")
+                if one("sort", "recent") not in {"recent", "impact"}:
+                    raise ApiError(400, "invalid_query", "sort deve ser recent ou impact")
+                self._send(200, {**list_news(limit, min_rel, one("category"), one("since"), one("sort", "recent")), "refreshing": is_refreshing()})
+            elif path == "/api/v1/intelligence/news/status":
+                self._send(200, {**news_status(), "refreshing": is_refreshing()})
+            elif path == "/api/v1/intelligence/calendar/status":
+                self._send(200, calendar_status())
+            elif path == "/api/v1/feed/status":
+                self._send(200, feed_status())
+            elif path == "/api/v1/intelligence/news/sentiment/status":
+                self._send(200, sentiment_status())
+            elif path == "/api/v1/journal/decisions":
+                query = parse_qs(urlparse(self.path).query)
+                one = lambda key, default=None: query.get(key, [default])[0]  # noqa: E731
+                try:
+                    limit = int(one("limit", "100"))
+                except ValueError:
+                    raise ApiError(400, "invalid_limit", "limit deve ser inteiro")
+                self._send(200, list_forward_decisions(one("symbol"), one("status"), limit))
+            elif path == "/api/v1/intelligence/reactions":
+                query = parse_qs(urlparse(self.path).query)
+                one = lambda key, default=None: query.get(key, [default])[0]  # noqa: E731
+                instrument = one("instrument", "WIN")
+                self._send(200, summarize_conditional_reactions(instrument, one("category")))
+            elif path == "/api/v1/intelligence/macro/surprises":
+                query = parse_qs(urlparse(self.path).query)
+                one = lambda key, default=None: query.get(key, [default])[0]  # noqa: E731
+                try:
+                    limit = int(one("limit", "100"))
+                except ValueError:
+                    raise ApiError(400, "invalid_limit", "limit deve ser inteiro")
+                self._send(200, list_macro_surprises(one("indicator"), limit))
+            elif path == "/api/v1/orders/status":
+                self._send(200, ORDERS.status())
+            elif path == "/api/v1/telemetry/latency":
+                self._send(200, TELEMETRY.snapshot())
+            else:
+                self._send(404, {"error": "not_found"})
+        except Exception as exc:  # noqa: BLE001 - toda falha vira resposta JSON, nunca conexão derrubada
+            self._fail(exc)
+
+    def _read_json(self) -> dict:
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            raise ApiError(400, "invalid_content_length")
+        if length < 0:
+            raise ApiError(400, "invalid_content_length")
+        if length > MAX_BODY:
+            raise ApiError(413, "payload_too_large")
+        raw = json.loads(self.rfile.read(length) or b"{}")
+        if not isinstance(raw, dict):
+            raise ApiError(400, "invalid_request", "O corpo deve ser um objeto JSON")
+        return raw
+
+    def do_PUT(self) -> None:  # noqa: N802
+        try:
+            path = self._guard()
+            if path is None:
+                return
+            if path != "/api/v1/policy/risk":
+                raise ApiError(404, "not_found")
+            raw = self._read_json()
+            policy = set_policy(raw.get("limits", raw))
+            self._send(200, {"policy": policy, "approved": True, "scope": "paper_trading_only"})
+        except Exception as exc:  # noqa: BLE001
+            self._fail(exc)
+
+    def do_POST(self) -> None:  # noqa: N802
+        try:
+            path = self._guard()
+            if path is None:
+                return
+            allowed = {
+                "/api/v1/decision/evaluate", "/api/v1/ai/review", "/api/v1/risk/kill-switch",
+                "/api/v1/simulation/tick", "/api/v1/simulation/open",
+                "/api/v1/simulation/close", "/api/v1/intelligence/calendar/refresh",
+                "/api/v1/intelligence/news/refresh", "/api/v1/backtest/run",
+                "/api/v1/validation/evaluate", "/api/v1/journal/decisions",
+                "/api/v1/journal/resolve", "/api/v1/intelligence/reactions",
+                "/api/v1/intelligence/macro/surprises", "/api/v1/intelligence/news/sentiment",
+                "/api/v1/system/backup", "/api/v1/orders/submit", "/api/v1/orders/transition",
+                "/api/v1/orders/reconcile", "/api/v1/orders/breaker/reset",
+                "/api/v1/monitoring/drift", "/api/v1/telemetry/benchmark",
+                "/api/v1/journal/auto-resolve", "/api/v1/intelligence/reactions/capture",
+                "/api/v1/research/cycle",
+            }
+            if path not in allowed:
+                raise ApiError(404, "not_found")
+            raw = self._read_json()
+            if path == "/api/v1/intelligence/news/refresh":
+                started = refresh_in_background(CONFIG_DIR, force=True)
+                self._send(202, {"started": started, "refreshing": True,
+                                 "message": "Atualização iniciada em segundo plano" if started else "Já há uma atualização em andamento"})
+            elif path == "/api/v1/intelligence/calendar/refresh":
+                result = refresh_bcb_calendar()
+                record_event("intelligence_calendar_sync", {"ok": result.get("ok"), "source": result.get("source")})
+                self._send(200 if result.get("ok") else 502, result)
+            elif path == "/api/v1/risk/kill-switch":
+                self._send(200, {"active": set_kill_switch(raw.get("active"))})
+            elif path == "/api/v1/ai/review":
+                result = run_read_only_review(raw)
+                record_event("ai_review", {"status": result.get("status"), "orders_enabled": False})
+                self._send(200, result)
+            elif path == "/api/v1/simulation/tick":
+                result = _paper().update_tick(raw)
+                if result.get("triggered_closes"):
+                    record_event("paper_tick_triggered_close", result)
+                self._send(200, {**result, "mode": "PAPER", "orders_enabled": False})
+            elif path == "/api/v1/simulation/open":
+                with _OPEN_LOCK:
+                    self._send(*self._open_paper(raw))
+            elif path == "/api/v1/simulation/close":
+                result = _paper().close_position(
+                    raw.get("position_id", ""), raw.get("price"), raw.get("timestamp", ""), raw.get("exit_cost", 0.0)
+                )
+                record_event("paper_position_closed", result)
+                self._send(200, result)
+            elif path == "/api/v1/backtest/run":
+                result = run_unified_backtest(
+                    bars=raw.get("bars", []),
+                    signals=raw.get("signals", []),
+                    symbol=raw.get("symbol", "WIN"),
+                    spec_overrides=raw.get("contract_spec"),
+                    units=raw.get("units", 1),
+                    spread_ticks=raw.get("spread_ticks", 1.0),
+                    max_hold_bars=raw.get("max_hold_bars", 20),
+                    initial_capital=raw.get("initial_capital", 10_000.0),
+                )
+                self._send(200, result)
+            elif path == "/api/v1/validation/evaluate":
+                result = full_validation_suite(
+                    returns=raw.get("returns", []),
+                    n_trials=raw.get("n_trials", 4),
+                    benchmark_sr=raw.get("benchmark_sr", 0.0),
+                    returns_matrix=raw.get("returns_matrix"),
+                    cpcv_groups=raw.get("cpcv_groups", 6),
+                    cpcv_test_groups=raw.get("cpcv_test_groups", 2),
+                    purge=raw.get("purge", 1),
+                    embargo=raw.get("embargo", 1),
+                )
+                self._send(200, result)
+            elif path == "/api/v1/journal/decisions":
+                result = record_forward_decision(raw)
+                record_event("forward_decision_recorded", result)
+                self._send(201, result)
+            elif path == "/api/v1/journal/resolve":
+                result = resolve_forward_decision(
+                    decision_id=str(raw.get("decision_id", "")),
+                    realized_entry=raw.get("realized_entry"),
+                    realized_exit=raw.get("realized_exit"),
+                    realized_net_pnl=raw.get("realized_net_pnl"),
+                    outcome=str(raw.get("outcome", "")),
+                    status=str(raw.get("status", "RESOLVED")),
+                )
+                record_event("forward_decision_resolved", result)
+                self._send(200, result)
+            elif path == "/api/v1/intelligence/reactions":
+                result = record_market_reaction(raw)
+                self._send(201, result)
+            elif path == "/api/v1/intelligence/macro/surprises":
+                result = record_macro_surprise(
+                    indicator=str(raw.get("indicator", "")),
+                    reference_date=str(raw.get("reference_date", "")),
+                    actual_value=float(raw["actual_value"]),
+                    focus_median=float(raw["focus_median"]),
+                    event_uid=raw.get("event_uid"),
+                    released_at=raw.get("released_at"),
+                    source=str(raw.get("source", "BCB/Focus")),
+                )
+                self._send(201, result)
+            elif path == "/api/v1/intelligence/news/sentiment":
+                result = classify_sentiment(str(raw.get("text", "")))
+                self._send(200, result)
+            elif path == "/api/v1/system/backup":
+                result = backup_database()
+                record_event("database_backup_created", {"size_bytes": result["size_bytes"]})
+                self._send(200, result)
+            elif path == "/api/v1/orders/submit":
+                with TELEMETRY.measure("order_submit"):
+                    result = ORDERS.submit_order(
+                        order_id=str(raw.get("order_id", "")),
+                        client_order_id=str(raw.get("client_order_id", "")),
+                        symbol=str(raw.get("symbol", "")),
+                        side=str(raw.get("side", "")),
+                        order_type=str(raw.get("order_type", "LIMIT")),
+                        units=raw.get("units", 0),
+                        reference_price=raw.get("reference_price", 0.0),
+                        limit_price=raw.get("limit_price"),
+                    )
+                self._send(201, result)
+            elif path == "/api/v1/orders/transition":
+                with TELEMETRY.measure("order_transition"):
+                    result = ORDERS.transition(
+                        order_id=str(raw.get("order_id", "")),
+                        new_state=str(raw.get("new_state", "")),
+                        fill_units=raw.get("fill_units", 0),
+                        fill_price=raw.get("fill_price"),
+                        reason=raw.get("reason"),
+                    )
+                self._send(200, result)
+            elif path == "/api/v1/orders/reconcile":
+                result = ORDERS.reconcile_positions(raw.get("external_positions") or {})
+                self._send(200 if result["reconciled"] else 409, result)
+            elif path == "/api/v1/orders/breaker/reset":
+                result = ORDERS.reset_breaker(confirm=raw.get("confirm") is True)
+                record_event("circuit_breaker_reset", result)
+                self._send(200, result)
+            elif path == "/api/v1/monitoring/drift":
+                result = evaluate_execution_drift(
+                    baseline=raw.get("baseline") or {},
+                    observed_trades=raw.get("observed_trades") or [],
+                    min_sample=int(raw.get("min_sample", 15)),
+                )
+                self._send(200, result)
+            elif path == "/api/v1/telemetry/benchmark":
+                self._send(200, run_hotpath_benchmark(int(raw.get("iterations", 500))))
+            elif path == "/api/v1/journal/auto-resolve":
+                result = auto_resolve_from_bars(raw.get("bars") or [], str(raw.get("symbol", "WIN")))
+                self._send(200, result)
+            elif path == "/api/v1/intelligence/reactions/capture":
+                result = capture_event_reactions_from_bars(
+                    event_uid=str(raw.get("event_uid", "")),
+                    instrument=str(raw.get("instrument", "WIN")),
+                    scheduled_at=str(raw.get("scheduled_at", "")),
+                    bars=raw.get("bars") or [],
+                    data_source=str(raw.get("data_source", "historical_bars")),
+                )
+                self._send(201, result)
+            elif path == "/api/v1/research/cycle":
+                result = run_research_cycle(
+                    bars=raw.get("bars") or [],
+                    symbol=str(raw.get("symbol", "WIN")),
+                    config_dir=CONFIG_DIR,
+                    window_bars=int(raw.get("window_bars", 500)),
+                    step_bars=int(raw.get("step_bars", 250)),
+                    max_windows=int(raw.get("max_windows", 5)),
+                    use_ai_audit=bool(raw.get("use_ai_audit", False)),
+                )
+                self._send(200, result)
+            else:
+                result = evaluate_gate(raw, server_kill_switch=kill_switch_active())
+                if not PARAMETER_INTEGRITY.get("ok"):
+                    result["decision"] = "AGUARDAR"
+                    result["entry_permitted"] = False
+                    result["blockers"].append("Integridade do snapshot dos parâmetros originais não confirmada")
+                record_decision(result)
+                record_event("decision_evaluated", result)
+                self._send(200, result)
+        except Exception as exc:  # noqa: BLE001
+            self._fail(exc)
+
+    def _open_paper(self, raw: dict) -> tuple[int, dict]:
+        sim = _paper()
+        intent = raw.get("intent", {})
+        if not isinstance(intent, dict):
+            raise ApiError(400, "invalid_request", "intent deve ser objeto")
+        limits, notes = effective_limits(raw.get("risk_limits"))
+        context = raw.get("risk_context", {})
+        context = dict(context) if isinstance(context, dict) else {}
+        extra_blockers: list[str] = list(notes) if limits is None else []
+        if kill_switch_active():
+            extra_blockers.append("Kill switch do servidor ativo")
+        if not PARAMETER_INTEGRITY.get("ok"):
+            extra_blockers.append("Integridade do snapshot dos parâmetros originais não confirmada")
+
+        # Contadores derivados do estado do servidor prevalecem sobre o que o cliente declara.
+        try:
+            stats = sim.session_stats(intent["timestamp"])
+            for key in ("trades_today", "consecutive_losses"):
+                declared = context.get(key)
+                context[key] = max(declared, stats[key]) if isinstance(declared, int) and not isinstance(declared, bool) else stats[key]
+        except (KeyError, ValueError, TypeError):
+            extra_blockers.append("Intenção sem timestamp válido: contadores de sessão não verificáveis")
+        # O contexto de risco precisa descrever EXATAMENTE a ordem proposta.
+        if intent.get("units") != context.get("proposed_units"):
+            extra_blockers.append("Quantidade da intenção difere de proposed_units do contexto de risco")
+
+        risk = evaluate_operational_risk(limits or {}, context)
+        if extra_blockers:
+            risk["approved"] = False
+            risk["decision"] = "BLOQUEADO"
+            risk["blockers"] = extra_blockers + risk["blockers"]
+        if notes:
+            risk["notes"] = notes
+        if not risk["approved"]:
+            record_event("paper_open_blocked", {"blockers": risk["blockers"]})
+            return 409, {"error": "risk_blocked", "risk": risk}
+        result = sim.open_position(intent, risk_approved=True, max_tick_age_ms=limits["max_quote_age_ms"])
+        record_event("paper_position_opened", result)
+        return 200, {"position": result, "risk": risk, "orders_enabled": False}
+
+
+def _watch_parent_pipe() -> None:
+    """Encerra o serviço se o processo pai (Tauri) morrer: evita sidecar órfão ocupando a porta."""
+    def watch() -> None:
+        try:
+            while sys.stdin.buffer.read(4096):
+                pass
+        except Exception:  # noqa: BLE001
+            pass
+        os._exit(0)
+    threading.Thread(target=watch, name="parent-watch", daemon=True).start()
+
+
+def _write_token_atomically(token: str) -> None:
+    token_path = data_dir() / "session.token"
+    tmp = token_path.with_suffix(".tmp")
+    tmp.write_text(token, encoding="utf-8")
+    try:
+        tmp.chmod(0o600)
+    except OSError:
+        pass
+    os.replace(tmp, token_path)
+
+
+def main() -> None:
+    import argparse
+    parser = argparse.ArgumentParser(description="Prumo local engine")
+    parser.add_argument("--port", type=int, default=PORT)
+    args = parser.parse_args()
+    if os.getenv("PRUMO_EXIT_ON_STDIN_EOF") == "1":
+        _watch_parent_pipe()
+    _write_token_atomically(TOKEN)
+    if os.getenv("PRUMO_NEWS_AUTOREFRESH", "1") != "0":
+        start_autorefresh(CONFIG_DIR)
+    record_event("engine_started", {"version": "0.8.0", "orders_enabled": False, "paper_state": "ok" if PAPER else "blocked"})
+    server = ThreadingHTTPServer((HOST, args.port), Handler)
+    print(f"Prumo Engine listening on http://{HOST}:{args.port}")
+    try:
+        server.serve_forever(poll_interval=0.5)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        stop_autorefresh()
+        server.server_close()
+        record_event("engine_stopped", {})
+
+
+if __name__ == "__main__":
+    main()

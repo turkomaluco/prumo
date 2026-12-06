@@ -1,0 +1,26 @@
+﻿node_modules/
+dist/
+build/
+*.spec
+target/
+src-tauri/target/
+src-tauri/binaries/
+engine/.venv/
+.venv/
+*.egg-info/
+__pycache__/
+**/__pycache__/
+*.pyc
+*.log
+*.bak
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
+session.token
+.env
+.DS_Store
+LEIA-ME-v2.txt
+intelligence_calendar.py
+intelligence_calendar (1).py
+news.py
+src/components/prumo/LEIA-ME.txt

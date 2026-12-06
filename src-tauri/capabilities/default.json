@@ -1,0 +1,36 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Permiss\u00f5es m\u00ednimas da janela principal do Prumo",
+  "windows": [
+    "main"
+  ],
+  "permissions": [
+    "core:default",
+    {
+      "identifier": "shell:allow-open",
+      "allow": [
+        {
+          "url": "^https?://"
+        }
+      ]
+    },
+    {
+      "identifier": "shell:allow-spawn",
+      "allow": [
+        {
+          "name": "binaries/prumo-engine",
+          "sidecar": true,
+          "args": [
+            {
+              "validator": "^--port$"
+            },
+            {
+              "validator": "^18741$"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

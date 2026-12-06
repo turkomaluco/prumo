@@ -1,0 +1,284 @@
+"""Motor unificado de custos, slippage e execução para Backtest, Replay e Paper Trading.
+
+Mesmo código determinístico em backtest e ao vivo (lição NautilusTrader).
+Nenhuma ordem real é enviada; especificações WIN/WDO iniciam com validated=False até
+confirmação dos custos reais da corretora/B3.
+"""
+from __future__ import annotations
+
+import json
+import math
+from dataclasses import asdict, dataclass
+from pathlib import Path
+from typing import Any
+
+from .storage import data_dir
+
+
+@dataclass(frozen=True)
+class ContractSpec:
+    symbol: str
+    tick_size: float
+    point_value: float
+    per_contract_fee: float
+    margin_per_contract: float
+    is_future: bool = True
+    validated: bool = False  # só true após conferência com B3/corretora
+
+
+DEFAULT_CONTRACT_SPECS: dict[str, ContractSpec] = {
+    # Valores de referência estrutural B3 (tick_size e point_value padrão de WIN/WDO);
+    # taxas e margem devem ser preenchidas/validadas conforme corretora antes de operar.
+    "WIN": ContractSpec(
+        symbol="WIN",
+        tick_size=5.0,
+        point_value=0.20,
+        per_contract_fee=0.0,
+        margin_per_contract=0.0,
+        is_future=True,
+        validated=False,
+    ),
+    "WDO": ContractSpec(
+        symbol="WDO",
+        tick_size=0.5,
+        point_value=10.0,
+        per_contract_fee=0.0,
+        margin_per_contract=0.0,
+        is_future=True,
+        validated=False,
+    ),
+}
+
+
+def load_contract_specs(config_dir: Path | None = None) -> dict[str, ContractSpec]:
+    """Carrega especificações de WIN/WDO (pasta de dados do usuário tem prioridade sobre config/)."""
+    specs = dict(DEFAULT_CONTRACT_SPECS)
+    candidates = [data_dir() / "contract-specs.json"]
+    if config_dir is not None:
+        candidates.append(config_dir / "contract-specs.json")
+    for path in candidates:
+        if path.is_file():
+            raw = json.loads(path.read_text(encoding="utf-8"))
+            for sym, cfg in (raw.get("contracts") or {}).items():
+                if sym.upper() in specs and isinstance(cfg, dict):
+                    specs[sym.upper()] = get_contract_spec(sym.upper(), cfg)
+            break
+    return specs
+
+
+def get_contract_spec(symbol: str, overrides: dict[str, Any] | None = None) -> ContractSpec:
+    key = symbol.upper()
+    if key not in DEFAULT_CONTRACT_SPECS:
+        raise ValueError(f"Contrato não suportado: {symbol}")
+    base = DEFAULT_CONTRACT_SPECS[key]
+    if not overrides:
+        return base
+    data = asdict(base)
+    for field in ("tick_size", "point_value", "per_contract_fee", "margin_per_contract", "validated"):
+        if field in overrides and overrides[field] is not None:
+            val = overrides[field]
+            if field == "validated":
+                if type(val) is not bool:
+                    raise ValueError("validated deve ser booleano")
+            else:
+                if not isinstance(val, (int, float)) or isinstance(val, bool) or not math.isfinite(val) or val < 0:
+                    raise ValueError(f"{field} inválido")
+                if field in ("tick_size", "point_value") and val <= 0:
+                    raise ValueError(f"{field} deve ser > 0")
+                val = float(val)
+            data[field] = val
+    return ContractSpec(**data)
+
+
+def round_to_tick(price: float, tick_size: float) -> float:
+    if tick_size <= 0 or not math.isfinite(price):
+        raise ValueError("Preço ou tick_size inválido")
+    return round(round(price / tick_size) * tick_size, 8)
+
+
+def estimate_slippage_points(
+    spread_ticks: float,
+    volatility_pct: float,
+    tick_size: float,
+    price: float,
+    impact_factor: float = 0.15,
+) -> float:
+    """Slippage realista em pontos: metade do spread + componente proporcional à volatilidade."""
+    for name, val in (("spread_ticks", spread_ticks), ("volatility_pct", volatility_pct), ("tick_size", tick_size), ("price", price)):
+        if not isinstance(val, (int, float)) or isinstance(val, bool) or not math.isfinite(val) or val < 0:
+            raise ValueError(f"{name} inválido")
+    if tick_size <= 0 or price <= 0:
+        raise ValueError("tick_size e price devem ser positivos")
+    half_spread_pts = 0.5 * spread_ticks * tick_size
+    vol_pts = (volatility_pct / 100.0) * price * impact_factor
+    raw_pts = half_spread_pts + vol_pts
+    # Arredonda para cima em múltiplos de tick (conservador)
+    ticks = math.ceil(raw_pts / tick_size) if raw_pts > 0 else 0
+    return round(ticks * tick_size, 8)
+
+
+def apply_execution_price(price: float, side: str, is_entry: bool, slippage_points: float, tick_size: float) -> float:
+    """Aplica slippage sempre contra o operador (pior preço na entrada e na saída)."""
+    if side not in {"compra", "venda"}:
+        raise ValueError("Lado inválido")
+    adverse_dir = 1.0 if (side == "compra" and is_entry) or (side == "venda" and not is_entry) else -1.0
+    return round_to_tick(price + adverse_dir * slippage_points, tick_size)
+
+
+def compute_trade_pnl(
+    spec: ContractSpec,
+    side: str,
+    units: int,
+    entry_price: float,
+    exit_price: float,
+    extra_cost: float = 0.0,
+) -> dict[str, float]:
+    if side not in {"compra", "venda"}:
+        raise ValueError("Lado inválido")
+    if not isinstance(units, int) or isinstance(units, bool) or units <= 0:
+        raise ValueError("units deve ser inteiro positivo")
+    direction = 1.0 if side == "compra" else -1.0
+    points = (exit_price - entry_price) * direction
+    gross = points * spec.point_value * units
+    # Taxa por contrato aplicada na entrada e na saída (round-turn = 2 lados)
+    fees = (2.0 * spec.per_contract_fee * units) + float(extra_cost)
+    net = gross - fees
+    return {
+        "points": round(points, 6),
+        "gross_pnl": round(gross, 4),
+        "fees": round(fees, 4),
+        "net_pnl": round(net, 4),
+    }
+
+
+def run_unified_backtest(
+    bars: list[dict[str, Any]],
+    signals: list[dict[str, Any]],
+    symbol: str = "WIN",
+    spec_overrides: dict[str, Any] | None = None,
+    units: int = 1,
+    spread_ticks: float = 1.0,
+    max_hold_bars: int = 20,
+    initial_capital: float = 10_000.0,
+) -> dict[str, Any]:
+    """Backtest determinístico usando a MESMA matemática de custos/slippage do motor ao vivo.
+
+    Cada barra: {timestamp, open, high, low, close, volume?, volatility_pct?}.
+    Cada sinal: {bar_index, side ('compra'|'venda'), stop_price, target_price}.
+    Sem look-ahead: sinal na barra i executa na abertura da barra i+1.
+    """
+    spec = get_contract_spec(symbol, spec_overrides)
+    if not bars or len(bars) < 3:
+        raise ValueError("São necessárias pelo menos 3 barras")
+    if not isinstance(units, int) or isinstance(units, bool) or units <= 0:
+        raise ValueError("units inválido")
+    if initial_capital <= 0 or not math.isfinite(initial_capital):
+        raise ValueError("initial_capital inválido")
+
+    sig_by_idx: dict[int, dict[str, Any]] = {}
+    for s in signals:
+        idx = s.get("bar_index")
+        if isinstance(idx, int) and 0 <= idx < len(bars) - 1 and idx not in sig_by_idx:
+            sig_by_idx[idx] = s
+
+    trades: list[dict[str, Any]] = []
+    equity = float(initial_capital)
+    peak = equity
+    max_dd = 0.0
+    i = 0
+    n = len(bars)
+
+    while i < n - 1:
+        sig = sig_by_idx.get(i)
+        if sig is None:
+            i += 1
+            continue
+        side = sig.get("side")
+        if side not in {"compra", "venda"}:
+            i += 1
+            continue
+
+        entry_idx = i + 1
+        entry_bar = bars[entry_idx]
+        ref_open = float(entry_bar["open"])
+        vol_pct = float(entry_bar.get("volatility_pct", 0.05))
+        slip_in = estimate_slippage_points(spread_ticks, vol_pct, spec.tick_size, ref_open)
+        entry_price = apply_execution_price(ref_open, side, True, slip_in, spec.tick_size)
+        stop_price = round_to_tick(float(sig["stop_price"]), spec.tick_size)
+        target_price = round_to_tick(float(sig["target_price"]), spec.tick_size)
+
+        # Valida coerência stop/target após slippage de entrada
+        if (side == "compra" and not (stop_price < entry_price < target_price)) or (
+            side == "venda" and not (target_price < entry_price < stop_price)
+        ):
+            i += 1
+            continue
+
+        exit_idx = min(n - 1, entry_idx + max(1, max_hold_bars) - 1)
+        exit_ref = float(bars[exit_idx]["close"])
+        exit_reason = "timeout"
+
+        for j in range(entry_idx, exit_idx + 1):
+            b = bars[j]
+            hi, lo = float(b["high"]), float(b["low"])
+            # Regra conservadora: se stop e alvo tocarem na mesma barra, assume stop.
+            if side == "compra":
+                if lo <= stop_price:
+                    exit_idx, exit_ref, exit_reason = j, stop_price, "stop"
+                    break
+                if hi >= target_price:
+                    exit_idx, exit_ref, exit_reason = j, target_price, "target"
+                    break
+            else:
+                if hi >= stop_price:
+                    exit_idx, exit_ref, exit_reason = j, stop_price, "stop"
+                    break
+                if lo <= target_price:
+                    exit_idx, exit_ref, exit_reason = j, target_price, "target"
+                    break
+
+        exit_vol = float(bars[exit_idx].get("volatility_pct", vol_pct))
+        slip_out = estimate_slippage_points(spread_ticks, exit_vol, spec.tick_size, exit_ref)
+        exit_price = apply_execution_price(exit_ref, side, False, slip_out, spec.tick_size)
+        pnl = compute_trade_pnl(spec, side, units, entry_price, exit_price)
+
+        equity += pnl["net_pnl"]
+        peak = max(peak, equity)
+        dd = (peak - equity) / peak if peak > 0 else 0.0
+        max_dd = max(max_dd, dd)
+
+        trades.append({
+            "entry_index": entry_idx,
+            "exit_index": exit_idx,
+            "entry_time": entry_bar.get("timestamp"),
+            "exit_time": bars[exit_idx].get("timestamp"),
+            "side": side,
+            "units": units,
+            "entry_price": entry_price,
+            "exit_price": exit_price,
+            "slippage_in_pts": slip_in,
+            "slippage_out_pts": slip_out,
+            "exit_reason": exit_reason,
+            **pnl,
+            "equity_after": round(equity, 4),
+        })
+        i = exit_idx + 1
+
+    wins = sum(1 for t in trades if t["net_pnl"] > 0)
+    gross_profit = sum(t["net_pnl"] for t in trades if t["net_pnl"] > 0)
+    gross_loss = abs(sum(t["net_pnl"] for t in trades if t["net_pnl"] < 0))
+    pf = (gross_profit / gross_loss) if gross_loss > 0 else (float("inf") if gross_profit > 0 else 0.0)
+    return {
+        "symbol": spec.symbol,
+        "contract_spec": asdict(spec),
+        "costs_validated": spec.validated,
+        "orders_enabled": False,
+        "trades_count": len(trades),
+        "win_rate": round(wins / len(trades), 4) if trades else 0.0,
+        "profit_factor": round(pf, 4) if math.isfinite(pf) else None,
+        "net_pnl": round(equity - initial_capital, 4),
+        "final_equity": round(equity, 4),
+        "max_drawdown_pct": round(max_dd * 100.0, 4),
+        "returns": [round(t["net_pnl"] / initial_capital, 8) for t in trades],
+        "trades": trades,
+    }

@@ -1,0 +1,70 @@
+{
+  "schemaVersion": 1,
+  "purpose": "Snapshot dos parâmetros originais encontrados no código recebido. Não editar automaticamente.",
+  "sourceFiles": [
+    "src/lib/prumo/backtest.ts",
+    "src/lib/prumo/types.ts",
+    "src/lib/prumo/store.ts",
+    "src/components/prumo/Desk.tsx"
+  ],
+  "strategy": {
+    "strategyId": "trend_pullback",
+    "atrStopMult": 1.8,
+    "payoffR": 2.0,
+    "maxBars": 20,
+    "rsiLow": 32,
+    "rsiHigh": 68,
+    "minVolumeRatio": 1.0,
+    "iaProbThreshold": 0.56
+  },
+  "backtestDefaultCosts": {
+    "commissionFixed": 0,
+    "feePct": 0.03,
+    "slippagePct": 0.05,
+    "multiplier": 1,
+    "lotSize": 1,
+    "maxLeverage": 1,
+    "maxVolumeParticipationPct": 10,
+    "shortBorrowPctYear": 2
+  },
+  "schoolWeights": {
+    "estrutura": 1,
+    "figura": 1,
+    "vela": 1,
+    "zona": 1,
+    "volume": 1,
+    "rsi": 1,
+    "estrategia": 1
+  },
+  "deskDefaults": {
+    "capital": 2000,
+    "riskPct": 1,
+    "payoffR": 2,
+    "winRate": 48,
+    "trades": 200
+  },
+  "strategies": [
+    "trend_pullback",
+    "breakout_structure",
+    "mean_reversion_rsi",
+    "ia_logistic_pattern"
+  ],
+  "importantLimit": "Os custos DEFAULT_COSTS_B3 são parâmetros genéricos existentes no motor, não foram validados para WIN/WDO. O Prumo não pode utilizá-los como custos reais desses contratos.",
+  "scannerDefaults": {
+    "autoScan": true,
+    "minScore": 68,
+    "scanMode": "classico_lab",
+    "requireBarConfirm": false,
+    "initialSchool": "first_in_SCHOOLS",
+    "overlayDefaults": {
+      "swings": true,
+      "zones": true,
+      "volume": true,
+      "patterns": true,
+      "candles": true,
+      "sma": false,
+      "trendline": true,
+      "rsi": true
+    }
+  }
+}

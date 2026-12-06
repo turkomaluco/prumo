@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "note": "Fontes públicas e gratuitas. Só título, link, fonte e horário são guardados (sem texto das matérias). As URLs são melhor esforço: cada fonte reporta o próprio status e uma fonte fora do ar não afeta as demais. Para personalizar, copie este arquivo para a pasta de dados do Prumo como news-sources.json.",
+  "rss": [
+    {"id": "bloomberg_markets", "name": "Bloomberg Markets", "url": "https://feeds.bloomberg.com/markets/news.rss", "region": "EUA/Global", "enabled": true},
+    {"id": "bloomberg_economics", "name": "Bloomberg Economics", "url": "https://feeds.bloomberg.com/economics/news.rss", "region": "EUA/Global", "enabled": true},
+    {"id": "cnn_world", "name": "CNN World", "url": "https://rss.cnn.com/rss/edition_world.rss", "region": "EUA/Global", "enabled": true},
+    {"id": "cnn_money", "name": "CNN Business", "url": "https://rss.cnn.com/rss/money_news_international.rss", "region": "EUA/Global", "enabled": true},
+    {"id": "cnbc_world", "name": "CNBC World", "url": "https://www.cnbc.com/id/100727362/device/rss/rss.html", "region": "EUA/Global", "enabled": true},
+    {"id": "cnbc_economy", "name": "CNBC Economy", "url": "https://www.cnbc.com/id/20910258/device/rss/rss.html", "region": "EUA", "enabled": true},
+    {"id": "marketwatch", "name": "MarketWatch", "url": "https://feeds.content.dowjones.io/public/rss/mw_topstories", "region": "EUA", "enabled": true},
+    {"id": "bbc_business", "name": "BBC Business", "url": "https://feeds.bbci.co.uk/news/business/rss.xml", "region": "Reino Unido/Global", "enabled": true},
+    {"id": "bbc_world", "name": "BBC World", "url": "https://feeds.bbci.co.uk/news/world/rss.xml", "region": "Reino Unido/Global", "enabled": true},
+    {"id": "guardian_business", "name": "The Guardian Business", "url": "https://www.theguardian.com/business/rss", "region": "Reino Unido/Global", "enabled": true},
+    {"id": "aljazeera", "name": "Al Jazeera", "url": "https://www.aljazeera.com/xml/rss/all.xml", "region": "Oriente Médio/Global", "enabled": true},
+    {"id": "dw_business", "name": "DW Business", "url": "https://rss.dw.com/rdf/rss-en-bus", "region": "Europa", "enabled": true},
+    {"id": "scmp_business", "name": "SCMP Business", "url": "https://www.scmp.com/rss/92/feed", "region": "China/Ásia", "enabled": true},
+    {"id": "fed_press", "name": "Federal Reserve (oficial)", "url": "https://www.federalreserve.gov/feeds/press_all.xml", "region": "EUA", "enabled": true},
+    {"id": "ecb_press", "name": "BCE (oficial)", "url": "https://www.ecb.europa.eu/rss/press.html", "region": "Europa", "enabled": true},
+    {"id": "g1_economia", "name": "g1 Economia", "url": "https://g1.globo.com/rss/g1/economia/", "region": "Brasil", "enabled": true},
+    {"id": "infomoney", "name": "InfoMoney", "url": "https://www.infomoney.com.br/feed/", "region": "Brasil", "enabled": true}
+  ],
+  "gdelt": [
+    {"id": "gdelt_global", "name": "GDELT Mundo", "query": "(economy OR inflation OR \"central bank\" OR \"interest rates\" OR tariffs OR sanctions OR oil OR recession OR \"stock market\" OR war) sourcelang:english", "timespan": "2h", "maxrecords": 75, "region": "Global", "enabled": true},
+    {"id": "gdelt_brasil", "name": "GDELT Brasil", "query": "(Brazil OR Brasil OR Ibovespa OR Petrobras OR Selic OR Copom)", "timespan": "2h", "maxrecords": 75, "region": "Brasil", "enabled": true}
+  ]
+}

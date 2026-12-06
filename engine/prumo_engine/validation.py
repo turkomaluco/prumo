@@ -1,0 +1,306 @@
+"""Validação estatística rigorosa portada diretamente para o Prumo (zero dependências alpha).
+
+Implementa:
+- Sharpe Ratio, Assimetria (skew) e Curtose (kurtosis)
+- PSR (Probabilistic Sharpe Ratio) — Bailey & López de Prado (2012)
+- DSR (Deflated Sharpe Ratio) — ajuste para múltiplos testes (n_trials)
+- MinTRL (Minimum Track Record Length) — número mínimo de observações exigidas
+- CPCV (Combinatorial Purged Cross-Validation) com purge e embargo
+- PBO (Probability of Backtest Overfitting via CSCV) — Bailey et al. (2015)
+"""
+from __future__ import annotations
+
+import itertools
+import math
+import statistics
+from typing import Any
+
+_SQRT2 = math.sqrt(2.0)
+_EULER_GAMMA = 0.5772156649015329
+
+
+def _norm_cdf(x: float) -> float:
+    return 0.5 * (1.0 + math.erf(x / _SQRT2))
+
+
+def _norm_ppf(p: float) -> float:
+    """Inversa da CDF normal padrão (aproximação de Acklam, erro < 1.15e-9)."""
+    if not (0.0 < p < 1.0):
+        raise ValueError("p deve estar estritamente entre 0 e 1")
+    a = (-3.969683028665376e01, 2.209460984245205e02, -2.759285104469687e02,
+         1.383577518672690e02, -3.066479806614716e01, 2.506628277459239e00)
+    b = (-5.447609879822406e01, 1.615858368580409e02, -1.556989798598866e02,
+         6.680131188771972e01, -1.328068155288572e01)
+    c = (-7.784894002430293e-03, -3.223964580411365e-01, -2.400758277161838e00,
+         -2.549732539343734e00, 4.374664141464968e00, 2.938163982698783e00)
+    d = (7.784695709041462e-03, 3.224671290700398e-01, 2.445134137142996e00, 3.754408661907416e00)
+    plow = 0.02425
+    phigh = 1.0 - plow
+    if p < plow:
+        q = math.sqrt(-2.0 * math.log(p))
+        return (((((c[0]*q + c[1])*q + c[2])*q + c[3])*q + c[4])*q + c[5]) / ((((d[0]*q + d[1])*q + d[2])*q + d[3])*q + 1.0)
+    if p <= phigh:
+        q = p - 0.5
+        r = q * q
+        return (((((a[0]*r + a[1])*r + a[2])*r + a[3])*r + a[4])*r + a[5])*q / (((((b[0]*r + b[1])*r + b[2])*r + b[3])*r + b[4])*r + 1.0)
+    q = math.sqrt(-2.0 * math.log(1.0 - p))
+    return -(((((c[0]*q + c[1])*q + c[2])*q + c[3])*q + c[4])*q + c[5]) / ((((d[0]*q + d[1])*q + d[2])*q + d[3])*q + 1.0)
+
+
+def return_moments(returns: list[float]) -> dict[str, float]:
+    n = len(returns)
+    if n < 3:
+        raise ValueError("São necessárias pelo menos 3 observações de retorno")
+    clean = [float(r) for r in returns]
+    if any(not math.isfinite(r) for r in clean):
+        raise ValueError("Retornos contêm NaN ou infinito")
+    mean = statistics.fmean(clean)
+    diffs = [r - mean for r in clean]
+    var = sum(d * d for d in diffs) / (n - 1)
+    std = math.sqrt(var)
+    if std == 0.0:
+        return {"n": n, "mean": mean, "std": 0.0, "sharpe": 0.0, "skew": 0.0, "kurtosis": 3.0}
+    m3 = sum(d ** 3 for d in diffs) / n
+    m4 = sum(d ** 4 for d in diffs) / n
+    pop_std = math.sqrt(sum(d * d for d in diffs) / n)
+    skew = m3 / (pop_std ** 3) if pop_std > 0 else 0.0
+    kurt = m4 / (pop_std ** 4) if pop_std > 0 else 3.0
+    return {"n": n, "mean": mean, "std": std, "sharpe": mean / std, "skew": skew, "kurtosis": kurt}
+
+
+def probabilistic_sharpe_ratio(returns: list[float], benchmark_sr: float = 0.0) -> dict[str, float]:
+    """PSR: probabilidade de o Sharpe verdadeiro exceder benchmark_sr."""
+    m = return_moments(returns)
+    n, sr, skew, kurt = m["n"], m["sharpe"], m["skew"], m["kurtosis"]
+    denom_inner = 1.0 - skew * sr + ((kurt - 1.0) / 4.0) * (sr * sr)
+    if denom_inner <= 1e-12:
+        denom_inner = 1e-12
+    sigma_sr = math.sqrt(denom_inner / max(1.0, n - 1.0))
+    z = (sr - benchmark_sr) / sigma_sr
+    return {
+        "n": int(n),
+        "sharpe": round(sr, 6),
+        "benchmark_sr": round(benchmark_sr, 6),
+        "skew": round(skew, 6),
+        "kurtosis": round(kurt, 6),
+        "z_score": round(z, 6),
+        "psr": round(_norm_cdf(z), 6),
+    }
+
+
+def expected_max_sharpe(n_trials: int, sr_std: float = 1.0) -> float:
+    """Sharpe máximo esperado sob H0 ao testar n_trials estratégias independentes."""
+    if n_trials <= 1:
+        return 0.0
+    z1 = _norm_ppf(1.0 - 1.0 / n_trials)
+    z2 = _norm_ppf(1.0 - 1.0 / (n_trials * math.e))
+    return sr_std * ((1.0 - _EULER_GAMMA) * z1 + _EULER_GAMMA * z2)
+
+
+def deflated_sharpe_ratio(returns: list[float], n_trials: int = 1, trial_sr_std: float = 0.5) -> dict[str, float]:
+    """DSR: PSR usando como benchmark o Sharpe máximo esperado por múltiplos testes."""
+    if n_trials < 1:
+        raise ValueError("n_trials deve ser >= 1")
+    sr0 = expected_max_sharpe(n_trials, sr_std=trial_sr_std)
+    res = probabilistic_sharpe_ratio(returns, benchmark_sr=sr0)
+    return {**res, "n_trials": int(n_trials), "expected_max_sr": round(sr0, 6), "dsr": res["psr"]}
+
+
+def minimum_track_record_length(returns: list[float], benchmark_sr: float = 0.0, confidence: float = 0.95) -> dict[str, Any]:
+    """MinTRL: número mínimo de observações para que SR supere benchmark_sr com dada confiança."""
+    m = return_moments(returns)
+    sr, skew, kurt = m["sharpe"], m["skew"], m["kurtosis"]
+    if sr <= benchmark_sr:
+        return {"min_trl": None, "observed_n": int(m["n"]), "sufficient": False, "confidence": confidence}
+    z_alpha = _norm_ppf(confidence)
+    factor = max(1e-12, 1.0 - skew * sr + ((kurt - 1.0) / 4.0) * (sr * sr))
+    min_n = 1.0 + factor * ((z_alpha / (sr - benchmark_sr)) ** 2)
+    min_n_ceil = int(math.ceil(min_n))
+    return {
+        "min_trl": min_n_ceil,
+        "observed_n": int(m["n"]),
+        "sufficient": int(m["n"]) >= min_n_ceil,
+        "confidence": confidence,
+    }
+
+
+def cpcv_splits(
+    n_samples: int,
+    n_groups: int = 6,
+    n_test_groups: int = 2,
+    purge: int = 1,
+    embargo: int = 1,
+) -> list[dict[str, list[int]]]:
+    """Gera partições Combinatorial Purged Cross-Validation (CPCV) sem vazamento temporal."""
+    if n_groups < 2 or not (1 <= n_test_groups < n_groups):
+        raise ValueError("Parâmetros n_groups / n_test_groups inválidos")
+    if n_samples < n_groups:
+        raise ValueError("n_samples deve ser >= n_groups")
+    if purge < 0 or embargo < 0:
+        raise ValueError("purge e embargo devem ser >= 0")
+
+    base, rem = divmod(n_samples, n_groups)
+    groups: list[tuple[int, int]] = []
+    pos = 0
+    for g in range(n_groups):
+        size = base + (1 if g < rem else 0)
+        groups.append((pos, pos + size))
+        pos += size
+
+    splits: list[dict[str, list[int]]] = []
+    for test_combo in itertools.combinations(range(n_groups), n_test_groups):
+        test_set: set[int] = set()
+        excluded: set[int] = set()
+        for g in test_combo:
+            start, end = groups[g]
+            test_set.update(range(start, end))
+            # Purge antes do início do bloco de teste e embargo depois do fim
+            excluded.update(range(max(0, start - purge), min(n_samples, end + embargo)))
+        train_idx = [i for i in range(n_samples) if i not in excluded]
+        test_idx = sorted(test_set)
+        splits.append({"train": train_idx, "test": test_idx, "test_groups": list(test_combo)})
+    return splits
+
+
+def evaluate_cpcv(
+    returns: list[float],
+    n_groups: int = 6,
+    n_test_groups: int = 2,
+    purge: int = 1,
+    embargo: int = 1,
+) -> dict[str, Any]:
+    """Avalia estabilidade fora da amostra em todos os caminhos combinatórios CPCV."""
+    splits = cpcv_splits(len(returns), n_groups=n_groups, n_test_groups=n_test_groups, purge=purge, embargo=embargo)
+    path_sharpes: list[float] = []
+    positive_paths = 0
+    for sp in splits:
+        oos = [returns[i] for i in sp["test"]]
+        if len(oos) < 3:
+            continue
+        sr = return_moments(oos)["sharpe"]
+        path_sharpes.append(sr)
+        if sr > 0:
+            positive_paths += 1
+    if not path_sharpes:
+        raise ValueError("Amostra insuficiente para avaliar caminhos CPCV")
+    return {
+        "n_paths": len(path_sharpes),
+        "mean_oos_sharpe": round(statistics.fmean(path_sharpes), 6),
+        "median_oos_sharpe": round(statistics.median(path_sharpes), 6),
+        "min_oos_sharpe": round(min(path_sharpes), 6),
+        "positive_path_rate": round(positive_paths / len(path_sharpes), 4),
+    }
+
+
+def probability_of_backtest_overfitting(
+    returns_matrix: list[list[float]],
+    n_subperiods: int = 8,
+) -> dict[str, Any]:
+    """PBO via CSCV (Combinatorially Symmetric Cross-Validation).
+
+    returns_matrix: matriz T x M (T observações no tempo, M estratégias/configurações candidatas).
+    n_subperiods (S): número par de subperíodos (ex.: 6, 8 ou 10).
+    Retorna PBO = P(logit <= 0), onde logit = ln(w / (1 - w)) e w é o posto relativo OOS
+    da estratégia vencedora IS.
+    """
+    if n_subperiods < 4 or n_subperiods % 2 != 0:
+        raise ValueError("n_subperiods deve ser inteiro par >= 4")
+    if not returns_matrix or len(returns_matrix) < n_subperiods:
+        raise ValueError("Matriz insuficiente para n_subperiods")
+    n_models = len(returns_matrix[0])
+    if n_models < 2:
+        raise ValueError("PBO exige pelo menos 2 estratégias/configurações candidatas")
+    if any(len(row) != n_models for row in returns_matrix):
+        raise ValueError("Todas as linhas da matriz devem ter o mesmo número de estratégias")
+
+    t_len = len(returns_matrix)
+    base, rem = divmod(t_len, n_subperiods)
+    blocks: list[list[list[float]]] = []
+    pos = 0
+    for s in range(n_subperiods):
+        size = base + (1 if s < rem else 0)
+        blocks.append(returns_matrix[pos : pos + size])
+        pos += size
+
+    def _col_sharpe(rows: list[list[float]], col: int) -> float:
+        vals = [r[col] for r in rows]
+        if len(vals) < 2:
+            return 0.0
+        mean = statistics.fmean(vals)
+        var = sum((v - mean) ** 2 for v in vals) / (len(vals) - 1)
+        std = math.sqrt(var)
+        return mean / std if std > 1e-12 else 0.0
+
+    half = n_subperiods // 2
+    logits: list[float] = []
+    under_median = 0
+    all_idx = set(range(n_subperiods))
+
+    for is_combo in itertools.combinations(range(n_subperiods), half):
+        oos_combo = sorted(all_idx - set(is_combo))
+        is_rows = [row for idx in is_combo for row in blocks[idx]]
+        oos_rows = [row for idx in oos_combo for row in blocks[idx]]
+
+        is_scores = [_col_sharpe(is_rows, m) for m in range(n_models)]
+        oos_scores = [_col_sharpe(oos_rows, m) for m in range(n_models)]
+
+        best_is = max(range(n_models), key=lambda m: is_scores[m])
+        best_oos_val = oos_scores[best_is]
+        # Rank relativo de best_is no OOS: (rank_1_based) / (M + 1) para evitar 0 ou 1 no logit
+        rank = 1 + sum(1 for v in oos_scores if v < best_oos_val)
+        w = rank / (n_models + 1.0)
+        logit = math.log(w / (1.0 - w))
+        logits.append(logit)
+        if logit <= 0.0:
+            under_median += 1
+
+    pbo = under_median / len(logits)
+    return {
+        "pbo": round(pbo, 4),
+        "combinations_evaluated": len(logits),
+        "n_models": n_models,
+        "n_subperiods": n_subperiods,
+        "mean_logit": round(statistics.fmean(logits), 4),
+        "overfitting_risk": "ALTO" if pbo >= 0.5 else ("MODERADO" if pbo >= 0.25 else "BAIXO"),
+    }
+
+
+def full_validation_suite(
+    returns: list[float],
+    n_trials: int = 4,
+    benchmark_sr: float = 0.0,
+    returns_matrix: list[list[float]] | None = None,
+    cpcv_groups: int = 6,
+    cpcv_test_groups: int = 2,
+    purge: int = 1,
+    embargo: int = 1,
+) -> dict[str, Any]:
+    """Executa PSR, DSR, MinTRL, CPCV e (se matriz fornecida) PBO em uma única chamada."""
+    psr = probabilistic_sharpe_ratio(returns, benchmark_sr=benchmark_sr)
+    dsr = deflated_sharpe_ratio(returns, n_trials=n_trials)
+    min_trl = minimum_track_record_length(returns, benchmark_sr=benchmark_sr)
+    cpcv = evaluate_cpcv(returns, n_groups=cpcv_groups, n_test_groups=cpcv_test_groups, purge=purge, embargo=embargo)
+    pbo = probability_of_backtest_overfitting(returns_matrix) if returns_matrix else None
+
+    blockers: list[str] = []
+    if len(returns) < 30:
+        blockers.append(f"Amostra OOS insuficiente ({len(returns)} < 30)")
+    if dsr["dsr"] < 0.95:
+        blockers.append(f"DSR abaixo de 0.95 ({dsr['dsr']})")
+    if not min_trl["sufficient"]:
+        blockers.append(f"MinTRL não atingido (observado={min_trl['observed_n']}, mínimo={min_trl['min_trl']})")
+    if cpcv["positive_path_rate"] < 0.60:
+        blockers.append(f"Taxa de caminhos positivos no CPCV baixa ({cpcv['positive_path_rate']})")
+    if pbo is not None and pbo["pbo"] >= 0.40:
+        blockers.append(f"PBO elevado ({pbo['pbo']})")
+
+    return {
+        "approved": not blockers,
+        "blockers": blockers,
+        "psr": psr,
+        "dsr": dsr,
+        "min_trl": min_trl,
+        "cpcv": cpcv,
+        "pbo": pbo,
+        "orders_enabled": False,
+    }

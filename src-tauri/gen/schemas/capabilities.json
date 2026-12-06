@@ -1,0 +1,1 @@
+{"default":{"identifier":"default","description":"Permissões mínimas da janela principal do Prumo","local":true,"windows":["main"],"permissions":["core:default",{"identifier":"shell:allow-open","allow":[{"url":"^https?://"}]},{"identifier":"shell:allow-spawn","allow":[{"args":[{"validator":"^--port$"},{"validator":"^18741$"}],"name":"binaries/prumo-engine","sidecar":true}]}]}}
