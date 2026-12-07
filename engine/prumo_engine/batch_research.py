@@ -538,3 +538,97 @@ def generate_win_intraday_signals(
             end_hhmm="12:00",
         ),
     }
+
+def generate_orb15_vwap_signals(
+    bars_5m: list[dict[str, Any]],
+    *,
+    cutoff_hhmm: int = 1200,
+    payoff_r: float = 3.0,
+    vol_mult: float = 1.2,
+    min_rng_pct: float = 0.0015,
+    max_rng_pct: float = 0.0080,
+    min_stop_pts: float = 15.0,
+) -> list[dict[str, Any]]:
+    """Gera sinais ORB15 + VWAP + Volume + BE1R (candidato CUT1200_R30_V12_MAX08) sobre barras de 5 min."""
+    signals: list[dict[str, Any]] = []
+    if not bars_5m:
+        return signals
+
+    cur_day = None
+    orb_high = orb_low = 0.0
+    orb_valid = False
+    risk_pts = 0.0
+    cum_pv = cum_v = 0.0
+    trades_today = 0
+
+    for i, b in enumerate(bars_5m):
+        ts = str(b.get("timestamp", ""))
+        day = ts[:10]
+        hhmm_str = ts[11:16] if len(ts) >= 16 else "00:00"
+        try:
+            hhmm = int(hhmm_str.replace(":", ""))
+        except ValueError:
+            hhmm = 0
+
+        if day != cur_day:
+            cur_day = day
+            orb_high = float(b["high"])
+            orb_low = float(b["low"])
+            orb_valid = False
+            risk_pts = 0.0
+            cum_pv = 0.0
+            cum_v = 0.0
+            trades_today = 0
+
+        if 900 <= hhmm < 915:
+            orb_high = max(orb_high, float(b["high"]))
+            orb_low = min(orb_low, float(b["low"]))
+        elif hhmm >= 915 and not orb_valid:
+            orb_rng = orb_high - orb_low
+            ref_px = float(b["open"])
+            rng_pct = (orb_rng / ref_px) if ref_px > 0 else 0.0
+            orb_valid = (orb_rng >= min_stop_pts) and (min_rng_pct <= rng_pct <= max_rng_pct)
+            risk_pts = max(min_stop_pts, orb_rng)
+
+        tp = (float(b["high"]) + float(b["low"]) + float(b["close"])) / 3.0
+        vol = float(b.get("volume") or 0.0)
+        eff_vol = vol if vol > 0.0 else 1.0
+        cum_pv += tp * eff_vol
+        cum_v += eff_vol
+        vwap = cum_pv / cum_v
+
+        if not orb_valid or trades_today >= 1 or not (915 <= hhmm <= cutoff_hhmm) or i < 5:
+            continue
+
+        prev_vols = [float(bars_5m[k].get("volume") or 0.0) for k in range(i - 5, i)]
+        avg_vol = (sum(prev_vols) / len(prev_vols)) if prev_vols else 0.0
+        if avg_vol > 0.0 and vol < avg_vol * vol_mult:
+            continue
+
+        close_px = float(b["close"])
+        if close_px > orb_high and close_px > vwap:
+            signals.append({
+                "index": i,
+                "timestamp": ts,
+                "side": "BUY",
+                "stop_pts": round(risk_pts, 2),
+                "target_pts": round(risk_pts * payoff_r, 2),
+                "breakeven_r": 1.0,
+                "strategy": "ORB15_VWAP_VOL_BE1R",
+                "candidate": "CUT1200_R30_V12_MAX08",
+            })
+            trades_today += 1
+        elif close_px < orb_low and close_px < vwap:
+            signals.append({
+                "index": i,
+                "timestamp": ts,
+                "side": "SELL",
+                "stop_pts": round(risk_pts, 2),
+                "target_pts": round(risk_pts * payoff_r, 2),
+                "breakeven_r": 1.0,
+                "strategy": "ORB15_VWAP_VOL_BE1R",
+                "candidate": "CUT1200_R30_V12_MAX08",
+            })
+            trades_today += 1
+
+    return signals
