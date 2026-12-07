@@ -274,10 +274,22 @@ def full_validation_suite(
     cpcv_test_groups: int = 2,
     purge: int = 1,
     embargo: int = 1,
+    trial_sr_std: float | None = None,
 ) -> dict[str, Any]:
     """Executa PSR, DSR, MinTRL, CPCV e (se matriz fornecida) PBO em uma única chamada."""
     psr = probabilistic_sharpe_ratio(returns, benchmark_sr=benchmark_sr)
-    dsr = deflated_sharpe_ratio(returns, n_trials=n_trials)
+    eff_trial_std = trial_sr_std
+    if eff_trial_std is None and returns_matrix and len(returns_matrix) >= 2 and len(returns_matrix[0]) >= 2:
+        n_cols = len(returns_matrix[0])
+        col_srs = [return_moments([row[c] for row in returns_matrix])["sharpe"] for c in range(n_cols)]
+        mean_sr = sum(col_srs) / len(col_srs)
+        var_sr = sum((x - mean_sr) ** 2 for x in col_srs) / (len(col_srs) - 1)
+        eff_trial_std = math.sqrt(max(0.0, var_sr))
+    dsr = (
+        deflated_sharpe_ratio(returns, n_trials=n_trials, trial_sr_std=eff_trial_std)
+        if eff_trial_std is not None
+        else deflated_sharpe_ratio(returns, n_trials=n_trials)
+    )
     min_trl = minimum_track_record_length(returns, benchmark_sr=benchmark_sr)
     cpcv = evaluate_cpcv(returns, n_groups=cpcv_groups, n_test_groups=cpcv_test_groups, purge=purge, embargo=embargo)
     pbo = probability_of_backtest_overfitting(returns_matrix) if returns_matrix else None
