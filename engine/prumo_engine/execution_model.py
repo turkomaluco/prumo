@@ -51,11 +51,13 @@ DEFAULT_CONTRACT_SPECS: dict[str, ContractSpec] = {
 
 
 def load_contract_specs(config_dir: Path | None = None) -> dict[str, ContractSpec]:
-    """Carrega especificações de WIN/WDO (pasta de dados do usuário tem prioridade sobre config/)."""
+    """Carrega especificacoes de WIN/WDO priorizando pasta de dados e usando config/ do repo."""
     specs = dict(DEFAULT_CONTRACT_SPECS)
-    candidates = [data_dir() / "contract-specs.json"]
-    if config_dir is not None:
-        candidates.append(config_dir / "contract-specs.json")
+    repo_config_dir = Path(__file__).resolve().parents[2] / "config"
+    candidates = [
+        data_dir() / "contract-specs.json",
+        (config_dir / "contract-specs.json") if config_dir is not None else (repo_config_dir / "contract-specs.json"),
+    ]
     for path in candidates:
         if path.is_file():
             raw = json.loads(path.read_text(encoding="utf-8"))
@@ -64,7 +66,6 @@ def load_contract_specs(config_dir: Path | None = None) -> dict[str, ContractSpe
                     specs[sym.upper()] = get_contract_spec(sym.upper(), cfg)
             break
     return specs
-
 
 def get_contract_spec(symbol: str, overrides: dict[str, Any] | None = None) -> ContractSpec:
     key = symbol.upper()
@@ -160,6 +161,7 @@ def run_unified_backtest(
     spread_ticks: float = 1.0,
     max_hold_bars: int = 20,
     initial_capital: float = 10_000.0,
+    require_validated_costs: bool = False,
 ) -> dict[str, Any]:
     """Backtest determinístico usando a MESMA matemática de custos/slippage do motor ao vivo.
 
@@ -167,13 +169,21 @@ def run_unified_backtest(
     Cada sinal: {bar_index, side ('compra'|'venda'), stop_price, target_price}.
     Sem look-ahead: sinal na barra i executa na abertura da barra i+1.
     """
-    spec = get_contract_spec(symbol, spec_overrides)
+    loaded_specs = load_contract_specs()
+    base_loaded = loaded_specs.get(symbol.upper())
+    merged_overrides = dict(spec_overrides or {})
+    if base_loaded is not None:
+        for f in ('tick_size', 'point_value', 'per_contract_fee', 'margin_per_contract', 'validated'):
+            merged_overrides.setdefault(f, getattr(base_loaded, f))
+    spec = get_contract_spec(symbol, merged_overrides)
     if not bars or len(bars) < 3:
         raise ValueError("São necessárias pelo menos 3 barras")
     if not isinstance(units, int) or isinstance(units, bool) or units <= 0:
         raise ValueError("units inválido")
     if initial_capital <= 0 or not math.isfinite(initial_capital):
         raise ValueError("initial_capital inválido")
+    if require_validated_costs and not spec.validated:
+        raise ValueError(f"Perfil de custos nao validado para {spec.symbol}")
 
     sig_by_idx: dict[int, dict[str, Any]] = {}
     for s in signals:
@@ -220,9 +230,13 @@ def run_unified_backtest(
 
         for j in range(entry_idx, exit_idx + 1):
             b = bars[j]
-            hi, lo = float(b["high"]), float(b["low"])
+            op, hi, lo = float(b["open"]), float(b["high"]), float(b["low"])
+            # Stop com gap: se a abertura ja rompe o stop contra a posicao, sai na abertura.
             # Regra conservadora: se stop e alvo tocarem na mesma barra, assume stop.
             if side == "compra":
+                if op <= stop_price:
+                    exit_idx, exit_ref, exit_reason = j, op, "stop_gap"
+                    break
                 if lo <= stop_price:
                     exit_idx, exit_ref, exit_reason = j, stop_price, "stop"
                     break
@@ -230,6 +244,9 @@ def run_unified_backtest(
                     exit_idx, exit_ref, exit_reason = j, target_price, "target"
                     break
             else:
+                if op >= stop_price:
+                    exit_idx, exit_ref, exit_reason = j, op, "stop_gap"
+                    break
                 if hi >= stop_price:
                     exit_idx, exit_ref, exit_reason = j, stop_price, "stop"
                     break

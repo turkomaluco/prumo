@@ -26,10 +26,26 @@ from .validation import full_validation_suite
 CHECKPOINT_KEY = "batch_research_checkpoint_v1"
 
 
+def _parse_bar_sort_key(ts_raw: str) -> tuple[int, Any]:
+    """Gera chave cronol?gica compar?vel para ordena??o est?vel de barras."""
+    ts = (ts_raw or "").strip()
+    if not ts:
+        return (2, "")
+    try:
+        dt = datetime.fromisoformat(ts.replace("Z", "+00:00"))
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        else:
+            dt = dt.astimezone(timezone.utc)
+        return (0, dt)
+    except ValueError:
+        return (1, ts)
+
+
 def load_ohlcv_csv(csv_path: Path) -> list[dict[str, Any]]:
     """Carrega CSV OHLCV (colunas: timestamp/datetime/date, open, high, low, close, volume?)."""
     if not csv_path.is_file():
-        raise FileNotFoundError(f"CSV histórico não encontrado: {csv_path}")
+        raise FileNotFoundError(f"CSV hist?rico n?o encontrado: {csv_path}")
     bars: list[dict[str, Any]] = []
     with open(csv_path, "r", encoding="utf-8-sig", newline="") as fh:
         sample = fh.read(2048)
@@ -59,9 +75,23 @@ def load_ohlcv_csv(csv_path: Path) -> list[dict[str, Any]]:
                 "volume": vol,
                 "volatility_pct": vol_pct,
             })
-    if len(bars) < 30:
-        raise ValueError(f"CSV possui apenas {len(bars)} barras válidas (mínimo 30)")
-    return bars
+
+    bars.sort(key=lambda b: _parse_bar_sort_key(str(b.get("timestamp", ""))))
+    deduped: list[dict[str, Any]] = []
+    seen_keys: set[tuple[int, Any]] = set()
+    for bar in bars:
+        ts_str = str(bar.get("timestamp", "")).strip()
+        if ts_str:
+            key = _parse_bar_sort_key(ts_str)
+            if key in seen_keys:
+                deduped[-1] = bar
+                continue
+            seen_keys.add(key)
+        deduped.append(bar)
+
+    if len(deduped) < 30:
+        raise ValueError(f"CSV possui apenas {len(deduped)} barras v?lidas (m?nimo 30)")
+    return deduped
 
 
 def generate_baseline_signals(bars: list[dict[str, Any]], atr_stop_mult: float = 1.8, payoff_r: float = 2.0) -> list[dict[str, Any]]:
@@ -87,6 +117,26 @@ def generate_baseline_signals(bars: list[dict[str, Any]], atr_stop_mult: float =
     return signals
 
 
+BASELINE_CANDIDATE_GRID: tuple[tuple[str, float, float], ...] = (
+    ("WIN_BASE_18_20", 1.8, 2.0),
+    ("WIN_CONSERV_15_15", 1.5, 1.5),
+    ("WIN_TREND_20_25", 2.0, 2.5),
+    ("WIN_TIGHT_12_18", 1.2, 1.8),
+)
+
+
+def _build_returns_matrix(candidate_series: dict[str, list[float]], max_rows: int = 2000) -> list[list[float]]:
+    """Monta matriz T x M alinhada das s?ries de retornos dos candidatos testados."""
+    keys = [k for k, vals in candidate_series.items() if vals]
+    if len(keys) < 2:
+        return []
+    t_len = min(max_rows, min(len(candidate_series[k]) for k in keys))
+    if t_len < 12:
+        return []
+    sliced = {k: candidate_series[k][-t_len:] for k in keys}
+    return [[float(sliced[k][row_idx]) for k in keys] for row_idx in range(t_len)]
+
+
 def run_research_cycle(
     bars: list[dict[str, Any]],
     symbol: str = "WIN",
@@ -96,13 +146,23 @@ def run_research_cycle(
     max_windows: int | None = None,
     use_ai_audit: bool = False,
 ) -> dict[str, Any]:
-    """Executa ciclo de pesquisa por janelas deslizantes com checkpoint persistente."""
+    """Executa ciclo de pesquisa por janelas deslizantes com calibra??o sem vazamento."""
     specs = load_contract_specs(config_dir)
     spec = specs[symbol.upper()]
     with batch_db_session():
-        ckpt = get_state(CHECKPOINT_KEY) or {"next_offset": 0, "completed_windows": 0, "all_returns": []}
+        ckpt = get_state(CHECKPOINT_KEY) or {
+            "next_offset": 0,
+            "completed_windows": 0,
+            "all_returns": [],
+            "candidate_returns": {},
+        }
         offset = int(ckpt.get("next_offset", 0))
         all_returns: list[float] = list(ckpt.get("all_returns", []))
+        raw_cand = ckpt.get("candidate_returns") or {}
+        candidate_returns: dict[str, list[float]] = {
+            name: list(raw_cand.get(name, []))
+            for name, _, _ in BASELINE_CANDIDATE_GRID
+        }
         completed = int(ckpt.get("completed_windows", 0))
 
         processed_now = 0
@@ -112,40 +172,54 @@ def run_research_cycle(
             if max_windows is not None and processed_now >= max_windows:
                 break
             chunk = bars[offset : offset + window_bars]
-            signals = generate_baseline_signals(chunk)
-            bt = run_unified_backtest(
-                bars=chunk,
-                signals=signals,
-                symbol=spec.symbol,
-                spec_overrides={
-                    "per_contract_fee": spec.per_contract_fee,
-                    "margin_per_contract": spec.margin_per_contract,
-                    "validated": spec.validated,
-                },
-                units=1,
-            )
-            all_returns.extend(bt["returns"])
+            primary_bt: dict[str, Any] | None = None
+            for cand_idx, (cand_name, atr_mult, payoff_r) in enumerate(BASELINE_CANDIDATE_GRID):
+                signals = generate_baseline_signals(chunk, atr_stop_mult=atr_mult, payoff_r=payoff_r)
+                bt = run_unified_backtest(
+                    bars=chunk,
+                    signals=signals,
+                    symbol=spec.symbol,
+                    spec_overrides={
+                        "per_contract_fee": spec.per_contract_fee,
+                        "margin_per_contract": spec.margin_per_contract,
+                        "validated": spec.validated,
+                    },
+                    units=1,
+                )
+                candidate_returns[cand_name].extend(bt["returns"])
+                if cand_idx == 0:
+                    primary_bt = bt
+                    all_returns.extend(bt["returns"])
+
+            assert primary_bt is not None
             completed += 1
             processed_now += 1
             offset += max(1, step_bars)
 
             window_summaries.append({
                 "window_index": completed,
-                "trades": bt["trades_count"],
-                "win_rate": bt["win_rate"],
-                "net_pnl": bt["net_pnl"],
-                "max_dd_pct": bt["max_drawdown_pct"],
+                "trades": primary_bt["trades_count"],
+                "win_rate": primary_bt["win_rate"],
+                "net_pnl": primary_bt["net_pnl"],
+                "max_dd_pct": primary_bt["max_drawdown_pct"],
             })
             set_state(CHECKPOINT_KEY, {
                 "next_offset": offset,
                 "completed_windows": completed,
                 "all_returns": all_returns[-5000:],
+                "candidate_returns": {k: v[-2500:] for k, v in candidate_returns.items()},
                 "updated_at": datetime.now(timezone.utc).isoformat(),
             })
 
         validation_report: dict[str, Any] | None = None
+        effective_trials = max(len(BASELINE_CANDIDATE_GRID), completed)
+        returns_matrix = _build_returns_matrix(candidate_returns, max_rows=2000)
         if len(all_returns) >= 10:
-            validation_report = full_validation_suite(all_returns[-2000:], n_trials=4)
+            validation_report = full_validation_suite(
+                all_returns[-2000:],
+                n_trials=effective_trials,
+                returns_matrix=returns_matrix if returns_matrix else None,
+            )
 
         ai_review: dict[str, Any] | None = None
         if use_ai_audit and ai_status()["enabled"] and validation_report is not None:
@@ -153,6 +227,7 @@ def run_research_cycle(
                 "symbol": spec.symbol,
                 "costs_validated": spec.validated,
                 "completed_windows": completed,
+                "effective_trials": effective_trials,
                 "validation": validation_report,
                 "recent_windows": window_summaries[-5:],
             })
@@ -162,6 +237,8 @@ def run_research_cycle(
             "costs_validated": spec.validated,
             "completed_windows_total": completed,
             "windows_processed_now": processed_now,
+            "effective_trials": effective_trials,
+            "returns_matrix_shape": [len(returns_matrix), len(returns_matrix[0])] if returns_matrix else [0, 0],
             "next_offset": offset,
             "total_bars": len(bars),
             "finished_dataset": (offset + window_bars > len(bars)),
@@ -173,6 +250,7 @@ def run_research_cycle(
             "symbol": spec.symbol,
             "windows_processed_now": processed_now,
             "completed_windows_total": completed,
+            "effective_trials": effective_trials,
             "approved": validation_report["approved"] if validation_report else False,
         })
         return report
