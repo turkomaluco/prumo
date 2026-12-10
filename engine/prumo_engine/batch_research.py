@@ -55,12 +55,19 @@ def load_ohlcv_csv(csv_path: Path) -> list[dict[str, Any]]:
         for row in reader:
             lowered = {k.strip().lower(): (v or "").strip() for k, v in row.items() if k}
             ts = lowered.get("timestamp") or lowered.get("datetime") or lowered.get("date") or lowered.get("data")
+            raw_c = (lowered.get("close") or lowered.get("fechamento") or "").strip().replace(",", ".")
+            raw_o = (lowered.get("open") or lowered.get("abertura") or "").strip().replace(",", ".")
+            raw_h = (lowered.get("high") or lowered.get("maxima") or "").strip().replace(",", ".")
+            raw_l = (lowered.get("low") or lowered.get("minima") or "").strip().replace(",", ".")
+            raw_vol = (lowered.get("volume") or "0").strip().replace(",", ".")
+            if not raw_c:
+                continue
             try:
-                o = float((lowered.get("open") or lowered.get("abertura") or "").replace(",", "."))
-                h = float((lowered.get("high") or lowered.get("maxima") or "").replace(",", "."))
-                low_v = float((lowered.get("low") or lowered.get("minima") or "").replace(",", "."))
-                c = float((lowered.get("close") or lowered.get("fechamento") or "").replace(",", "."))
-                vol = float((lowered.get("volume") or "0").replace(",", "."))
+                c = float(raw_c)
+                o = float(raw_o) if raw_o else c
+                h = float(raw_h) if raw_h else c
+                low_v = float(raw_l) if raw_l else c
+                vol = float(raw_vol) if raw_vol else 0.0
             except ValueError:
                 continue
             if not (math.isfinite(o) and math.isfinite(h) and math.isfinite(low_v) and math.isfinite(c)) or c <= 0:
