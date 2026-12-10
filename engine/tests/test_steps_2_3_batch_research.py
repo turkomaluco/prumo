@@ -123,3 +123,29 @@ def test_step3_run_research_cycle_builds_real_matrix_and_keeps_guards(
     for key in ("psr", "dsr", "min_trl", "cpcv", "pbo", "approved", "blockers"):
         assert key in validation
     assert validation["dsr"]["n_trials"] == report["effective_trials"]
+
+def test_step2_load_ohlcv_csv_timestamp_close_causal_fallback(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _assert_frozen_runtime_guards()
+    monkeypatch.setenv("PYTHONHASHSEED", "42")
+    csv_path = tmp_path / "win_close_only.csv"
+    lines = ["timestamp,close"]
+    for idx in range(35):
+        mm = idx * 5
+        hh = 9 + (mm // 60)
+        rem_m = mm % 60
+        px = 130000.0 + idx * 10.0
+        lines.append(f"2026-11-04T{hh:02d}:{rem_m:02d}:00-03:00,{px:.2f}")
+    csv_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+    from prumo_engine import batch_research as br
+
+    importlib.reload(br)
+    bars = br.load_ohlcv_csv(csv_path)
+    assert len(bars) == 35
+    for bar in bars:
+        assert bar["open"] == bar["close"]
+        assert bar["high"] == bar["close"]
+        assert bar["low"] == bar["close"]
+        assert bar["volatility_pct"] == 0.0
