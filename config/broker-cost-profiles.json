@@ -1,83 +1,123 @@
 {
-  "schemaVersion": 1,
-  "active_broker": "inter",
-  "fail_closed_when_unconfirmed": true,
-  "fallback_conservative": {
-    "WIN": {
-      "per_contract_fee": 0.60,
-      "margin_per_contract": 200.0,
-      "default_slippage_pts": 10.0,
-      "validated": false
-    },
-    "WDO": {
-      "per_contract_fee": 1.80,
-      "margin_per_contract": 200.0,
-      "default_slippage_pts": 1.0,
-      "validated": false
-    }
-  },
-  "contracts": {
-    "WIN": {
-      "symbol": "WIN",
-      "tick_size": 5.0,
-      "point_value": 0.20,
-      "is_future": true
-    },
-    "WDO": {
-      "symbol": "WDO",
-      "tick_size": 0.5,
-      "point_value": 10.0,
-      "is_future": true
-    }
-  },
-  "brokers": {
-    "inter": {
-      "label": "Banco Inter (RLP ativo)",
-      "source_priority": ["broker_live", "broker_profile", "fallback_conservative"],
-      "contracts": {
-        "WIN": {
-          "per_contract_fee": 0.30,
-          "margin_per_contract": 150.0,
-          "default_slippage_pts": 5.0,
-          "validated": true
-        }
-      }
-    },
-    "xp": {
-      "label": "XP Investimentos",
-      "source_priority": ["broker_live", "broker_profile", "fallback_conservative"],
-      "contracts": {
-        "WIN": {
-          "per_contract_fee": 0.80,
-          "margin_per_contract": 150.0,
-          "default_slippage_pts": 5.0,
-          "validated": false
-        }
-      }
-    },
-    "btg": {
-      "label": "BTG Pactual",
-      "source_priority": ["broker_live", "broker_profile", "fallback_conservative"],
-      "contracts": {
-        "WIN": {
-          "per_contract_fee": 0.75,
-          "margin_per_contract": 150.0,
-          "default_slippage_pts": 5.0,
-          "validated": false
-        }
-      }
-    },
-    "clear": {
-      "label": "Clear Corretora",
-      "source_priority": ["broker_live", "broker_profile", "fallback_conservative"],
-      "contracts": {
-        "WIN": {
-          "per_contract_fee": 0.30,
-          "margin_per_contract": 150.0,
-          "default_slippage_pts": 5.0,
-          "validated": false
-        }
-      }
-    }
-  }
+    "schemaVersion":  1,
+    "active_broker":  "inter",
+    "fail_closed_when_unconfirmed":  true,
+    "fallback_conservative":  {
+                                  "WIN":  {
+                                              "per_contract_fee":  0.60,
+                                              "margin_per_contract":  200.0,
+                                              "default_slippage_pts":  10.0,
+                                              "validated":  false
+                                          },
+                                  "WDO":  {
+                                              "per_contract_fee":  1.80,
+                                              "margin_per_contract":  200.0,
+                                              "default_slippage_pts":  1.0,
+                                              "validated":  false
+                                          }
+                              },
+    "contracts":  {
+                      "WIN":  {
+                                  "symbol":  "WIN",
+                                  "tick_size":  5.0,
+                                  "point_value":  0.20,
+                                  "is_future":  true
+                              },
+                      "WDO":  {
+                                  "symbol":  "WDO",
+                                  "tick_size":  0.5,
+                                  "point_value":  10.0,
+                                  "is_future":  true
+                              }
+                  },
+    "brokers":  {
+                    "inter":  {
+                                  "label":  "Banco Inter (RLP ativo)",
+                                  "source_priority":  [
+                                                          "broker_live",
+                                                          "broker_profile",
+                                                          "fallback_conservative"
+                                                      ],
+                                  "contracts":  {
+                                                    "WIN":  {
+                                                                "per_contract_fee":  0.30,
+                                                                "margin_per_contract":  150.0,
+                                                                "default_slippage_pts":  5.0,
+                                                                "validated":  true
+                                                            },
+                                                    "WDO":  {
+                                                                "per_contract_fee":  1.15,
+                                                                "margin_per_contract":  150,
+                                                                "default_slippage_pts":  0.5,
+                                                                "validated":  false
+                                                            }
+                                                }
+                              },
+                    "xp":  {
+                               "label":  "XP Investimentos",
+                               "source_priority":  [
+                                                       "broker_live",
+                                                       "broker_profile",
+                                                       "fallback_conservative"
+                                                   ],
+                               "contracts":  {
+                                                 "WIN":  {
+                                                             "per_contract_fee":  0.80,
+                                                             "margin_per_contract":  150.0,
+                                                             "default_slippage_pts":  5.0,
+                                                             "validated":  false
+                                                         },
+                                                 "WDO":  {
+                                                             "per_contract_fee":  1.8,
+                                                             "margin_per_contract":  150,
+                                                             "default_slippage_pts":  0.5,
+                                                             "validated":  false
+                                                         }
+                                             }
+                           },
+                    "btg":  {
+                                "label":  "BTG Pactual",
+                                "source_priority":  [
+                                                        "broker_live",
+                                                        "broker_profile",
+                                                        "fallback_conservative"
+                                                    ],
+                                "contracts":  {
+                                                  "WIN":  {
+                                                              "per_contract_fee":  0.75,
+                                                              "margin_per_contract":  150.0,
+                                                              "default_slippage_pts":  5.0,
+                                                              "validated":  false
+                                                          },
+                                                  "WDO":  {
+                                                              "per_contract_fee":  1.75,
+                                                              "margin_per_contract":  150,
+                                                              "default_slippage_pts":  0.5,
+                                                              "validated":  false
+                                                          }
+                                              }
+                            },
+                    "clear":  {
+                                  "label":  "Clear Corretora",
+                                  "source_priority":  [
+                                                          "broker_live",
+                                                          "broker_profile",
+                                                          "fallback_conservative"
+                                                      ],
+                                  "contracts":  {
+                                                    "WIN":  {
+                                                                "per_contract_fee":  0.30,
+                                                                "margin_per_contract":  150.0,
+                                                                "default_slippage_pts":  5.0,
+                                                                "validated":  false
+                                                            },
+                                                    "WDO":  {
+                                                                "per_contract_fee":  1.15,
+                                                                "margin_per_contract":  150,
+                                                                "default_slippage_pts":  0.5,
+                                                                "validated":  false
+                                                            }
+                                                }
+                              }
+                }
 }
