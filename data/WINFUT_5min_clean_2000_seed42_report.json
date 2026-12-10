@@ -1,0 +1,98 @@
+{
+  "seed": 42,
+  "orders_enabled": false,
+  "broker": "inter",
+  "symbol": "WIN",
+  "csv_path": "C:\\Projetos\\prumo\\data\\WINFUT_5min_clean.csv",
+  "bars_loaded": 2000,
+  "period_range": [
+    "2026-11-10T11:45:00-03:00",
+    "2026-12-04T18:20:00-03:00"
+  ],
+  "scenarios": [
+    {
+      "scenario": "1_base",
+      "slippage_pts": 5.0,
+      "roundtrip_friction_brl": 1.6,
+      "capital_per_contract_brl": 1000.0,
+      "orders_enabled": false,
+      "best_candidate": {
+        "closed_trades": 194,
+        "friction_paid_brl": 311.2,
+        "net_pnl_brl": 2467.8,
+        "net_return_pct": 246.78,
+        "max_drawdown_pct": 40.63,
+        "margin_call_breached": false,
+        "variation": "mtm_f6_s20_st300_tg550"
+      },
+      "validation": {
+        "approved": false,
+        "blockers": [
+          "DSR abaixo de 0.95 (0.0)",
+          "MinTRL não atingido (observado=1980, mínimo=2660)"
+        ],
+        "sharpe": 0.031456,
+        "psr": 0.922057,
+        "dsr": 0.0,
+        "pbo": 0.0714,
+        "min_trl_sufficient": false
+      }
+    },
+    {
+      "scenario": "2_stress_slip2x_cap500",
+      "slippage_pts": 10.0,
+      "roundtrip_friction_brl": 2.6,
+      "capital_per_contract_brl": 500.0,
+      "orders_enabled": false,
+      "best_candidate": {
+        "closed_trades": 194,
+        "friction_paid_brl": 505.7,
+        "net_pnl_brl": 2273.3,
+        "net_return_pct": 454.66,
+        "max_drawdown_pct": 56.07,
+        "margin_call_breached": false,
+        "variation": "mtm_f6_s20_st300_tg550"
+      },
+      "validation": {
+        "approved": false,
+        "blockers": [
+          "DSR abaixo de 0.95 (0.0)",
+          "MinTRL não atingido (observado=1980, mínimo=3144)"
+        ],
+        "sharpe": 0.028969,
+        "psr": 0.904114,
+        "dsr": 0.0,
+        "pbo": 0.0714,
+        "min_trl_sufficient": false
+      }
+    },
+    {
+      "scenario": "3_stress_slip3x_cap300",
+      "slippage_pts": 15.0,
+      "roundtrip_friction_brl": 3.6,
+      "capital_per_contract_brl": 300.0,
+      "orders_enabled": false,
+      "best_candidate": {
+        "closed_trades": 194,
+        "friction_paid_brl": 700.2,
+        "net_pnl_brl": 2078.8,
+        "net_return_pct": 692.93,
+        "max_drawdown_pct": 70.03,
+        "margin_call_breached": false,
+        "variation": "mtm_f6_s20_st300_tg550"
+      },
+      "validation": {
+        "approved": false,
+        "blockers": [
+          "DSR abaixo de 0.95 (0.0)",
+          "MinTRL não atingido (observado=1980, mínimo=3770)"
+        ],
+        "sharpe": 0.026482,
+        "psr": 0.88336,
+        "dsr": 0.0,
+        "pbo": 0.2143,
+        "min_trl_sufficient": false
+      }
+    }
+  ]
+}
