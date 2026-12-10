@@ -85,3 +85,37 @@ def test_etapa1_blocks_unvalidated_costs_when_required():
             max_hold_bars=2,
             require_validated_costs=True,
         )
+
+def test_etapa1_round_turn_fees_and_adverse_slippage():
+    assert os.environ.get("PRUMO_SEED") == "42"
+    assert os.environ.get("PRUMO_FAIL_CLOSED") == "true"
+    assert os.environ.get("PRUMO_ORDERS_ENABLED") == "false"
+
+    base = 130000.0
+    sig = [{"bar_index": 0, "side": "compra", "stop_price": base - 100.0, "target_price": base + 200.0}]
+    bars = _bars(base, base + 200.0, base - 50.0, base + 200.0, base + 205.0, base + 195.0)
+
+    zero_cost = run_unified_backtest(
+        bars,
+        sig,
+        symbol="WIN",
+        spec_overrides={"per_contract_fee": 0.0, "validated": True},
+        units=2,
+        spread_ticks=0.0,
+        max_hold_bars=2,
+    )
+    with_friction = run_unified_backtest(
+        bars,
+        sig,
+        symbol="WIN",
+        spec_overrides={"per_contract_fee": 0.30, "validated": True},
+        units=2,
+        spread_ticks=1.0,
+        max_hold_bars=2,
+    )
+
+    assert zero_cost["orders_enabled"] is False
+    assert with_friction["orders_enabled"] is False
+    assert with_friction["trades"][0]["fees"] == pytest.approx(2.0 * 0.30 * 2, abs=1e-4)
+    assert with_friction["trades"][0]["slippage_in_pts"] > 0.0
+    assert with_friction["trades"][0]["net_pnl"] < zero_cost["trades"][0]["net_pnl"]
