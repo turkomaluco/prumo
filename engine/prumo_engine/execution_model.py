@@ -97,15 +97,41 @@ def round_to_tick(price: float, tick_size: float) -> float:
     return round(round(price / tick_size) * tick_size, 8)
 
 
+def estimate_latency_penalty_points(
+    latency_ms: float,
+    volatility_pct: float,
+    tick_size: float,
+    price: float,
+) -> float:
+    """Estágio 1 (Manifesto): penalidade conservadora de latência em múltiplos de tick.
+
+    Escala pela raiz do tempo de execução (`sqrt(latency_ms / 60_000)`) sobre a volatilidade
+    atual, arredondada para cima em múltiplos de tick. Quando `latency_ms == 0`, retorna `0.0`.
+    """
+    for name, val in (("latency_ms", latency_ms), ("volatility_pct", volatility_pct), ("tick_size", tick_size), ("price", price)):
+        if not isinstance(val, (int, float)) or isinstance(val, bool) or not math.isfinite(val) or val < 0:
+            raise ValueError(f"{name} inválido")
+    if tick_size <= 0 or price <= 0:
+        raise ValueError("tick_size e price devem ser positivos")
+    if latency_ms <= 0.0:
+        return 0.0
+    raw_pts = (volatility_pct / 100.0) * price * math.sqrt(float(latency_ms) / 60_000.0)
+    ticks = math.ceil(raw_pts / tick_size) if raw_pts > 0 else 0
+    if latency_ms >= 250.0 and ticks < 1:
+        ticks = 1
+    return round(ticks * tick_size, 8)
+
+
 def estimate_slippage_points(
     spread_ticks: float,
     volatility_pct: float,
     tick_size: float,
     price: float,
     impact_factor: float = 0.15,
+    latency_ms: float = 0.0,
 ) -> float:
-    """Slippage realista em pontos: metade do spread + componente proporcional à volatilidade."""
-    for name, val in (("spread_ticks", spread_ticks), ("volatility_pct", volatility_pct), ("tick_size", tick_size), ("price", price)):
+    """Slippage realista em pontos: metade do spread + volatilidade + penalidade de latência."""
+    for name, val in (("spread_ticks", spread_ticks), ("volatility_pct", volatility_pct), ("tick_size", tick_size), ("price", price), ("latency_ms", latency_ms)):
         if not isinstance(val, (int, float)) or isinstance(val, bool) or not math.isfinite(val) or val < 0:
             raise ValueError(f"{name} inválido")
     if tick_size <= 0 or price <= 0:
@@ -115,7 +141,8 @@ def estimate_slippage_points(
     raw_pts = half_spread_pts + vol_pts
     # Arredonda para cima em múltiplos de tick (conservador)
     ticks = math.ceil(raw_pts / tick_size) if raw_pts > 0 else 0
-    return round(ticks * tick_size, 8)
+    lat_pts = estimate_latency_penalty_points(latency_ms, volatility_pct, tick_size, price) if latency_ms > 0 else 0.0
+    return round(ticks * tick_size + lat_pts, 8)
 
 
 def apply_execution_price(price: float, side: str, is_entry: bool, slippage_points: float, tick_size: float) -> float:
@@ -166,6 +193,7 @@ def run_unified_backtest(
     flat_hhmm: str | None = None,
     daily_max_loss_brl: float | None = None,
     max_consecutive_losses_per_day: int | None = None,
+    latency_ms: float = 0.0,
 ) -> dict[str, Any]:
     """Backtest determinístico usando a MESMA matemática de custos/slippage do motor ao vivo.
 
@@ -248,7 +276,8 @@ def run_unified_backtest(
 
         ref_open = float(entry_bar["open"])
         vol_pct = float(entry_bar.get("volatility_pct", 0.05))
-        slip_in = estimate_slippage_points(spread_ticks, vol_pct, spec.tick_size, ref_open)
+        lat_in = estimate_latency_penalty_points(latency_ms, vol_pct, spec.tick_size, ref_open) if latency_ms > 0 else 0.0
+        slip_in = estimate_slippage_points(spread_ticks, vol_pct, spec.tick_size, ref_open, latency_ms=latency_ms)
         entry_price = apply_execution_price(ref_open, side, True, slip_in, spec.tick_size)
         stop_price = round_to_tick(float(sig["stop_price"]), spec.tick_size)
         target_price = round_to_tick(float(sig["target_price"]), spec.tick_size)
@@ -319,7 +348,8 @@ def run_unified_backtest(
                     breakeven_armed = True
 
         exit_vol = float(bars[exit_idx].get("volatility_pct", vol_pct))
-        slip_out = estimate_slippage_points(spread_ticks, exit_vol, spec.tick_size, exit_ref)
+        lat_out = estimate_latency_penalty_points(latency_ms, exit_vol, spec.tick_size, exit_ref) if latency_ms > 0 else 0.0
+        slip_out = estimate_slippage_points(spread_ticks, exit_vol, spec.tick_size, exit_ref, latency_ms=latency_ms)
         exit_price = apply_execution_price(exit_ref, side, False, slip_out, spec.tick_size)
         pnl = compute_trade_pnl(spec, side, units, entry_price, exit_price)
 
@@ -345,6 +375,8 @@ def run_unified_backtest(
             "exit_price": exit_price,
             "slippage_in_pts": slip_in,
             "slippage_out_pts": slip_out,
+            "latency_penalty_in_pts": lat_in,
+            "latency_penalty_out_pts": lat_out,
             "exit_reason": exit_reason,
             **pnl,
             "equity_after": round(equity, 4),

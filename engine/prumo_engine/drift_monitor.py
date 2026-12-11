@@ -213,3 +213,121 @@ def evaluate_execution_drift(
         "recommendation": "PAUSAR_E_REVISAR" if drift else "MANTER_OBSERVACAO",
         "orders_enabled": False,
     }
+
+
+def _percentile(sorted_vals: list[float], q: float) -> float:
+    if not sorted_vals:
+        return 0.0
+    idx = min(len(sorted_vals) - 1, max(0, int(math.ceil(q * len(sorted_vals))) - 1))
+    return float(sorted_vals[idx])
+
+
+def evaluate_paper_vs_theoretical(
+    theoretical_trades: list[dict[str, Any]],
+    simulated_trades: list[dict[str, Any]],
+    *,
+    min_fill_rate: float = 0.85,
+    max_p95_latency_ms: float = 500.0,
+    max_slippage_ratio: float = 1.50,
+    min_pnl_adherence: float = 0.75,
+    min_sample: int = 10,
+) -> dict[str, Any]:
+    """Estágio 4 (Manifesto): confronto contínuo teórico vs. simulado em tempo real/replay.
+
+    Monitora:
+    - slippage observado vs. previsto;
+    - taxa de preenchimento (fill rate);
+    - latência real (média, p50, p95, máxima);
+    - aderência do PnL líquido simulado vs. teórico;
+    - edge decay sequencial (Page-Hinkley / CUSUM).
+    """
+    if not isinstance(theoretical_trades, list) or not isinstance(simulated_trades, list):
+        raise ValueError("theoretical_trades e simulated_trades devem ser listas")
+
+    n_theo = len(theoretical_trades)
+    n_sim = len(simulated_trades)
+    if n_theo < min_sample or n_sim == 0:
+        return {
+            "status": "INSUFFICIENT_SAMPLE",
+            "fidelity_ok": False,
+            "decision": "AGUARDAR",
+            "entry_permitted": False,
+            "theoretical_count": n_theo,
+            "simulated_count": n_sim,
+            "fill_rate": round(n_sim / n_theo, 4) if n_theo > 0 else 0.0,
+            "alerts": [f"Amostra insuficiente para confronto teórico vs. simulado ({n_theo} < {min_sample})"],
+            "orders_enabled": False,
+            "fail_closed": True,
+        }
+
+    fill_rate = n_sim / n_theo
+    theo_pnls = [float(t.get("net_pnl", 0.0)) for t in theoretical_trades if math.isfinite(float(t.get("net_pnl", 0.0)))]
+    sim_pnls = [float(t.get("net_pnl", 0.0)) for t in simulated_trades if math.isfinite(float(t.get("net_pnl", 0.0)))]
+    theo_slips = [float(t["slippage_pts"]) for t in theoretical_trades if "slippage_pts" in t and math.isfinite(float(t["slippage_pts"]))]
+    sim_slips = [float(t["slippage_pts"]) for t in simulated_trades if "slippage_pts" in t and math.isfinite(float(t["slippage_pts"]))]
+    latencies = sorted(
+        float(t["latency_ms"]) for t in simulated_trades if "latency_ms" in t and math.isfinite(float(t["latency_ms"])) and float(t["latency_ms"]) >= 0
+    )
+
+    exp_slip = statistics.fmean(theo_slips) if theo_slips else 0.0
+    obs_slip = statistics.fmean(sim_slips) if sim_slips else 0.0
+    slip_ratio = (obs_slip / exp_slip) if exp_slip > 1e-9 else (1.0 if obs_slip <= 1e-9 else float("inf"))
+
+    lat_mean = statistics.fmean(latencies) if latencies else 0.0
+    lat_p50 = _percentile(latencies, 0.50) if latencies else 0.0
+    lat_p95 = _percentile(latencies, 0.95) if latencies else 0.0
+    lat_max = max(latencies) if latencies else 0.0
+
+    theo_net = sum(theo_pnls)
+    sim_net = sum(sim_pnls)
+    tracking_gap = sim_net - theo_net
+    adherence = (sim_net / theo_net) if theo_net > 1e-9 else (1.0 if sim_net >= theo_net else 0.0)
+
+    exp_avg_pnl = statistics.fmean(theo_pnls) if theo_pnls else 0.0
+    seq_decay = detect_sequential_edge_decay(sim_pnls, expected_avg_pnl=exp_avg_pnl, min_observations=min(10, len(sim_pnls)))
+
+    alerts: list[str] = []
+    if fill_rate < min_fill_rate:
+        alerts.append(f"Taxa de preenchimento baixa ({fill_rate * 100:.1f}% < {min_fill_rate * 100:.1f}%)")
+    if latencies and lat_p95 > max_p95_latency_ms:
+        alerts.append(f"Latência real p95 acima do limite ({lat_p95:.1f} ms > {max_p95_latency_ms:.1f} ms)")
+    if sim_slips and exp_slip > 0 and slip_ratio > max_slippage_ratio:
+        alerts.append(f"Slippage observado excede o previsto ({obs_slip:.2f} vs {exp_slip:.2f} pts, {slip_ratio:.2f}x)")
+    if theo_net > 0 and adherence < min_pnl_adherence:
+        alerts.append(f"Aderência do PnL líquido insuficiente ({adherence * 100:.1f}% < {min_pnl_adherence * 100:.1f}%)")
+    elif sim_net < theo_net and theo_net <= 0:
+        alerts.append(f"PnL líquido simulado piorou frente ao teórico (gap R$ {tracking_gap:.2f})")
+    if seq_decay["decay_detected"]:
+        alerts.extend(seq_decay["alerts"])
+
+    fidelity_ok = len(alerts) == 0
+    return {
+        "status": "FIDELITY_OK" if fidelity_ok else "FIDELITY_ALERT",
+        "fidelity_ok": fidelity_ok,
+        "decision": "AGUARDAR",
+        "entry_permitted": False,
+        "theoretical_count": n_theo,
+        "simulated_count": n_sim,
+        "fill_rate": round(fill_rate, 4),
+        "slippage": {
+            "expected_mean_pts": round(exp_slip, 4),
+            "observed_mean_pts": round(obs_slip, 4),
+            "ratio": round(slip_ratio, 4) if math.isfinite(slip_ratio) else None,
+        },
+        "latency_ms": {
+            "mean": round(lat_mean, 2),
+            "p50": round(lat_p50, 2),
+            "p95": round(lat_p95, 2),
+            "max": round(lat_max, 2),
+        },
+        "pnl_adherence": {
+            "theoretical_net_pnl_brl": round(theo_net, 4),
+            "simulated_net_pnl_brl": round(sim_net, 4),
+            "tracking_gap_brl": round(tracking_gap, 4),
+            "adherence_ratio": round(adherence, 4),
+        },
+        "sequential_decay": seq_decay,
+        "alerts": alerts,
+        "orders_enabled": False,
+        "fail_closed": True,
+    }

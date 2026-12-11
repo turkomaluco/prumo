@@ -13,7 +13,7 @@ from urllib.parse import parse_qs, urlparse
 from .ai import ai_status, run_read_only_review
 from .batch_research import run_research_cycle
 from .controls import effective_limits, get_policy, kill_switch_active, set_kill_switch, set_policy
-from .drift_monitor import evaluate_execution_drift
+from .drift_monitor import evaluate_execution_drift, evaluate_paper_vs_theoretical
 from .execution_model import run_unified_backtest
 from .feed_adapter import FeedWatchdog, ReconnectManager, feed_status
 from .forward_journal import (
@@ -617,6 +617,20 @@ class Handler(BaseHTTPRequestHandler):
                 if result.get("drift_detected"):
                     _set_drift_alert_state(True, result.get("alerts") or [])
                     record_event("sequential_drift_alert_latched", {"alerts": result.get("alerts") or []})
+                self._send(200, result)
+            elif path == "/api/v1/monitoring/paper-fidelity":
+                result = evaluate_paper_vs_theoretical(
+                    theoretical_trades=raw.get("theoretical_trades") or [],
+                    simulated_trades=raw.get("simulated_trades") or [],
+                    min_fill_rate=float(raw.get("min_fill_rate", 0.85)),
+                    max_p95_latency_ms=float(raw.get("max_p95_latency_ms", 500.0)),
+                    max_slippage_ratio=float(raw.get("max_slippage_ratio", 1.50)),
+                    min_pnl_adherence=float(raw.get("min_pnl_adherence", 0.75)),
+                    min_sample=int(raw.get("min_sample", 10)),
+                )
+                if result.get("status") == "FIDELITY_ALERT":
+                    _set_drift_alert_state(True, result.get("alerts") or [])
+                    record_event("paper_fidelity_alert_latched", {"alerts": result.get("alerts") or []})
                 self._send(200, result)
             elif path == "/api/v1/monitoring/drift/reset":
                 if raw.get("confirm") is not True:

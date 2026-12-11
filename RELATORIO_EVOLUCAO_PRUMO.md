@@ -627,3 +627,32 @@
 
 ### Confirmação das Travas de Segurança
 - `PRUMO_SEED=42`, `PYTHONHASHSEED=42`, `fail_closed=true`, `orders_enabled=false`, `entry_permitted=false`, decisão `AGUARDAR` e `main` intocada em `e863f46`.
+
+
+---
+
+## Ciclo 14 — Penalidade Explícita de Latência (Estágio 1) & Confronto Teórico vs. Simulado em Tempo Real (`evaluate_paper_vs_theoretical` — Estágio 4)
+
+- **Data e horário:** 2026-12-11 10:32 (America/Sao_Paulo, UTC-03:00)
+- **Branch de desenvolvimento:** `dev/quant-autonomo-v081`
+- **Commit de origem:** `d68e789` (`main` permanece intocada em `e863f46`)
+- **Commit resultante:** *(registrado no commit deste ciclo em `dev/quant-autonomo-v081`)*
+
+### Arquivos Criados, Modificados e Excluídos
+- **Criados:**
+  - `engine/tests/test_latency_and_paper_fidelity.py`: 3 testes (penalidade de latência monotônica em múltiplos de tick no backtest, confronto teórico vs. simulado nominal e em falhas compostas, e travamento HTTP no portão `evaluate_gate`).
+- **Modificados:**
+  - `engine/prumo_engine/execution_model.py`: implementada `estimate_latency_penalty_points()` (escala `sqrt(latency_ms / 60_000)` sobre a volatilidade arredondada conservadoramente para múltiplos de tick) e integrada em `estimate_slippage_points()` e `run_unified_backtest(..., latency_ms=0.0)` com registro explícito `latency_penalty_in_pts` / `latency_penalty_out_pts`.
+  - `engine/prumo_engine/drift_monitor.py`: implementada `evaluate_paper_vs_theoretical()` cobrindo integralmente o Estágio 4 (taxa de preenchimento, slippage observado vs. previsto, latência real média/p50/p95/máx, aderência de PnL líquido e Page-Hinkley/CUSUM).
+  - `engine/prumo_engine/server.py`: exposto `POST /api/v1/monitoring/paper-fidelity` acoplado ao latch persistente SQLite (qualquer `FIDELITY_ALERT` força automaticamente `AGUARDAR` no `evaluate_gate`).
+  - `RELATORIO_EVOLUCAO_PRUMO.md`.
+- **Excluídos:** Nenhum.
+
+### Testes Executados e Resultados
+- **Latência & Fidelidade Paper (`test_latency_and_paper_fidelity.py`):** **3 / 3 APROVADOS** (0,42 s unitários + 0,55 s HTTP).
+
+### Dependências Adicionadas
+- Nenhuma.
+
+### Confirmação das Travas de Segurança
+- `PRUMO_SEED=42`, `PYTHONHASHSEED=42`, `fail_closed=true`, `orders_enabled=false`, `entry_permitted=false`, decisão `AGUARDAR` e `main` intocada em `e863f46`.
