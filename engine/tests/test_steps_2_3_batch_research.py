@@ -120,8 +120,9 @@ def test_step3_run_research_cycle_builds_real_matrix_and_keeps_guards(
     validation = report["validation"]
     assert validation is not None
     assert validation["orders_enabled"] is False
-    for key in ("psr", "dsr", "min_trl", "cpcv", "pbo", "approved", "blockers"):
+    for key in ("psr", "dsr", "min_trl", "cpcv", "pbo", "profit_concentration", "parametric_stability", "approved", "blockers"):
         assert key in validation
+    assert validation["parametric_stability"] is not None
     assert validation["dsr"]["n_trials"] == report["effective_trials"]
 
 def test_step2_load_ohlcv_csv_timestamp_close_causal_fallback(

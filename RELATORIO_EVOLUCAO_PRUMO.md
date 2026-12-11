@@ -823,3 +823,61 @@
 
 ### Confirmação das Travas de Segurança
 - `PRUMO_SEED=42`, `PYTHONHASHSEED=42`, `fail_closed=true`, `orders_enabled=false`, `entry_permitted=false`, decisão `AGUARDAR` e `main` intocada em `e863f46`.
+
+
+---
+
+## Ciclo 21 — Hardening Constitucional do CI (`.github/workflows/ci.yml`), Blindagem Read-Only da IA (`ai.py`) & Estabilidade Paramétrica no `batch_research.py`
+
+- **Data e horário:** 2026-12-11 11:02 (America/Sao_Paulo, UTC-03:00)
+- **Branch de desenvolvimento:** `dev/quant-autonomo-v081`
+- **Commit de origem:** `17e6e8d` (`main` permanece intocada em `e863f46`)
+- **Commit resultante:** *(registrado no commit deste ciclo em `dev/quant-autonomo-v081`)*
+
+### Arquivos Criados, Modificados e Excluídos
+- **Criados:** Nenhum.
+- **Modificados:**
+  - `.github/workflows/ci.yml`: ampliado gatilho para branches `dev/**`, adicionada checagem automática de `SHA-256` do `MANIFESTO_PRUMO_QUANT.md` e `config/original-parameters.json`, varredura estática proibindo `orders_enabled=True` / `entry_permitted=True` em `engine/prumo_engine/*.py`, `compileall`, execução dedicada da `Safety Invariant Suite` (Seção 5) antes da suíte completa, e `npm run build` no job frontend.
+  - `engine/prumo_engine/ai.py`: reforçadas as travas em `ai_status()` e em todos os ramos de retorno de `run_read_only_review()` (`decision="AGUARDAR"`, `decision_authority="quantitative_gate_only"`, `entry_permitted=False`, `orders_enabled=False`, `fail_closed=True`).
+  - `engine/prumo_engine/batch_research.py`: conectado `neighbor_net_pnls` da grade `BASELINE_CANDIDATE_GRID` em `full_validation_suite()` para incluir estabilidade paramétrica e concentração de lucro diretamente nos ciclos contínuos.
+  - `engine/tests/test_ai.py` e `engine/tests/test_steps_2_3_batch_research.py`: asserções cobrindo as novas garantias de IA somente leitura e estabilidade/concentração no batch research.
+  - `RELATORIO_EVOLUCAO_PRUMO.md`.
+- **Excluídos:** Nenhum.
+
+### Testes Executados e Resultados
+- **IA, Batch Research & Safety Invariant Suite (`test_ai.py` + `test_steps_2_3_batch_research.py` + `test_safety_invariant_suite.py`):** **15 / 15 APROVADOS** (1,13 s).
+
+### Dependências Adicionadas
+- Nenhuma.
+
+### Confirmação das Travas de Segurança
+- `PRUMO_SEED=42`, `PYTHONHASHSEED=42`, `fail_closed=true`, `orders_enabled=false`, `entry_permitted=false`, decisão `AGUARDAR` e `main` intocada em `e863f46`.
+
+
+---
+
+## Ciclo 21 — Hardening Constitucional do CI (`.github/workflows/ci.yml`), Blindagem Read-Only da IA (`ai.py`) & Estabilidade Paramétrica no `batch_research.py`
+
+- **Data e horário:** 2026-12-11 11:02 (America/Sao_Paulo, UTC-03:00)
+- **Branch de desenvolvimento:** `dev/quant-autonomo-v081`
+- **Commit de origem:** `17e6e8d` (`main` permanece intocada em `e863f46`)
+- **Commit resultante:** *(registrado no commit deste ciclo em `dev/quant-autonomo-v081`)*
+
+### Arquivos Criados, Modificados e Excluídos
+- **Criados:** Nenhum.
+- **Modificados:**
+  - `.github/workflows/ci.yml`: ampliado para executar em branches `dev/**`, com verificação obrigatória de `SHA-256` de `MANIFESTO_PRUMO_QUANT.md` e `config/original-parameters.json`, varredura estática proibindo `orders_enabled=True`/`entry_permitted=True`, `compileall`, execução dedicada da `Safety Invariant Suite` (Seção 5) e `npm run build` no frontend.
+  - `engine/prumo_engine/ai.py`: garantido que `ai_status()` e todos os retornos de `run_read_only_review()` (`disabled`, `dependency_missing`, `completed`) exponham sempre `decision="AGUARDAR"`, `decision_authority="quantitative_gate_only"`, `entry_permitted=False`, `orders_enabled=False` e `fail_closed=True`.
+  - `engine/prumo_engine/batch_research.py`: passado `neighbor_net_pnls` da grade de candidatos ao `full_validation_suite()` para incluir estabilidade paramétrica e concentração de lucro (Estágio 2) em todo ciclo de pesquisa contínua.
+  - `engine/tests/test_ai.py` e `engine/tests/test_steps_2_3_batch_research.py`: asserções adicionais cobrindo travas read-only da IA e presença de `profit_concentration` e `parametric_stability`.
+  - `RELATORIO_EVOLUCAO_PRUMO.md`.
+- **Excluídos:** Nenhum.
+
+### Testes Executados e Resultados
+- **IA, Batch Research & Safety Invariant Suite (`test_ai.py` + `test_steps_2_3_batch_research.py` + `test_safety_invariant_suite.py`):** **15 / 15 APROVADOS** (1,13 s).
+
+### Dependências Adicionadas
+- Nenhuma.
+
+### Confirmação das Travas de Segurança
+- `PRUMO_SEED=42`, `PYTHONHASHSEED=42`, `fail_closed=true`, `orders_enabled=false`, `entry_permitted=false`, decisão `AGUARDAR` e `main` intocada em `e863f46`.

@@ -225,10 +225,12 @@ def run_research_cycle(
         effective_trials = max(len(BASELINE_CANDIDATE_GRID), completed)
         returns_matrix = _build_returns_matrix(candidate_returns, max_rows=2000)
         if len(all_returns) >= 10:
+            neighbor_nets = [sum(candidate_returns[name]) for name, _, _ in BASELINE_CANDIDATE_GRID]
             validation_report = full_validation_suite(
                 all_returns[-2000:],
                 n_trials=effective_trials,
                 returns_matrix=returns_matrix if returns_matrix else None,
+                neighbor_net_pnls=neighbor_nets,
             )
             if not spec.validated:
                 validation_report["approved"] = False

@@ -15,6 +15,10 @@ def ai_status() -> dict[str, Any]:
         "provider_gateway": "LiteLLM (optional dependency)",
         "permissions": ["read_market_context", "write_analysis_report"],
         "forbidden": ["change_strategy_parameters", "change_risk_limits", "authorize_orders", "send_orders"],
+        "decision_authority": "quantitative_gate_only",
+        "entry_permitted": False,
+        "orders_enabled": False,
+        "fail_closed": True,
         "reason": None if enabled and configured else "IA desativada ou credenciais/modelo ainda não configurados",
     }
 
@@ -23,14 +27,32 @@ def run_read_only_review(context: dict[str, Any]) -> dict[str, Any]:
     """Executa uma revisão de contexto com agentes LangGraph quando configurados."""
     status = ai_status()
     if not status["enabled"]:
-        return {"status": "disabled", "analysis": None, "reason": status["reason"]}
+        return {
+            "status": "disabled",
+            "analysis": None,
+            "reason": status["reason"],
+            "decision": "AGUARDAR",
+            "decision_authority": "quantitative_gate_only",
+            "entry_permitted": False,
+            "orders_enabled": False,
+            "fail_closed": True,
+        }
 
     try:
         from typing_extensions import TypedDict
         from langgraph.graph import END, START, StateGraph
         from litellm import completion
     except ImportError as exc:
-        return {"status": "dependency_missing", "analysis": None, "reason": str(exc)}
+        return {
+            "status": "dependency_missing",
+            "analysis": None,
+            "reason": str(exc),
+            "decision": "AGUARDAR",
+            "decision_authority": "quantitative_gate_only",
+            "entry_permitted": False,
+            "orders_enabled": False,
+            "fail_closed": True,
+        }
 
     class ReviewState(TypedDict, total=False):
         context: dict[str, Any]
@@ -92,6 +114,9 @@ def run_read_only_review(context: dict[str, Any]) -> dict[str, Any]:
             "risk": result.get("risk_review"),
             "synthesis": result.get("final_review"),
         },
+        "decision": "AGUARDAR",
         "decision_authority": "quantitative_gate_only",
+        "entry_permitted": False,
         "orders_enabled": False,
+        "fail_closed": True,
     }
