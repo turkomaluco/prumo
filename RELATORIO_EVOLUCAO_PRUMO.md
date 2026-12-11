@@ -1312,3 +1312,35 @@
 - **Riscos pendentes:** Como `engine/prumo_engine/l2_store.py` foi atualizado, o sidecar compilado `.exe` precisa ser recompilado e smoke-testado no próximo ciclo para manter sincronização 1:1 com o código-fonte.
 - **Próxima tarefa prioritária:** Ciclo 38 — Recompilação sincronizada do sidecar Windows (`build-sidecar.ps1 -Offline`), smoke test nas 11 rotas do `.exe`, execução integral da suíte completa (Python `161` + TypeScript `50` + `vite build` + `cargo check --all-targets` + verificação SHA-256 do Manifesto e parâmetros originais), e atualização final do Dossiê Executivo das 17:30 (`docs/DOSSIE_AUDITORIA_EXECUTIVA_2026-12-11.md`).
 - **Confirmação de travas de segurança:** `PRUMO_SEED=42`, `PYTHONHASHSEED=42`, `fail_closed=true`, `orders_enabled=false`, `entry_permitted=false`, decisão padrão `AGUARDAR`, `main` intacta em `e863f46`, `MANIFESTO_PRUMO_QUANT.md` e `config/original-parameters.json` inalterados.
+
+
+---
+
+## Ciclo 38 — Recompilação Sincronizada do Sidecar Windows e Verificação Integral Full-Stack Pré-Supervisão
+- **Data e horário:** `2026-12-11 15:53:06 -03:00`
+- **Commit de origem:** `6d7bf33` (`dev/quant-autonomo-v081`)
+- **Arquivos modificados:**
+  - `docs/DOSSIE_AUDITORIA_EXECUTIVA_2026-12-11.md`
+  - `RELATORIO_EVOLUCAO_PRUMO.md`
+  - Artefato local gitignored sincronizado: `src-tauri/binaries/prumo-engine-x86_64-pc-windows-msvc.exe` (`11.820.608` bytes / `11,27 MB`, SHA-256 `b9d9e48384559911cebb351a16b5d53350b241847491eb5fbe2832c9bf41b8b7`) + `.sha256`
+- **Arquivos excluídos:** Nenhum.
+- **Alterações e verificações realizadas:**
+  1. Recompilado sidecar Windows offline (`scripts/build-sidecar.ps1 -Offline`, `38s`) sincronizado com as blindagens do Ciclo 37 (`l2_store.py`).
+  2. Executado smoke test de **11 / 11 rotas do Manifesto** sobre o `.exe` compilado (`scripts/smoke_test_sidecar_manifesto.py`), com `0` processos órfãos.
+  3. Executada verificação completa de integridade e regressão em todas as camadas (Python, TypeScript, Vite, Rust Tauri e SHA-256 constitucionais).
+  4. Atualizado `docs/DOSSIE_AUDITORIA_EXECUTIVA_2026-12-11.md` com todos os números finais auditados e apresentadas ao proprietário as 5 aprovações/insumos externos solicitados antecipadamente.
+- **Testes executados e resultados:**
+  - `pytest -q engine/tests`: **161 / 161 PASS** (`23.61s`).
+  - `python -m compileall -q engine/prumo_engine scripts`: **PASS** (0 erros).
+  - `scripts/smoke_test_sidecar_manifesto.py`: **11 / 11 rotas PASS** no `.exe` real (`b9d9e48384559911cebb351a16b5d53350b241847491eb5fbe2832c9bf41b8b7`).
+  - `cargo check --manifest-path src-tauri/Cargo.toml --all-targets`: **PASS** (0 erros, 0 warnings, `5.37s`).
+  - `npm run test:quant` (Ciclo 36, sem alteração TS desde então): **50 / 50 PASS** + `tsc --noEmit` OK + `vite build` OK.
+  - **Total consolidado:** **211 / 211 testes automatizados PASS**.
+  - **Conferência SHA-256 imutável:**
+    - `MANIFESTO_PRUMO_QUANT.md`: `1c0ce1a82c090310649a79c82501adf506dcd1100e5909e42cba4fbfef65904f` (exato).
+    - `config/original-parameters.json`: `cefa05f0642ab996f7d63be6ad1e133434126abeb197a189f7fd990a326e07fe` (exato).
+- **Dependências adicionadas:** Nenhuma.
+- **Experimentos realizados:** N/A (fechamento de verificação integral pré-supervisão).
+- **Riscos pendentes:** Aguardando respostas do proprietário sobre os itens 1–5 (fontes informativas L2 / globais gratuitas, nota SINACOR real do `WDO`, estratégia de merge `dev/quant-autonomo-v081` → `main`, soak de resiliência `validate-resilience.ps1` e linker MSVC opcional).
+- **Próxima tarefa prioritária:** Executar imediatamente a frente aprovada pelo proprietário (mantendo todas as travas do Manifesto).
+- **Confirmação de travas de segurança:** `PRUMO_SEED=42`, `PYTHONHASHSEED=42`, `fail_closed=true`, `orders_enabled=false`, `entry_permitted=false`, decisão padrão `AGUARDAR`, `main` intacta em `e863f46`, `MANIFESTO_PRUMO_QUANT.md` e `config/original-parameters.json` inalterados.
