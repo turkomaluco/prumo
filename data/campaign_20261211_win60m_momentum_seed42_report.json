@@ -1,0 +1,212 @@
+{
+  "campaign_id": "campaign_20261211_win60m_momentum_seed42",
+  "executed_at_utc": "2026-12-11T14:13:14.422015+00:00",
+  "seed": 42,
+  "git_commit": "f6aa963",
+  "prior_win_trials": 38,
+  "final_cumulative_win_trials": 42,
+  "ledger_chain_valid": true,
+  "selected_in_sample_variant": "mom60m_atr1.4_r2.4",
+  "stage1_raw_horizons": {
+    "bar_minutes": 15,
+    "horizons": {
+      "15m": {
+        "sample": 157,
+        "mean_pts": 27.879,
+        "mean_brl": 5.5758,
+        "hit_rate": 0.5032,
+        "t_stat": 0.6445
+      },
+      "60m": {
+        "sample": 157,
+        "mean_pts": 143.4841,
+        "mean_brl": 28.6968,
+        "hit_rate": 0.5605,
+        "t_stat": 1.8855
+      }
+    },
+    "orders_enabled": false
+  },
+  "stage1_oos_financials": {
+    "oos_trades_count": 66,
+    "gross_pnl_brl": -2044.0,
+    "fees_brl": 39.6,
+    "net_pnl_1x_brl": -2083.6,
+    "net_pnl_2x_brl": -2149.6,
+    "net_pnl_3x_brl": -2215.6
+  },
+  "stage2_statistics": {
+    "dsr": 0.004697,
+    "min_trl_required": null,
+    "min_trl_sufficient": false,
+    "cpcv_positive_rate": 0.0,
+    "pbo": 0.7714,
+    "profit_concentration": {
+      "passed": false,
+      "reason": "non_positive_total_net",
+      "n_trades": 66,
+      "k_removed": 4,
+      "total_net": -2.0836,
+      "top_k_sum": 0.6186,
+      "top_k_share_of_net": null,
+      "net_without_top_k": -2.7022,
+      "orders_enabled": false
+    },
+    "parametric_stability": {
+      "passed": false,
+      "reason": "perturbation_net_collapse",
+      "n_points": 4,
+      "positive_ratio": 0.0,
+      "mean_net": -2354.0,
+      "median_net": -2354.0,
+      "min_net": -2624.4,
+      "max_net": -2083.6,
+      "std_net": 234.391581,
+      "cv": null,
+      "orders_enabled": false
+    }
+  },
+  "stage3_regimes": {
+    "by_volatility": {
+      "HIGH_VOL": {
+        "trades": 33,
+        "win_rate": 0.3939,
+        "gross_pnl_brl": -420.0,
+        "fees_brl": 19.8,
+        "net_pnl_brl": -439.8,
+        "profit_factor": 0.8172
+      },
+      "LOW_VOL": {
+        "trades": 6,
+        "win_rate": 0.3333,
+        "gross_pnl_brl": -180.0,
+        "fees_brl": 3.6,
+        "net_pnl_brl": -183.6,
+        "profit_factor": 0.6194
+      },
+      "NORMAL_VOL": {
+        "trades": 27,
+        "win_rate": 0.2222,
+        "gross_pnl_brl": -1444.0,
+        "fees_brl": 16.2,
+        "net_pnl_brl": -1460.2,
+        "profit_factor": 0.3835
+      }
+    },
+    "by_structure": {
+      "RANGE": {
+        "trades": 38,
+        "win_rate": 0.3684,
+        "gross_pnl_brl": -752.0,
+        "fees_brl": 22.8,
+        "net_pnl_brl": -774.8,
+        "profit_factor": 0.7306
+      },
+      "TREND": {
+        "trades": 28,
+        "win_rate": 0.25,
+        "gross_pnl_brl": -1292.0,
+        "fees_brl": 16.8,
+        "net_pnl_brl": -1308.8,
+        "profit_factor": 0.4502
+      }
+    },
+    "by_session": {
+      "AFTERNOON_1200_1630": {
+        "trades": 2,
+        "win_rate": 0.5,
+        "gross_pnl_brl": 34.0,
+        "fees_brl": 1.2,
+        "net_pnl_brl": 32.8,
+        "profit_factor": 1.272
+      },
+      "MORNING_0900_1200": {
+        "trades": 64,
+        "win_rate": 0.3125,
+        "gross_pnl_brl": -2078.0,
+        "fees_brl": 38.4,
+        "net_pnl_brl": -2116.4,
+        "profit_factor": 0.588
+      }
+    },
+    "by_expiry": {
+      "NEAR_EXPIRY": {
+        "trades": 4,
+        "win_rate": 0.25,
+        "gross_pnl_brl": -232.0,
+        "fees_brl": 2.4,
+        "net_pnl_brl": -234.4,
+        "profit_factor": 0.3828
+      },
+      "REGULAR_DAY": {
+        "trades": 62,
+        "win_rate": 0.3226,
+        "gross_pnl_brl": -1812.0,
+        "fees_brl": 37.2,
+        "net_pnl_brl": -1849.2,
+        "profit_factor": 0.6208
+      }
+    },
+    "orders_enabled": false
+  },
+  "stage4_drift": {
+    "drift_detected": true,
+    "alerts": [
+      "Slippage acima do modelo: 99.85 pts vs 5.00 pts esperados",
+      "Page-Hinkley detectou queda de regime no trade #44 (PH=1007.90 > 561.35)"
+    ]
+  },
+  "stage5_verdict": {
+    "verdict": "AGUARDAR",
+    "approved_for_paper": false,
+    "approved_for_live": false,
+    "orders_enabled": false,
+    "blockers": [
+      "PnL líquido não positivo após custos e slippage (R$ -2083.60)",
+      "Não sobrevive ao estresse de slippage 2x (stress_2x_net_pnl_brl=-2149.6)",
+      "DSR abaixo de 0.95 (0.004697)",
+      "MinTRL não atingido",
+      "CPCV positive_path_rate abaixo de 0.60 (0.0)",
+      "PBO ausente ou elevado >= 0.40 (0.7714)",
+      "Detecção sequencial (Page-Hinkley/CUSUM) sinalizou edge decay",
+      "Concentração de lucro reprovada (non_positive_total_net)",
+      "Estabilidade paramétrica reprovada (perturbation_net_collapse, pos_ratio=0.0)"
+    ],
+    "trial_id": "trl-4f4913c1639a46",
+    "trial_chain_hash": "a9959ccee15d8fdddf56ebf71e69d4551aa8ccd7e6c7da285ba156aa19a01acf"
+  },
+  "variants_overview": [
+    {
+      "name": "mom60m_atr1.0_r1.8",
+      "signals_count": 169,
+      "is_net_pnl_brl": -3304.0,
+      "oos_trades_count": 69,
+      "oos_net_pnl_1x_brl": -2624.4,
+      "oos_net_pnl_2x_brl": -2692.4
+    },
+    {
+      "name": "mom60m_atr1.0_r2.4",
+      "signals_count": 169,
+      "is_net_pnl_brl": -3121.0,
+      "oos_trades_count": 69,
+      "oos_net_pnl_1x_brl": -2450.4,
+      "oos_net_pnl_2x_brl": -2516.4
+    },
+    {
+      "name": "mom60m_atr1.4_r1.8",
+      "signals_count": 157,
+      "is_net_pnl_brl": -3385.6,
+      "oos_trades_count": 66,
+      "oos_net_pnl_1x_brl": -2257.6,
+      "oos_net_pnl_2x_brl": -2324.6
+    },
+    {
+      "name": "mom60m_atr1.4_r2.4",
+      "signals_count": 157,
+      "is_net_pnl_brl": -2637.6,
+      "oos_trades_count": 66,
+      "oos_net_pnl_1x_brl": -2083.6,
+      "oos_net_pnl_2x_brl": -2149.6
+    }
+  ]
+}

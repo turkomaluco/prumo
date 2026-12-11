@@ -139,3 +139,24 @@ def test_closing_rebalance_and_b3_rollover_are_causal_and_window_scoped() -> Non
     close_b = informative_signals.generate_closing_rebalance_signals(bars_mut, symbol="WIN", mode="reversion")
     assert [s for s in close_a if s["bar_index"] < 97] == [s for s in close_b if s["bar_index"] < 97]
     assert len(close_a) == 1 and close_a[0]["side"] == "venda" and close_a[0]["timestamp"][11:16] == "16:45"
+
+
+def test_intraday_60m_momentum_is_causal_and_single_trade_per_session() -> None:
+    t0 = datetime(2026, 11, 10, 9, 0, tzinfo=BRT)
+    bars_15m = []
+    px = 130000.0
+    for i in range(32):  # 09:00 até 16:45 em barras de 15m
+        ts = (t0 + timedelta(minutes=15 * i)).isoformat()
+        delta = 90.0 if 20 <= i <= 24 else 10.0
+        vol = 3000.0 if i == 24 else 1000.0
+        bars_15m.append({"timestamp": ts, "open": px, "high": px + max(30.0, delta + 10.0), "low": px - 20.0, "close": px + delta, "volume": vol})
+        px += delta
+
+    mut = [dict(b) for b in bars_15m]
+    for k in range(26, len(mut)):
+        mut[k]["close"] -= 5000.0
+
+    sa = informative_signals.generate_intraday_60m_momentum_signals(bars_15m, min_move_atr=1.0)
+    sb = informative_signals.generate_intraday_60m_momentum_signals(mut, min_move_atr=1.0)
+    assert [s for s in sa if s["bar_index"] < 26] == [s for s in sb if s["bar_index"] < 26]
+    assert len(sa) == 1 and sa[0]["side"] == "compra"

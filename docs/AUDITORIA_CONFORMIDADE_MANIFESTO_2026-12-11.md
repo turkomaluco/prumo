@@ -36,16 +36,18 @@
 | Ciclo 3 (`campaign_20261211_ohlcv_seed42_report.json`) | OHLCV 1m→5m/15m (178/176 pregões) | ORB15, Tarde MeanRev, Manhã Pullback 15m, WDO ORB15 | `12` / `4` | `0` | `0` | **`AGUARDAR`** |
 | Ciclo 5 (`campaign_20261211_informative_parquet_seed42_report.json`) | Parquet ZSTD limpo (173/175 pregões) | WIN×WDO Lead 1m & 5m, Absorção Volume 5m, Gap Abertura 5m | `28` / `4` | `0` | `0` | **`AGUARDAR`** |
 | Ciclo 10 (`campaign_20261211_structural_b3_seed42_report.json`) | Parquet ZSTD limpo (173/175 pregões) | Rebalanceamento Fechamento 5m, Rolagem/Vencimento WIN & WDO 5m | `38` / `8` | `0` | `0` | **`AGUARDAR`** |
+| Ciclo 23 (`stage1_signal_landscape_20261211_seed42.json`) | Parquet ZSTD limpo (`196.651` barras) | Diagnóstico de Estágio 1: autocorrelação `1/5/15/60m` e lead-lag `WDO->WIN` vs. fricção B3 | diagnóstico | `0` | `0` | **`AGUARDAR`** |
+| Ciclo 24 (`campaign_20261211_win60m_momentum_seed42_report.json`) | Parquet ZSTD limpo (173 pregões WIN) | Momentum Intradiário 60m (`15m`, 4 variantes, `mom60m_atr1.4_r2.4`) | `42` / `8` | `0` | `0` | **`AGUARDAR`** |
 
 ---
 
 ## 3. Verificação Técnica Consolidada
 
-- **Testes automatizados Python:** `151 / 151` aprovados (`pytest -q engine/tests`) + `compileall` OK.
-- **Testes automatizados TypeScript:** `47 / 47` aprovados (`npm run test:quant`) + `tsc --noEmit` (0 erros).
+- **Testes automatizados Python:** `152 / 152` aprovados (`pytest -q engine/tests`) + `compileall` OK.
+- **Testes automatizados TypeScript:** `49 / 49` aprovados (`npm run test:quant`) + `tsc --noEmit` (0 erros).
 - **Build de produção Frontend (Vite):** aprovado (`dist/` gerado sem erros).
-- **Compilação Rust Tauri (`cargo check`):** aprovada (`0` erros, `0` warnings).
-- **Total de testes automatizados passando:** **`198 / 198`**.
+- **Compilação Rust Tauri (`cargo check --all-targets`):** aprovada (`0` erros, `0` warnings).
+- **Total de testes automatizados passando:** **`201 / 201`**.
 - **Benchmark empírico de hardware 8 GB RAM (`data/hardware_benchmark_8gb_seed42.json`):** `196.651` barras Parquet em `6,51 s`, `25.000` eventos de microestrutura em `4,26 s` (`5.869 ev/s`), Estágio 2 `120×6` em `0,072 s`, pico de memória Python **`107,44 MB`** (< 1,4% de 8 GB RAM).
 - **Sidecar Windows compilado e verificado (`src-tauri/binaries/prumo-engine-x86_64-pc-windows-msvc.exe`):** `11,27 MB` (`11.817.327` bytes, SHA-256 `f9e94a041f10fc4add11bb892fae317509fb276ffb5d5f1ff44649874aeca28f`), aprovado no **smoke test de 10/10 rotas do Manifesto** (`scripts/smoke_test_sidecar_manifesto.py`) com zero processos órfãos.
 - **Script de resiliência (`scripts/validate-resilience.ps1`):** atualizado para verificar `/api/v1/governance/summary` e travas do Manifesto durante toda a janela 1h/24h/72h.

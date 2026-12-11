@@ -77,7 +77,14 @@ function Home() {
 
       if (statusRes.status === "fulfilled" && statusRes.value) {
         const st = statusRes.value as Record<string, unknown>;
-        if (st.kill_switch_active === true || st.drift_alert_active === true) {
+        const origParams = st.original_parameters as { ok?: boolean } | undefined;
+        const blockedByEngine =
+          st.kill_switch_active === true ||
+          st.drift_alert_active === true ||
+          st.paper_state === "blocked" ||
+          st.order_execution !== "disabled" ||
+          (origParams !== undefined && origParams.ok === false);
+        if (blockedByEngine) {
           setSessionState("OUT_OF_WINDOW");
         } else if (st.service === "online") {
           setSessionState((prev) => (prev === "IDLE" ? "MONITORING" : prev));
@@ -151,10 +158,14 @@ function Home() {
   const handleToggleSession = async (nextActive: boolean) => {
     try {
       await setEngineKillSwitch(!nextActive);
-      setSessionState(nextActive ? "MONITORING" : "OUT_OF_WINDOW");
+      // Nunca promove estado otimisticamente na UI: apenas a resposta autoritativa do Python define sessionState.
+      if (!nextActive) {
+        setSessionState("OUT_OF_WINDOW");
+      }
       await syncEngine();
     } catch {
-      // Mantém o estado local atual em caso de falha de comunicação
+      // Fail-closed em caso de falha de comunicação com o motor Python
+      setSessionState("IDLE");
     }
   };
 

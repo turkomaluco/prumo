@@ -37,6 +37,7 @@ export type GovernanceSummary = {
     default_decision: string;
     kill_switch_active: boolean;
     parameter_integrity_ok: boolean;
+    ledger_chain_valid?: boolean;
   };
   b3_cost_audit: {
     all_contract_specs_match_official_b3: boolean;
@@ -56,6 +57,7 @@ export type GovernanceSummary = {
     cumulative_n_trials_wdo: number;
     approved_for_paper_count: number;
     approved_for_live_count: number;
+    chain_valid?: boolean;
   };
   drift_latch: {
     active: boolean;
@@ -85,6 +87,7 @@ export type GovernanceViewState = {
   readonly entryPermitted: false;
   readonly ordersEnabled: false;
   readonly locksHealthy: boolean;
+  readonly ledgerChainValid: boolean;
   readonly wdoBlocked: boolean;
   readonly driftAlertActive: boolean;
   readonly blockers: string[];
@@ -106,6 +109,7 @@ export function deriveGovernanceViewState(summary: GovernanceSummary | null | un
       entryPermitted: false,
       ordersEnabled: false,
       locksHealthy: false,
+      ledgerChainValid: false,
       wdoBlocked: true,
       driftAlertActive: false,
       blockers,
@@ -115,12 +119,15 @@ export function deriveGovernanceViewState(summary: GovernanceSummary | null | un
   }
 
   const locks = summary.safety_locks;
+  const ledgerChainValid =
+    locks.ledger_chain_valid !== false && summary.research_ledger?.chain_valid !== false;
   const locksHealthy =
     locks.seed === 42 &&
     locks.fail_closed === true &&
     locks.orders_enabled === false &&
     locks.entry_permitted === false &&
     locks.parameter_integrity_ok === true &&
+    ledgerChainValid &&
     !locks.kill_switch_active;
 
   if (locks.seed !== 42) blockers.push(`Seed divergente de 42 (${locks.seed})`);
@@ -129,6 +136,7 @@ export function deriveGovernanceViewState(summary: GovernanceSummary | null | un
     blockers.push("Violação de invariante: orders_enabled deve ser sempre false");
   }
   if (!locks.parameter_integrity_ok) blockers.push("Snapshot original-parameters.json inválido");
+  if (!ledgerChainValid) blockers.push("Cadeia SHA-256 do Trial Ledger violada");
   if (locks.kill_switch_active) blockers.push("Kill switch ativo no motor Python");
 
   const wdoBlocked = summary.b3_cost_audit?.wdo_audit_pending !== false;
@@ -150,6 +158,7 @@ export function deriveGovernanceViewState(summary: GovernanceSummary | null | un
     entryPermitted: false,
     ordersEnabled: false,
     locksHealthy,
+    ledgerChainValid,
     wdoBlocked,
     driftAlertActive,
     blockers,

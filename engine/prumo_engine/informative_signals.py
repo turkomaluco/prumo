@@ -681,3 +681,80 @@ def generate_global_reference_spread_signals(
             last_sig_idx = i
 
     return signals
+
+
+def generate_intraday_60m_momentum_signals(
+    bars_15m: list[dict[str, Any]],
+    *,
+    lookback_bars: int = 4,
+    min_move_atr: float = 1.2,
+    vol_mult: float = 1.1,
+    stop_atr: float = 1.6,
+    payoff_r: float = 2.0,
+    stop_cap_pts: float = 400.0,
+    start_hhmm: str = "10:00",
+    end_hhmm: str = "15:30",
+) -> list[dict[str, Any]]:
+    """Família G (Seção 3 Manifesto): Momentum intradiário de 60 minutos (execução institucional VWAP/TWAP).
+
+    Mecanismo econômico causal: ordens institucionais de grande porte no Ibovespa/WIN são fatiadas
+    via algoritmos VWAP/TWAP ao longo de janelas de 1–3 horas, gerando persistência direcional
+    (autocorrelação 60m empiricamente observada r=+0,042, t=+11,63).
+    100% causal (usa apenas barras até `i` no mesmo pregão), máximo 1 operação por pregão.
+    """
+    if len(bars_15m) < max(25, lookback_bars + 16):
+        return []
+
+    trs = _causal_trs(bars_15m)
+    vols = [float(b.get("volume", 0.0) or 0.0) for b in bars_15m]
+    signals: list[dict[str, Any]] = []
+    cur_day = ""
+    traded_today = False
+
+    for i in range(max(20, lookback_bars + 1), len(bars_15m) - 1):
+        ts = str(bars_15m[i].get("timestamp", ""))
+        d = _day(ts)
+        hh = _hhmm(ts)
+        if d != cur_day:
+            cur_day = d
+            traded_today = False
+        if traded_today or not (start_hhmm <= hh <= end_hhmm):
+            continue
+        if _day(str(bars_15m[i - lookback_bars].get("timestamp", ""))) != cur_day:
+            continue
+
+        avg_vol = sum(vols[i - 20 : i]) / 20.0
+        if avg_vol > 0.0 and vols[i] < avg_vol * vol_mult:
+            continue
+
+        c = float(bars_15m[i]["close"])
+        prev_c = float(bars_15m[i - lookback_bars]["close"])
+        atr = max(25.0, sum(trs[i - 14 + 1 : i + 1]) / 14.0)
+        move_atr = (c - prev_c) / max(1e-9, atr)
+        if abs(move_atr) < min_move_atr:
+            continue
+
+        risk_pts = min(stop_cap_pts, max(50.0, stop_atr * atr))
+        reward_pts = risk_pts * payoff_r
+        if move_atr >= min_move_atr:
+            signals.append({
+                "bar_index": i,
+                "timestamp": ts,
+                "side": "compra",
+                "stop_price": c - risk_pts,
+                "target_price": c + reward_pts,
+                "source": "intraday_60m_momentum",
+            })
+            traded_today = True
+        elif move_atr <= -min_move_atr:
+            signals.append({
+                "bar_index": i,
+                "timestamp": ts,
+                "side": "venda",
+                "stop_price": c + risk_pts,
+                "target_price": c - reward_pts,
+                "source": "intraday_60m_momentum",
+            })
+            traded_today = True
+
+    return signals

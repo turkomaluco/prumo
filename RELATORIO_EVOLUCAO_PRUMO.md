@@ -853,36 +853,6 @@
 ### Confirmação das Travas de Segurança
 - `PRUMO_SEED=42`, `PYTHONHASHSEED=42`, `fail_closed=true`, `orders_enabled=false`, `entry_permitted=false`, decisão `AGUARDAR` e `main` intocada em `e863f46`.
 
-
----
-
-## Ciclo 21 — Hardening Constitucional do CI (`.github/workflows/ci.yml`), Blindagem Read-Only da IA (`ai.py`) & Estabilidade Paramétrica no `batch_research.py`
-
-- **Data e horário:** 2026-12-11 11:02 (America/Sao_Paulo, UTC-03:00)
-- **Branch de desenvolvimento:** `dev/quant-autonomo-v081`
-- **Commit de origem:** `17e6e8d` (`main` permanece intocada em `e863f46`)
-- **Commit resultante:** *(registrado no commit deste ciclo em `dev/quant-autonomo-v081`)*
-
-### Arquivos Criados, Modificados e Excluídos
-- **Criados:** Nenhum.
-- **Modificados:**
-  - `.github/workflows/ci.yml`: ampliado para executar em branches `dev/**`, com verificação obrigatória de `SHA-256` de `MANIFESTO_PRUMO_QUANT.md` e `config/original-parameters.json`, varredura estática proibindo `orders_enabled=True`/`entry_permitted=True`, `compileall`, execução dedicada da `Safety Invariant Suite` (Seção 5) e `npm run build` no frontend.
-  - `engine/prumo_engine/ai.py`: garantido que `ai_status()` e todos os retornos de `run_read_only_review()` (`disabled`, `dependency_missing`, `completed`) exponham sempre `decision="AGUARDAR"`, `decision_authority="quantitative_gate_only"`, `entry_permitted=False`, `orders_enabled=False` e `fail_closed=True`.
-  - `engine/prumo_engine/batch_research.py`: passado `neighbor_net_pnls` da grade de candidatos ao `full_validation_suite()` para incluir estabilidade paramétrica e concentração de lucro (Estágio 2) em todo ciclo de pesquisa contínua.
-  - `engine/tests/test_ai.py` e `engine/tests/test_steps_2_3_batch_research.py`: asserções adicionais cobrindo travas read-only da IA e presença de `profit_concentration` e `parametric_stability`.
-  - `RELATORIO_EVOLUCAO_PRUMO.md`.
-- **Excluídos:** Nenhum.
-
-### Testes Executados e Resultados
-- **IA, Batch Research & Safety Invariant Suite (`test_ai.py` + `test_steps_2_3_batch_research.py` + `test_safety_invariant_suite.py`):** **15 / 15 APROVADOS** (1,13 s).
-
-### Dependências Adicionadas
-- Nenhuma.
-
-### Confirmação das Travas de Segurança
-- `PRUMO_SEED=42`, `PYTHONHASHSEED=42`, `fail_closed=true`, `orders_enabled=false`, `entry_permitted=false`, decisão `AGUARDAR` e `main` intocada em `e863f46`.
-
-
 ---
 
 ## Ciclos 22 & 23 — Barreira Fail-Closed na Rota Principal (`index.tsx`/`PrumoFocusView.tsx`) & Mapa Empírico de Estágio 1 (196.651 Barras Parquet vs. Fricção B3)
@@ -928,3 +898,44 @@
 
 ### Confirmação das Travas de Segurança
 - `PRUMO_SEED=42`, `PYTHONHASHSEED=42`, `fail_closed=true`, `orders_enabled=false`, `entry_permitted=false`, decisão `AGUARDAR` e `main` intocada em `e863f46`.
+
+
+---
+
+## Ciclos 24 & 25 — Teste Definitivo de 5 Estágios WIN 60m Momentum (Fechamento OHLCV: 42 Trials WIN) & Cadeia SHA-256 + Fail-Closed Estrito na UI
+
+- **Data e horário:** 2026-12-11 11:18 (America/Sao_Paulo, UTC-03:00)
+- **Branch de desenvolvimento:** `dev/quant-autonomo-v081`
+- **Commit de origem:** `f6aa963` (`main` permanece intocada em `e863f46`)
+- **Commit resultante:** *(registrado no commit deste ciclo em `dev/quant-autonomo-v081`)*
+
+### Arquivos Criados, Modificados e Excluídos
+- **Criados:**
+  - `scripts/run_win60m_momentum_campaign_seed42.py`: campanha científica pré-registrada (`seed=42`, Parquet limpo 173 pregões WIN) testando o único fenômeno identificado no Ciclo 23 próximo de `1,0x` fricção B3 (**momentum intradiário 60m no WIN**), partindo de `PRIOR_WIN_TRIALS = 38 -> 42` com verificação de cadeia SHA-256 do Trial Ledger.
+  - `data/campaign_20261211_win60m_momentum_seed42_report.json`: evidência JSON imutável dos 5 estágios.
+- **Modificados:**
+  - `engine/prumo_engine/informative_signals.py` e `engine/tests/test_informative_signals.py`: adicionada família causal `generate_intraday_60m_momentum_signals` + teste anti-look-ahead.
+  - `src/routes/index.tsx`: reforçado bloqueio fail-closed diante de `paper_state === "blocked"`, `order_execution !== "disabled"` ou `original_parameters.ok === false`, e removida transição otimista de `sessionState` em `handleToggleSession` (apenas o retorno autoritativo do Python define o estado).
+  - `src/lib/engine/client.ts`: adicionados clientes read-only `verifyResearchLedger()`, `getReproducibilityManifest()` e `getB3Contracts()`.
+  - `src/lib/prumo/governance.ts`, `src/lib/prumo/governance.test.ts` e `src/components/prumo/ProductionOpsPanel.tsx`: exibida e testada a integridade criptográfica da cadeia SHA-256 do Trial Ledger (`SHA-256 LEDGER OK` vs `LEDGER VIOLADO`, bloqueando `locksHealthy=false` se violada).
+  - `docs/AUDITORIA_CONFORMIDADE_MANIFESTO_2026-12-11.md` e `RELATORIO_EVOLUCAO_PRUMO.md`.
+- **Excluídos:** Nenhum.
+
+### Resultado Científico Definitivo — Campanha 4 (`campaign_20261211_win60m_momentum_seed42_report.json`)
+- **Hipótese:** `hyp-win-intraday-60m-momentum-15m-20261211` (`mom60m_atr1.4_r2.4`), `n_trials` cumulativo `38 -> 42`, `ledger_chain_valid = True`.
+- **Estágio 1 bruto (60m):** `+143,48 pts` (`t = 1,8855`, `hit_rate = 56,05%`, `n = 157`).
+- **Estágio 1–5 OOS líquido (`66` trades):** **`-R$ 2.083,60` (1x)** / `-R$ 2.149,60` (2x) / `-R$ 2.215,60` (3x) | `DSR = 0,0047` | `CPCV+ = 0,00` | `PBO = 0,7714` | `profit_concentration = False` | `parametric_stability = False` (`0%` positivas) -> **`AGUARDAR`**.
+- **Fechamento científico integral da linha OHLCV agregada (Critério de Desistência — Seção 5):** após **42 tentativas cumulativas pré-registradas no `WIN`** e **8 controles fail-closed no `WDO`** + mapeamento exaustivo de fricção sobre `196.651` barras limpas, **0 estratégias** atingiram vantagem matemática líquida fora da amostra. A decisão permanece rigorosamente **`AGUARDAR`**.
+
+### Testes Executados e Resultados
+- **Python (`pytest -q engine/tests`):** **152 / 152 APROVADOS** (34,29 s).
+- **TypeScript (`npm run typecheck` + `npm run test:quant`):** **49 / 49 APROVADOS** (31,43 s), 0 erros TS.
+- **Frontend Vite (`npm run build`):** **APROVADO**.
+- **Rust Tauri (`cargo check --all-targets`):** **APROVADO** (0 erros, 0 warnings, 8,40 s).
+- **Total consolidado de testes automatizados:** **201 / 201 APROVADOS** (152 Python + 49 TypeScript).
+
+### Dependências Adicionadas
+- Nenhuma.
+
+### Confirmação das Travas de Segurança
+- `PRUMO_SEED=42`, `PYTHONHASHSEED=42`, `fail_closed=true`, `orders_enabled=false`, `entry_permitted=false`, decisão `AGUARDAR`, `WDO` bloqueado (`costs_validated=false`), `MANIFESTO_PRUMO_QUANT.md` e `config/original-parameters.json` íntegros, e branch `main` intocada em `e863f46`.

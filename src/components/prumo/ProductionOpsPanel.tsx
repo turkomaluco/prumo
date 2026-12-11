@@ -350,6 +350,13 @@ export function ProductionOpsPanel({ oosReturns, nTrials = 4 }: Props) {
             >
               {govView.driftAlertActive ? "DRIFT ALERT" : "DRIFT CLEAR"}
             </span>
+            <span
+              className={`rounded px-2 py-0.5 text-[10px] font-semibold ${
+                govView.ledgerChainValid ? "bg-pine text-bg" : "bg-oxide text-bg"
+              }`}
+            >
+              {govView.ledgerChainValid ? "SHA-256 LEDGER OK" : "LEDGER VIOLADO"}
+            </span>
           </div>
         </div>
         <dl className="mt-2 grid grid-cols-2 gap-2 text-xs tabular-nums md:grid-cols-4">

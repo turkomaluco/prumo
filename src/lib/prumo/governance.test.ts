@@ -135,6 +135,37 @@ test("governança read-only sinaliza drift latch ativo e nunca libera entrada me
   assert.ok(view.blockers.some((b) => b.includes("Kill switch ativo")));
 });
 
+test("governança read-only bloqueia quando cadeia SHA-256 do Trial Ledger está violada", () => {
+  const brokenChain = makeValidSummary({
+    safety_locks: {
+      seed: 42,
+      fail_closed: true,
+      orders_enabled: false,
+      entry_permitted: false,
+      default_decision: "AGUARDAR",
+      kill_switch_active: false,
+      parameter_integrity_ok: true,
+      ledger_chain_valid: false,
+    },
+    research_ledger: {
+      hypotheses_count: 8,
+      trials_recorded_count: 32,
+      cumulative_n_trials_win: 28,
+      cumulative_n_trials_wdo: 4,
+      approved_for_paper_count: 0,
+      approved_for_live_count: 0,
+      chain_valid: false,
+    },
+  });
+  const view = deriveGovernanceViewState(brokenChain);
+  assert.equal(view.decision, "AGUARDAR");
+  assert.equal(view.entryPermitted, false);
+  assert.equal(view.ordersEnabled, false);
+  assert.equal(view.ledgerChainValid, false);
+  assert.equal(view.locksHealthy, false);
+  assert.ok(view.blockers.some((b) => b.includes("Cadeia SHA-256")));
+});
+
 test("barreira arquitetural: rota principal e PrumoFocusView nunca habilitam ordens reais", async () => {
   const { readFileSync } = await import("node:fs");
   const focusSrc = readFileSync(new URL("../../components/prumo/PrumoFocusView.tsx", import.meta.url), "utf8");
