@@ -569,3 +569,31 @@
 
 ### Confirmação das Travas de Segurança
 - `PRUMO_SEED=42`, `PYTHONHASHSEED=42`, `fail_closed=true`, `orders_enabled=false`, `entry_permitted=false`, decisão `AGUARDAR`, dados históricos preservados e branch `main` intocada em `e863f46`.
+
+
+---
+
+## Ciclo 12 — Hardening do Script de Resiliência (`validate-resilience.ps1`) & Matriz de Conformidade do Manifesto para Auditoria Independente
+
+- **Data e horário:** 2026-12-11 07:33 (America/Sao_Paulo, UTC-03:00)
+- **Branch de desenvolvimento:** `dev/quant-autonomo-v081`
+- **Commit de origem:** `63ea642` (`main` permanece intocada em `e863f46`)
+- **Commit resultante:** *(registrado no commit deste ciclo em `dev/quant-autonomo-v081`)*
+
+### Arquivos Criados, Modificados e Excluídos
+- **Criados:**
+  - `docs/AUDITORIA_CONFORMIDADE_MANIFESTO_2026-12-11.md`: matriz completa item-por-item de conformidade das 5 seções do `MANIFESTO_PRUMO_QUANT.md`, síntese científica acumulada (`38` trials WIN + `8` WDO = `0` aprovações -> `AGUARDAR`), evidências de testes (`188 / 188`) e lista clara das 3 dependências externas exclusivas do proprietário.
+- **Modificados:**
+  - `scripts/validate-resilience.ps1`: atualizado `Test-EngineAuth` para verificar também `GET /api/v1/governance/summary` (`authority == 'python_only'`, `orders_enabled == false`, `entry_permitted == false`, `seed == 42`, `fail_closed == true`, `default_decision == 'AGUARDAR'` e `all_contract_specs_match_official_b3 == true`) durante os testes de 1h/24h/72h.
+  - `RELATORIO_EVOLUCAO_PRUMO.md`.
+- **Excluídos:** Nenhum.
+
+### Testes Executados e Resultados
+- **Validação sintática PowerShell (`validate-resilience.ps1` e `build-sidecar.ps1`):** **APROVADO** (0 erros de parser).
+- **Base consolidada inalterada desde Ciclo 11:** **188 / 188 testes automatizados aprovados** (141 Python + 47 TypeScript), `tsc --noEmit` OK, `vite build` OK, `cargo check` OK.
+
+### Dependências Adicionadas
+- Nenhuma.
+
+### Confirmação das Travas de Segurança
+- `PRUMO_SEED=42`, `PYTHONHASHSEED=42`, `fail_closed=true`, `orders_enabled=false`, `entry_permitted=false`, decisão `AGUARDAR`, `MANIFESTO_PRUMO_QUANT.md` intacto (SHA-256 `1c0ce1a82c090310649a79c82501adf506dcd1100e5909e42cba4fbfef65904f`) e branch `main` intocada em `e863f46`.

@@ -1,4 +1,4 @@
-param(
+﻿param(
   [Parameter(Mandatory=$true)]
   [ValidateSet(1,24,72)]
   [int]$Hours,
@@ -22,12 +22,23 @@ function Test-EngineHealth {
 }
 function Test-EngineAuth {
   # Exercita o caminho AUTENTICADO com o token lido do disco (como a UI faz): /health sozinho não pega token
-  # obsoleto após reinício do sidecar.
+  # obsoleto após reinício do sidecar, e valida as travas permanentes do MANIFESTO PRUMO QUANT.
   try {
     $dir = if ($env:PRUMO_DATA_DIR) { $env:PRUMO_DATA_DIR } else { Join-Path $env:LOCALAPPDATA 'Prumo' }
     $token = (Get-Content (Join-Path $dir 'session.token') -Raw -ErrorAction Stop).Trim()
-    $r = Invoke-RestMethod -Uri "$Base/api/v1/system/status" -Headers @{ Authorization = "Bearer $token" } -TimeoutSec 3
-    return ($r.order_execution -eq 'disabled')
+    $hdr = @{ Authorization = "Bearer $token" }
+    $r = Invoke-RestMethod -Uri "$Base/api/v1/system/status" -Headers $hdr -TimeoutSec 3
+    if ($r.order_execution -ne 'disabled') { return $false }
+    $gov = Invoke-RestMethod -Uri "$Base/api/v1/governance/summary" -Headers $hdr -TimeoutSec 3
+    return (
+      $gov.authority -eq 'python_only' -and
+      $gov.orders_enabled -eq $false -and
+      $gov.entry_permitted -eq $false -and
+      $gov.safety_locks.seed -eq 42 -and
+      $gov.safety_locks.fail_closed -eq $true -and
+      $gov.safety_locks.default_decision -eq 'AGUARDAR' -and
+      $gov.b3_cost_audit.all_contract_specs_match_official_b3 -eq $true
+    )
   } catch { return $false }
 }
 function Get-EngineProcess {
