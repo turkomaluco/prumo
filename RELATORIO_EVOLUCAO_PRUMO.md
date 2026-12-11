@@ -1521,3 +1521,31 @@
     - `config/original-parameters.json`: `cefa05f0642ab996f7d63be6ad1e133434126abeb197a189f7fd990a326e07fe`
 - **Dependências adicionadas:** Nenhuma.
 - **Confirmação de travas de segurança:** `PRUMO_SEED=42`, `PYTHONHASHSEED=42`, `fail_closed=true`, `orders_enabled=false`, `entry_permitted=false`, decisão padrão `AGUARDAR`, `WDO` bloqueado (`costs_validated=false`), `main` intacta em `e863f46`.
+
+
+---
+
+## Ciclo 44 — Conector Somente Leitura `ProfitDLL` (`ctypes`, Zero Roteamento de Ordens) e CLI Dia-1 de Captura L2
+- **Data e horário:** `2026-12-11 18:41:39 -03:00`
+- **Commit de origem:** `38f23e1` (`dev/quant-autonomo-v081`)
+- **Arquivos criados:**
+  - `engine/prumo_engine/profitdll_readonly.py`
+  - `scripts/capture_profitdll_l2_readonly_seed42.py`
+  - `engine/tests/test_profitdll_readonly_bridge.py`
+- **Arquivos modificados:**
+  - `docs/DOSSIE_AUDITORIA_EXECUTIVA_2026-12-11.md`
+  - `RELATORIO_EVOLUCAO_PRUMO.md`
+- **Arquivos excluídos:** Nenhum.
+- **Alterações realizadas:**
+  1. Implementado `ProfitDLLReadOnlyBridge` em `engine/prumo_engine/profitdll_readonly.py`: ponte `ctypes` estritamente **somente leitura** (`DLLInitializeMarketLogin`, `SubscribeTicker`, `SubscribeOfferBook`, `DLLFinalize`) com **zero funções de envio/alteração/cancelamento de ordens**, acoplada aos 4 guardiões do Estágio 4 (`FeedWatchdog`, `StaleDataDetector`, `ClockSyncGuard`, `ReconnectManager`), `L2SessionRecorder` (SHA-256) e `RollingMicrostructureEngine` (`OBI`/`OFI`/`CVD`).
+  2. Criada CLI Dia-1 `scripts/capture_profitdll_l2_readonly_seed42.py` (credenciais exclusivamente via variáveis de ambiente `PROFIT_ACTIVATION_KEY`/`PROFIT_USER`/`PROFIT_PASS`, nunca gravadas em disco/log, auto-compactação em Parquet ZSTD ao encerrar, modo `--check-only` verificado com contrato ativo `WINZ26`).
+  3. Criada suíte `engine/tests/test_profitdll_readonly_bridge.py` incluindo **guarda AST estática anti-roteamento**, validação fail-closed sem DLL/credenciais e ciclo completo mock-DLL → guardiões → `OBI`/`OFI` → `l2_store.py` Parquet ZSTD → `replay_runner.py` → `AGUARDAR`.
+- **Testes executados e resultados:**
+  - `pytest -q engine/tests`: **172 / 172 PASS** (`24.02s`).
+  - `npm run test:quant`: **50 / 50 PASS** (sem alterações TS neste ciclo).
+  - **Total automatizado:** **222 / 222 PASS**.
+  - `python -m compileall -q engine/prumo_engine engine/tests scripts`: **PASS**.
+  - Varredura estática de travas (`orders_enabled=True` / `entry_permitted=True`): **`0` violações (`STATIC_LOCK_GUARD_OK`)**.
+  - `python scripts/capture_profitdll_l2_readonly_seed42.py --dll-path C:\nonexistent\ProfitDLL.dll --symbol WIN --check-only`: **PASS** (`read_only=true`, `order_routing_supported=false`, `decision=AGUARDAR`, `target_ticker=WINZ26`).
+- **Dependências adicionadas:** Nenhuma.
+- **Confirmação de travas de segurança:** `PRUMO_SEED=42`, `PYTHONHASHSEED=42`, `fail_closed=true`, `orders_enabled=false`, `entry_permitted=false`, decisão padrão `AGUARDAR`, `WDO` bloqueado (`costs_validated=false`), `main` intacta em `e863f46`.
