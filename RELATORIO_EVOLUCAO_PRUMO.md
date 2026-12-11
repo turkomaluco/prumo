@@ -1344,3 +1344,32 @@
 - **Riscos pendentes:** Aguardando respostas do proprietário sobre os itens 1–5 (fontes informativas L2 / globais gratuitas, nota SINACOR real do `WDO`, estratégia de merge `dev/quant-autonomo-v081` → `main`, soak de resiliência `validate-resilience.ps1` e linker MSVC opcional).
 - **Próxima tarefa prioritária:** Executar imediatamente a frente aprovada pelo proprietário (mantendo todas as travas do Manifesto).
 - **Confirmação de travas de segurança:** `PRUMO_SEED=42`, `PYTHONHASHSEED=42`, `fail_closed=true`, `orders_enabled=false`, `entry_permitted=false`, decisão padrão `AGUARDAR`, `main` intacta em `e863f46`, `MANIFESTO_PRUMO_QUANT.md` e `config/original-parameters.json` inalterados.
+
+
+---
+
+## Ciclo 39 — Coleta Imutável de Séries Globais de Referência (Custo Zero, Seção 3 do Manifesto)
+- **Data e horário:** `2026-12-11 15:59:48 -03:00`
+- **Commit de origem:** `3cc06e8` (`dev/quant-autonomo-v081`)
+- **Autorização do proprietário:** Item 1B aprovado explicitamente (`"todos autorizados prossiga"`).
+- **Arquivos criados:**
+  - `scripts/fetch_global_reference_data_seed42.py`
+  - `data/global_ref/{ES_F,GSPC,EWZ,DXY,USDBRL,TNX,BVSP}_{1d,60m}.csv` + `.csv.sha256` (14 séries imutáveis + checksums)
+  - `data/global_ref/global_ref_manifest_seed42.json` (SHA-256 `a34558d19fe12f3f...`)
+- **Arquivos modificados:**
+  - `RELATORIO_EVOLUCAO_PRUMO.md`
+- **Arquivos excluídos:** Nenhum.
+- **Alterações e dados coletados (custo zero, HTTPS estrito sem credenciais, janela `2026-02-01` → `2026-12-11` cobrindo 100% de `WINFUT`/`WDOFUT` `2026-03-20` → `2026-12-04`):**
+  - `ES_F_60m.csv`: `4.982` barras (`ES=F`, E-mini S&P 500 Futures 23h/dia, SHA-256 `0ccf721372f3...`)
+  - `DXY_60m.csv`: `5.168` barras (`DX-Y.NYB`, DXY 23h/dia, SHA-256 `ad45aecd0975...`)
+  - `USDBRL_60m.csv`: `3.868` barras (`BRL=X`, USD/BRL Spot, SHA-256 `f2dbd722dd4c...`)
+  - `EWZ_60m.csv`: `3.575` barras (`EWZ`, iShares MSCI Brazil ETF com pré/pós-mercado NYSE, SHA-256 `33efc1e0e90a...`)
+  - `GSPC_60m.csv`: `1.518` barras (`^GSPC`, S&P 500, SHA-256 `400b91a7d46f...`)
+  - `TNX_60m.csv`: `1.518` barras (`^TNX`, US 10Y Treasury Yield, SHA-256 `864b8dc83bf4...`)
+  - `BVSP_60m.csv`: `1.496` barras (`^BVSP`, Ibovespa Spot, SHA-256 `09eb6df42aaf...`)
+  - + respectivas 7 séries diárias (`1d`, `215–225` pregões cada) com timestamps UTC e BRT explícitos e validação OHLC.
+- **Testes executados e resultados:**
+  - `python scripts/fetch_global_reference_data_seed42.py`: **14 / 14 séries coletadas e auditadas com SHA-256**, 0 erros.
+- **Dependências adicionadas:** Nenhuma (somente biblioteca padrão Python `urllib.request`, `csv`, `json`, `hashlib`).
+- **Próxima tarefa prioritária:** Ciclo 40 — Campanha 5 pré-registrada com `SHA-256` e causalidade temporal estrita (zero *look-ahead*, usando apenas barras globais **já fechadas** antes do timestamp de entrada B3) testando spreads intermercado reais (`WIN` vs `EWZ`/`ES=F`/`DXY`/`TNX` e `WDO` vs `DXY`/`USDBRL`/`TNX`/`ES=F` em controle fail-closed) pelos 5 Estágios do Manifesto e contabilizando no `Trial Ledger` cumulativo (`WIN` a partir de `42`, `WDO` a partir de `8`).
+- **Confirmação de travas de segurança:** `PRUMO_SEED=42`, `PYTHONHASHSEED=42`, `fail_closed=true`, `orders_enabled=false`, `entry_permitted=false`, decisão padrão `AGUARDAR`, `main` intacta em `e863f46`.
