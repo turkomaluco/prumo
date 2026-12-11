@@ -712,8 +712,8 @@ def build_reproducibility_manifest(root_dir: Path, config_dir: Path | None = Non
         git_commit = "unknown"
 
     try:
-        import duckdb  # type: ignore[import-not-found]
-        duckdb_ver: str | None = getattr(duckdb, "__version__", "installed")
+        from importlib import metadata as _imp_meta
+        duckdb_ver: str | None = _imp_meta.version("duckdb")
     except Exception:
         duckdb_ver = None
 

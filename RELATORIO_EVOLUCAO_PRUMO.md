@@ -761,3 +761,39 @@
 
 ### Confirmação das Travas de Segurança
 - `PRUMO_SEED=42`, `PYTHONHASHSEED=42`, `fail_closed=true`, `orders_enabled=false`, `entry_permitted=false`, decisão `AGUARDAR`, `WDO` permanece bloqueado (`costs_validated=false`) e `main` intocada em `e863f46`.
+
+
+---
+
+## Ciclo 19 — Otimização e Rebuild do Sidecar Windows (`11,27 MB`) + Smoke Test de 10 Rotas do Manifesto no Executável Compilado
+
+- **Data e horário:** 2026-12-11 10:53 (America/Sao_Paulo, UTC-03:00)
+- **Branch de desenvolvimento:** `dev/quant-autonomo-v081`
+- **Commit de origem:** `3a1daa6` (`main` permanece intocada em `e863f46`)
+- **Commit resultante:** *(registrado no commit deste ciclo em `dev/quant-autonomo-v081`)*
+
+### Arquivos Criados, Modificados e Excluídos
+- **Criados:**
+  - `scripts/smoke_test_sidecar_manifesto.py`: smoke test automatizado de **10 rotas do Manifesto** executando o sidecar compilado real em porta efêmera (`18799`) com `PRUMO_DATA_DIR` isolado e desligamento limpo (0 órfãos).
+- **Modificados:**
+  - `engine/prumo_engine/research_ledger.py`: substituído `import duckdb` por `importlib.metadata.version("duckdb")` em `build_reproducibility_manifest()`, eliminando a captura transitiva de `duckdb`/`pyarrow`/`numpy` pelo PyInstaller.
+  - `scripts/build-sidecar.ps1`: adicionada flag `-Offline`, exclusões de pacotes analíticos pesados (`duckdb`, `pyarrow`, `numpy`, `pandas`, `scipy`, `pytest`) para manter o sidecar leve (~11,3 MB) no Celeron 6305 / 8 GB RAM, e validação de `/api/v1/governance/summary` no smoke test embutido.
+  - `docs/AUDITORIA_CONFORMIDADE_MANIFESTO_2026-12-11.md`: atualizada com benchmark 8 GB RAM, rebuild/smoke test do sidecar e **198 / 198** testes aprovados.
+  - `RELATORIO_EVOLUCAO_PRUMO.md`.
+- **Artefato binário local atualizado (não versionado no Git via `.gitignore`, backup preservado em `scratch/backup_sidecar_20261211/`):**
+  - `src-tauri/binaries/prumo-engine-x86_64-pc-windows-msvc.exe`: **`11.817.327` bytes (`11,27 MB`)**
+  - SHA-256: `f9e94a041f10fc4add11bb892fae317509fb276ffb5d5f1ff44649874aeca28f`
+- **Excluídos:** Nenhum.
+
+### Testes Executados e Resultados
+- **Smoke test do sidecar compilado (`scripts/smoke_test_sidecar_manifesto.py`):** **10 / 10 rotas do Manifesto APROVADAS** (`/health`, `/api/v1/system/status`, `/api/v1/governance/summary`, `/api/v1/costs/audit`, `/api/v1/costs/resolve?symbol=WDO`, `/api/v1/calendar/b3-contracts`, `/api/v1/reproducibility`, `/api/v1/research/ledger/verify`, `/api/v1/microstructure/status` e bloqueio fail-closed em `POST /api/v1/decision/evaluate`); **0** processos órfãos.
+- **Python (`pytest -q engine/tests`):** **151 / 151 APROVADOS**.
+- **TypeScript (`npm run typecheck` + `npm run test:quant`):** **47 / 47 APROVADOS**, 0 erros TS.
+- **Rust Tauri (`cargo check`):** **APROVADO** (0 erros, 0 warnings).
+- **Total consolidado de testes automatizados:** **198 / 198 APROVADOS** (151 Python + 47 TypeScript).
+
+### Dependências Adicionadas
+- Nenhuma.
+
+### Confirmação das Travas de Segurança
+- `PRUMO_SEED=42`, `PYTHONHASHSEED=42`, `fail_closed=true`, `orders_enabled=false`, `entry_permitted=false`, decisão `AGUARDAR`, `WDO` bloqueado (`costs_validated=false`), `MANIFESTO_PRUMO_QUANT.md` e `config/original-parameters.json` íntegros, e branch `main` intocada em `e863f46`.

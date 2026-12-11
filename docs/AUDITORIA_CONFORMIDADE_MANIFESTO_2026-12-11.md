@@ -41,18 +41,19 @@
 
 ## 3. Verificação Técnica Consolidada
 
-- **Testes automatizados Python:** `149 / 149` aprovados (`pytest -q engine/tests`) + `compileall` OK.
+- **Testes automatizados Python:** `151 / 151` aprovados (`pytest -q engine/tests`) + `compileall` OK.
 - **Testes automatizados TypeScript:** `47 / 47` aprovados (`npm run test:quant`) + `tsc --noEmit` (0 erros).
 - **Build de produção Frontend (Vite):** aprovado (`dist/` gerado sem erros).
 - **Compilação Rust Tauri (`cargo check`):** aprovada (`0` erros, `0` warnings).
-- **Total de testes automatizados passando:** **`196 / 196`**.
-- **Empacotamento Sidecar (`scripts/build-sidecar.ps1` e `prumo-engine.spec`):** corrigidos para embutir `config/broker-cost-profiles.json`.
+- **Total de testes automatizados passando:** **`198 / 198`**.
+- **Benchmark empírico de hardware 8 GB RAM (`data/hardware_benchmark_8gb_seed42.json`):** `196.651` barras Parquet em `6,51 s`, `25.000` eventos de microestrutura em `4,26 s` (`5.869 ev/s`), Estágio 2 `120×6` em `0,072 s`, pico de memória Python **`107,44 MB`** (< 1,4% de 8 GB RAM).
+- **Sidecar Windows compilado e verificado (`src-tauri/binaries/prumo-engine-x86_64-pc-windows-msvc.exe`):** `11,27 MB` (`11.817.327` bytes, SHA-256 `f9e94a041f10fc4add11bb892fae317509fb276ffb5d5f1ff44649874aeca28f`), aprovado no **smoke test de 10/10 rotas do Manifesto** (`scripts/smoke_test_sidecar_manifesto.py`) com zero processos órfãos.
 - **Script de resiliência (`scripts/validate-resilience.ps1`):** atualizado para verificar `/api/v1/governance/summary` e travas do Manifesto durante toda a janela 1h/24h/72h.
 
 ---
 
 ## 4. Ações Externas Pendentes (Dependem Exclusivamente do Proprietário)
 
-1. **Auditoria tarifária real do `WDO`:** validar em notas de corretagem reais da corretora (emolumentos + taxa de registro B3 + corretagem) antes de alterar `validated: false` em `config/broker-cost-profiles.json` e `config/contract-specs.json`.
-2. **Feed L2 / Times & Trades real (`ProfitDLL` somente leitura):** configurar licença/DLL Nelogica no Windows para alimentar `engine/prumo_engine/microstructure.py` com dados reais de microestrutura.
-3. **Homologação final local & revisão de merge:** reconstruir o sidecar `.exe` (`.\scripts\build-sidecar.ps1`), executar `.\scripts\validate-resilience.ps1` e realizar revisão independente antes de qualquer merge de `dev/quant-autonomo-v081` para `main`.
+1. **Auditoria tarifária real do `WDO`:** rodar `.\engine\.venv\Scripts\python.exe scripts\audit_broker_note.py --symbol WDO ...` com os valores reais de uma nota de corretagem SINACOR antes de alterar `validated: false` em `config/broker-cost-profiles.json` e `config/contract-specs.json`.
+2. **Feed L2 / Times & Trades real (`ProfitDLL` somente leitura) ou séries globais (`S&P500/EWZ/DXY`):** configurar licença/DLL Nelogica no Windows para alimentar `engine/prumo_engine/microstructure.py` e `replay_runner.py` com dados reais de microestrutura.
+3. **Homologação 24h/72h & revisão de merge:** executar `.\scripts\validate-resilience.ps1` com o executável desktop empacotado e realizar auditoria independente antes de qualquer merge de `dev/quant-autonomo-v081` para `main`.
