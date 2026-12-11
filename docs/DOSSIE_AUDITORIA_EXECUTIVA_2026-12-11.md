@@ -1,7 +1,7 @@
 # Dossiê Executivo de Auditoria & Supervisão — PRUMO QUANT (Sessão 2026-12-11)
 
 - **Preparado para revisão do proprietário (janela 17:30 BRT)**
-- **Branch de desenvolvimento:** `dev/quant-autonomo-v081` (`35` commits atômicos publicados após o commit base, working tree limpa)
+- **Branch de desenvolvimento:** `dev/quant-autonomo-v081` (`38` commits atômicos publicados após o commit base, working tree limpa)
 - **Branch principal (`main`):** preservada **100% intocada** em `e863f46`
 - **Constituição técnica:** `MANIFESTO_PRUMO_QUANT.md` (5 seções oficiais, SHA-256 `1c0ce1a82c090310649a79c82501adf506dcd1100e5909e42cba4fbfef65904f`)
 - **Snapshot imutável original:** `config/original-parameters.json` (SHA-256 `cefa05f0642ab996f7d63be6ad1e133434126abeb197a189f7fd990a326e07fe`)
@@ -9,7 +9,7 @@
 
 ---
 
-## 1. Resumo Executivo dos 38 Ciclos Concluídos
+## 1. Resumo Executivo dos 41 Ciclos Concluídos
 
 1. **Governança Constitucional & Segurança (Seções 1 e 5):**
    - `MANIFESTO_PRUMO_QUANT.md` registrado integralmente + regras permanentes em `AGENTS.md`.
@@ -28,6 +28,7 @@
    - Teto `FEED_AGE_CEILING_MS` (`5.000 ms`) efetivamente imposto em `controls.py` (`set_policy` e `effective_limits`).
    - Omissão de `config/broker-cost-profiles.json` no empacotamento PyInstaller (`scripts/build-sidecar.ps1`) e inclusão acidental de `duckdb`/`pyarrow`/`numpy` no sidecar (reduzido para **`11,27 MB`**).
    - Validação estrita `YYYY-MM-DD` (anti *path traversal*) e consulta DuckDB parametrizada em `l2_store.py`, escrita atômica (`*.tmp` + `fsync` + `os.replace`) em `scripts/merge_audit_win_5min_seed42.py`, e CLI turnkey Dia 1 para `ProfitDLL` (`scripts/run_l2_replay_audit_seed42.py`).
+   - **Bug real de produção detectado pelo soak e corrigido (`research_ledger.py`):** `build_reproducibility_manifest()` disparava `git.exe` sem `timeout` e herdando `stdin` em toda requisição a `/api/v1/governance/summary` (causando stall > 5s sob `PRUMO_EXIT_ON_STDIN_EOF=1`). Corrigido com cache 60s, fast-path sem `.git`, `stdin=DEVNULL`, `timeout=2.0` e `CREATE_NO_WINDOW`, derrubando a latência HTTP para **`38,83 ms` p50 / `78,38 ms` p95**.
 
 3. **Infraestrutura Quantitativa, Dados & Hardware 8 GB RAM (Seções 2, 3 e 4):**
    - **Calendário Oficial B3 (`b3_calendar.py`):** feriados fixos/móveis B3, vencimentos exatos `WIN` (`G/J/M/Q/V/Z`) e `WDO` (1º dia útil `F–Z`), códigos ativos (`WINZ26`, `WDOF27`) e horários `09:00–18:25` / `09:00–18:30`.
@@ -40,22 +41,22 @@
 
 ## 2. Veredito Científico Honesto (Zero *P-Hacking*, `seed = 42`)
 
-Após **4 campanhas pré-registradas** + **mapa empírico completo de fricção sobre `196.651` barras limpas**:
-- **Total acumulado no Trial Ledger:** **`42` trials no `WIN`** e **`8` controles fail-closed no `WDO`**.
+Após **5 campanhas pré-registradas** (incluindo **Campanha 5** sobre `14` séries globais gratuitas reais coletadas com `SHA-256`: `ES=F`, `DXY`, `USDBRL`, `EWZ`, `^GSPC`, `^TNX`, `^BVSP`) + **mapa empírico completo de fricção sobre `196.651` barras limpas**:
+- **Total acumulado no Trial Ledger:** **`50` trials no `WIN`** e **`12` controles fail-closed no `WDO`** (`62` trials totais, cadeia `SHA-256` íntegra).
 - **Estratégias aprovadas para Paper:** **`0`**.
 - **Estratégias aprovadas para Live:** **`0`**.
-- **Conclusão científica (Critério Formal de Desistência — Seção 5):** barras OHLCV agregadas de `1m/5m/15m` sem livro de ofertas (L2) e sem fluxo agressor/passivo real não sustentaram vantagem líquida OOS após fricção real B3 (`13,0 pts`/trade no `WIN`). A linha puramente OHLCV está formalmente encerrada em **`AGUARDAR`**.
+- **Conclusão científica (Critério Formal de Desistência — Seção 5):** nem barras OHLCV agregadas (`1m–60m`) nem spreads intermercado horários (`60m` `WIN/WDO` vs `ES=F/DXY/USDBRL`, retorno bruto e líquido OOS negativos de `-R$ 524` a `-R$ 1.016`) sustentam vantagem líquida após custos B3; a transmissão global ocorre em sub-minutos. A única fronteira científica remanescente na Seção 3 exige **fluxo real tick-a-tick e Book L2 (`ProfitDLL` somente leitura)**. A decisão permanece rigorosamente em **`AGUARDAR`**.
 
 ---
 
 ## 3. Evidências Técnicas Finais Verificadas
 
-- **Testes Python (`pytest -q engine/tests`):** **`161 / 161` aprovados** (`23,61 s`) + `compileall` OK.
-- **Testes TypeScript (`npm run test:quant`):** **`50 / 50` aprovados** (`20,76 s`) + `tsc --noEmit` (0 erros).
-- **Total de testes automatizados:** **`211 / 211` aprovados**.
+- **Testes Python (`pytest -q engine/tests`):** **`162 / 162` aprovados** (`23,55 s`) + `compileall` OK.
+- **Testes TypeScript (`npm run test:quant`):** **`50 / 50` aprovados** (`21,27 s`) + `tsc --noEmit` (0 erros).
+- **Total de testes automatizados:** **`212 / 212` aprovados**.
 - **Build Frontend Vite (`npm run build`):** aprovado (`11,39 s`).
-- **Compilação Rust Tauri (`cargo check --all-targets`):** aprovada (`0` erros, `0` warnings, `5,37 s`).
-- **Sidecar Windows compilado (`src-tauri/binaries/prumo-engine-x86_64-pc-windows-msvc.exe`):** `11,27 MB` (`11.820.608` bytes, SHA-256 `b9d9e48384559911cebb351a16b5d53350b241847491eb5fbe2832c9bf41b8b7`), aprovado no **smoke test 11/11 rotas do Manifesto** (`scripts/smoke_test_sidecar_manifesto.py`), `0` processos órfãos.
+- **Compilação Rust Tauri (`cargo check --all-targets`):** aprovada (`0` erros, `0` warnings, `4,87 s`).
+- **Sidecar Windows compilado (`src-tauri/binaries/prumo-engine-x86_64-pc-windows-msvc.exe`):** `11,27 MB` (`11.821.284` bytes, SHA-256 `84857fc10a3886394eeaed317a5cf506b385d2c89f8244c88f7ebc52364850f6`), aprovado no **smoke test 11/11 rotas do Manifesto** (`scripts/smoke_test_sidecar_manifesto.py`) e no **Soak Real de Resiliência** (`data/resilience_soak_20261211_seed42.json`: **`9,54 MB` pico RAM**, **`38,83 ms` p50 / `78,38 ms` p95**, rotação de token `401` OK, persistência `kill_switch` pós-crash OK, auto-saída `stdin-EOF` em `0,508 s`, **`0` processos órfãos**, **`0` violações de travas**).
 - **Varredura estática de travas:** `0` ocorrências de `orders_enabled=True` ou `entry_permitted=True` em `engine/prumo_engine/*.py`.
 - **Backups preservados:** `scratch/backup_pre_evolution_20261211/`, `scratch/backup_manifesto_20261211/`, `scratch/backup_sidecar_20261211/`.
 

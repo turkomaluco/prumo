@@ -698,18 +698,45 @@ def verify_ledger_chain() -> dict[str, Any]:
     }
 
 
+_GIT_COMMIT_CACHE: dict[str, tuple[float, str]] = {}
+
+
+def _resolve_git_commit_cached(root_dir: Path) -> str:
+    """Resolve commit Git sem bloquear stdin nem gerar janelas no Windows (cache 60s)."""
+    import time as _time
+
+    key = str(root_dir)
+    now = _time.monotonic()
+    cached = _GIT_COMMIT_CACHE.get(key)
+    if cached is not None and (now - cached[0]) < 60.0:
+        return cached[1]
+    if not (root_dir / ".git").exists():
+        _GIT_COMMIT_CACHE[key] = (now, "unknown")
+        return "unknown"
+    try:
+        kwargs: dict[str, Any] = {
+            "cwd": key,
+            "stdin": subprocess.DEVNULL,
+            "stderr": subprocess.DEVNULL,
+            "text": True,
+            "timeout": 2.0,
+        }
+        if os.name == "nt":
+            kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+        commit = subprocess.check_output(
+            ["git", "-c", f"safe.directory={root_dir.as_posix()}", "rev-parse", "--short", "HEAD"],
+            **kwargs,
+        ).strip() or "unknown"
+    except Exception:
+        commit = "unknown"
+    _GIT_COMMIT_CACHE[key] = (now, commit)
+    return commit
+
+
 def build_reproducibility_manifest(root_dir: Path, config_dir: Path | None = None) -> dict[str, Any]:
     """Gera manifesto de reprodutibilidade integral (Seção 1 do Manifesto): seed, Git, versões e SHA-256."""
     cfg_dir = config_dir or (root_dir / "config")
-    try:
-        git_commit = subprocess.check_output(
-            ["git", "-c", f"safe.directory={root_dir.as_posix()}", "rev-parse", "--short", "HEAD"],
-            cwd=str(root_dir),
-            stderr=subprocess.DEVNULL,
-            text=True,
-        ).strip()
-    except Exception:
-        git_commit = "unknown"
+    git_commit = _resolve_git_commit_cached(root_dir)
 
     try:
         from importlib import metadata as _imp_meta

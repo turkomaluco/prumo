@@ -1402,3 +1402,45 @@
 - **Dependências adicionadas:** Nenhuma.
 - **Próxima tarefa prioritária:** Ciclo 41 (Item 4A autorizado) — Executar soak real de resiliência, reinício controlado, persistência SQLite, monitoramento de memória RAM (< 8 GB) e verificação de zero processos órfãos diretamente sobre o sidecar compilado `src-tauri/binaries/prumo-engine-x86_64-pc-windows-msvc.exe`, registrando evidência auditável em `data/resilience_soak_20261211_seed42.json`.
 - **Confirmação de travas de segurança:** `PRUMO_SEED=42`, `PYTHONHASHSEED=42`, `fail_closed=true`, `orders_enabled=false`, `entry_permitted=false`, decisão padrão `AGUARDAR`, `main` intacta em `e863f46`.
+
+
+---
+
+## Ciclo 41 — Soak Real de Resiliência no Sidecar Compilado, Correção de Stall em `research_ledger.py` e Verificação Integral `212 / 212`
+- **Data e horário:** `2026-12-11 16:15:46 -03:00`
+- **Commit de origem:** `12bbed3` (`dev/quant-autonomo-v081`)
+- **Autorização do proprietário:** Item 4A aprovado explicitamente (`"todos autorizados prossiga"`).
+- **Arquivos criados:**
+  - `scripts/run_sidecar_resilience_soak_seed42.py`
+  - `data/resilience_soak_20261211_seed42.json` (SHA-256 `f5fa5615c2e365240cc46369549c72f31231d9ebb79a6ef18d11c2b6ba77676e`)
+- **Arquivos modificados:**
+  - `engine/prumo_engine/research_ledger.py`
+  - `engine/tests/test_research_ledger_and_regimes.py`
+  - `docs/DOSSIE_AUDITORIA_EXECUTIVA_2026-12-11.md`
+  - `RELATORIO_EVOLUCAO_PRUMO.md`
+  - Artefato local gitignored sincronizado: `src-tauri/binaries/prumo-engine-x86_64-pc-windows-msvc.exe` (`11.821.284` bytes / `11,27 MB`, SHA-256 `84857fc10a3886394eeaed317a5cf506b385d2c89f8244c88f7ebc52364850f6`) + `.sha256`
+- **Arquivos excluídos:** Nenhum.
+- **Bug real de produção descoberto pelo soak e corrigido:**
+  - `research_ledger.build_reproducibility_manifest()` disparava `subprocess.check_output(["git", ...])` em toda requisição a `GET /api/v1/governance/summary` sem `timeout` e herdando `stdin` (causando timeout > 5s sob `PRUMO_EXIT_ON_STDIN_EOF=1` no sidecar compilado `_MEIPASS`).
+  - Corrigido em `_resolve_git_commit_cached()` com cache de 60s, fast-path imediato quando `(root_dir / ".git")` não existe, `stdin=subprocess.DEVNULL`, `timeout=2.0` e `CREATE_NO_WINDOW`. Adicionado teste de regressão em `test_research_ledger_and_regimes.py`.
+- **Resultados empíricos do Soak Real (`scripts/run_sidecar_resilience_soak_seed42.py --duration-seconds 60`):**
+  - `soak_passed`: **`true`** (`57 / 57` polls íntegros, `0` violações de travas, `0` processos órfãos).
+  - WorkingSet RAM do sidecar: **`9,48 MB` mín / `9,52 MB` med / `9,54 MB` pico** (`0,12%` de 8 GB RAM, zero vazamento).
+  - Latência HTTP (87 requisições): **`38,83 ms` p50 / `78,38 ms` p95 / `145,97 ms` máx**.
+  - Boot inicial `3,62 s`; recuperação pós-crash `3,53 s`; rotação de `session.token` confirmada (token antigo rejeitado com HTTP `401`); `kill_switch_active=true` persistido em SQLite após `kill`; auto-saída limpa via `PRUMO_EXIT_ON_STDIN_EOF=1` em **`0,508 s`**.
+- **Testes executados e resultados finais consolidados:**
+  - `pytest -q engine/tests`: **162 / 162 PASS** (`23.55s`).
+  - `npm run test:quant`: **50 / 50 PASS** (`21.27s`).
+  - **Total automatizado:** **212 / 212 PASS**.
+  - `python -m compileall -q engine/prumo_engine scripts`: **PASS**.
+  - `cargo check --manifest-path src-tauri/Cargo.toml --all-targets`: **PASS** (`4.87s`, 0 warnings).
+  - `scripts/smoke_test_sidecar_manifesto.py`: **11 / 11 rotas PASS** no `.exe` sincronizado (`84857fc1...`).
+  - **Conferência SHA-256 imutável:**
+    - `MANIFESTO_PRUMO_QUANT.md`: `1c0ce1a82c090310649a79c82501adf506dcd1100e5909e42cba4fbfef65904f` (exato).
+    - `config/original-parameters.json`: `cefa05f0642ab996f7d63be6ad1e133434126abeb197a189f7fd990a326e07fe` (exato).
+- **Dependências adicionadas:** Nenhuma.
+- **Riscos e pendências externas remanescentes (fora do alcance autônomo sem insumos reais):**
+  1. **Nota SINACOR real do `WDO`:** `WDO` permanece corretamente bloqueado (`costs_validated = false`) até fornecimento dos valores reais da corretora para `scripts/audit_broker_note.py`.
+  2. **Captura real L2 / Times & Trades (`ProfitDLL` somente leitura):** única fronteira científica ainda não exaurida após `62` trials pré-registrados (`50 WIN` + `12 WDO`, todos `AGUARDAR`).
+  3. **Merge `dev/quant-autonomo-v081` → `main`:** `main` preservada intacta em `e863f46` conforme regra constitucional (`AGENTS.md` #6 / Manifesto); todo o histórico pronto e sincronizado para revisão/PR no GitHub.
+- **Confirmação de travas de segurança:** `PRUMO_SEED=42`, `PYTHONHASHSEED=42`, `fail_closed=true`, `orders_enabled=false`, `entry_permitted=false`, decisão padrão `AGUARDAR`, `main` intacta em `e863f46`, `MANIFESTO_PRUMO_QUANT.md` e `config/original-parameters.json` inalterados.

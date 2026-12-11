@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "seed": 42,
+  "fail_closed": true,
+  "orders_enabled": false,
+  "entry_permitted": false,
+  "executed_at_brt": "2026-12-11T16:13:23.718986-03:00",
+  "sidecar_binary": "prumo-engine-x86_64-pc-windows-msvc.exe",
+  "sidecar_size_bytes": 11821284,
+  "sidecar_sha256": "84857fc10a3886394eeaed317a5cf506b385d2c89f8244c88f7ebc52364850f6",
+  "duration_target_seconds": 60,
+  "boot1_seconds": 3.617,
+  "boot2_after_crash_seconds": 3.53,
+  "stdin_eof_self_exit_seconds": 0.508,
+  "polls_ok": 57,
+  "locks_violations": 0,
+  "token_rotated_after_crash": true,
+  "old_token_rejected_401": true,
+  "kill_switch_persisted_after_crash": true,
+  "orphan_processes_detected": 0,
+  "http_latency_ms": {
+    "samples": 87,
+    "p50": 38.83,
+    "p95": 78.38,
+    "max": 145.97
+  },
+  "sidecar_working_set_mb": {
+    "samples": 57,
+    "min": 9.48,
+    "median": 9.52,
+    "peak": 9.54,
+    "hardware_ram_gb": 8
+  },
+  "soak_passed": true,
+  "report_sha256": "f5fa5615c2e365240cc46369549c72f31231d9ebb79a6ef18d11c2b6ba77676e"
+}

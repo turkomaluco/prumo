@@ -371,3 +371,19 @@ def test_stage1_raw_horizons_session_resampling_and_b3_expiry(tmp_path: Path, mo
     })
     assert research_ledger.cumulative_trial_count(symbol="WIN") == 4
 
+
+def test_reproducibility_manifest_fastpaths_non_git_dir_without_spawning_subprocess(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def _forbid_subprocess(*args: object, **kwargs: object) -> str:
+        raise AssertionError("subprocess.check_output não deve ser chamado fora de repositório Git")
+
+    monkeypatch.setattr(research_ledger.subprocess, "check_output", _forbid_subprocess)
+    research_ledger._GIT_COMMIT_CACHE.clear()
+    repro = research_ledger.build_reproducibility_manifest(tmp_path)
+    assert repro["git_commit"] == "unknown"
+    assert repro["seed"] == 42
+    assert repro["orders_enabled"] is False
+    assert repro["fail_closed"] is True
+
+
