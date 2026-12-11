@@ -381,3 +381,23 @@ def test_invariant_9_atomic_crash_recovery_detects_tampering_and_quarantines(tmp
     # Arquivo adulterado foi movido para quarentena (preservado para auditoria, nunca apagado!)
     quarantined = list(tmp_path.glob("paper-simulation.json.corrompido-*"))
     assert len(quarantined) == 1
+
+
+def test_invariant_10_duplicate_client_order_id_and_breaker_block_gate() -> None:
+    osm = order_lifecycle.OrderStateMachine()
+    osm.submit_order("ord-c1", "same-cli-id", "WIN", "compra", "LIMIT", 1, reference_price=130000.0, limit_price=130005.0)
+    # Reenvio com novo order_id mas mesmo client_order_id -> bloqueado por idempotência!
+    with pytest.raises(ValueError, match="client_order_id duplicado"):
+        osm.submit_order("ord-c2", "same-cli-id", "WIN", "compra", "LIMIT", 1, reference_price=130000.0, limit_price=130005.0)
+
+    # Divergência de reconciliação dispara circuit breaker e força evaluate_gate em AGUARDAR
+    rec = osm.reconcile_positions({"WIN": 3, "WDO": 0})
+    assert rec["reconciled"] is False
+    assert rec["breaker_tripped"] is True
+    assert rec["orders_enabled"] is False
+
+    gate = safety.evaluate_gate(FULL_TRUE_EVIDENCE, server_breaker_tripped=rec["breaker_tripped"])
+    assert gate["decision"] == "AGUARDAR"
+    assert gate["entry_permitted"] is False
+    assert gate["order_execution_enabled"] is False
+    assert any("Circuit breaker" in b for b in gate["blockers"])

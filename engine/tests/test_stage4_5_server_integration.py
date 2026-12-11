@@ -162,6 +162,18 @@ def test_http_drift_latch_blocks_gate_and_audit_endpoints_fail_closed(
         st_rep, rep = _req(f"{base}/api/v1/reproducibility", token)
         assert st_rep == 200 and rep["seed"] == 42 and rep["orders_enabled"] is False
         assert len(rep["config_sha256"]["manifesto_md"]) == 64
+
+        # 10. Divergência em /api/v1/orders/reconcile aciona circuit breaker e bloqueia evaluate_gate (Estágio 5)
+        st_rec, rec = _req(f"{base}/api/v1/orders/reconcile", token, method="POST", payload={"external_positions": {"WIN": 5, "WDO": 0}})
+        assert st_rec == 409 and rec["breaker_tripped"] is True and rec["orders_enabled"] is False
+
+        st_gb, gb = _req(f"{base}/api/v1/decision/evaluate", token, method="POST", payload=full_ev)
+        assert st_gb == 200 and gb["decision"] == "AGUARDAR" and gb["entry_permitted"] is False
+        assert any("Circuit breaker" in b for b in gb["blockers"])
+
+        # Rearma circuit breaker explicitamente (confirm=true) para deixar estado limpo
+        st_rst, rst = _req(f"{base}/api/v1/orders/breaker/reset", token, method="POST", payload={"confirm": True})
+        assert st_rst == 200 and rst["breaker_tripped"] is False and rst["orders_enabled"] is False
     finally:
         httpd.shutdown()
         httpd.server_close()

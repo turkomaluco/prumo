@@ -168,6 +168,7 @@ def _governance_summary() -> dict:
             "entry_permitted": False,
             "default_decision": "AGUARDAR",
             "kill_switch_active": kill_switch_active(),
+            "circuit_breaker_tripped": bool(ORDERS.status()["breaker_tripped"]),
             "parameter_integrity_ok": bool(PARAMETER_INTEGRITY.get("ok")),
             "ledger_chain_valid": bool(chain_audit["valid"]),
         },
@@ -592,6 +593,12 @@ class Handler(BaseHTTPRequestHandler):
                 record_event("database_backup_created", {"size_bytes": result["size_bytes"]})
                 self._send(200, result)
             elif path == "/api/v1/orders/submit":
+                if kill_switch_active():
+                    raise ApiError(409, "kill_switch_active", "Envio simulado bloqueado: kill switch do servidor ativo")
+                if _drift_alert_state()["active"]:
+                    raise ApiError(409, "drift_alert_active", "Envio simulado bloqueado: alerta de edge decay/fidelidade ativo")
+                if not PARAMETER_INTEGRITY.get("ok"):
+                    raise ApiError(409, "parameter_integrity_failed", "Envio simulado bloqueado: integridade dos parâmetros originais violada")
                 with TELEMETRY.measure("order_submit"):
                     result = ORDERS.submit_order(
                         order_id=str(raw.get("order_id", "")),
@@ -690,10 +697,12 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(200, result)
             elif path in {"/api/v1/decision/evaluate", "/api/v1/decision/evaluate/"}:
                 drift_active = _drift_alert_state()["active"]
+                breaker_active = bool(ORDERS.status()["breaker_tripped"])
                 result = evaluate_gate(
                     raw,
                     server_kill_switch=kill_switch_active(),
                     server_drift_detected=drift_active,
+                    server_breaker_tripped=breaker_active,
                 )
                 if not PARAMETER_INTEGRITY.get("ok"):
                     result["decision"] = "AGUARDAR"

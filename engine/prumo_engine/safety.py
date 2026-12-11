@@ -29,6 +29,7 @@ def evaluate_gate(
     raw: dict[str, Any],
     server_kill_switch: bool = False,
     server_drift_detected: bool = False,
+    server_breaker_tripped: bool = False,
 ) -> dict[str, Any]:
     """Nunca autoriza entrada apenas por score ou saída de IA.
 
@@ -80,6 +81,8 @@ def evaluate_gate(
         blockers.append("Autorização manual não armada")
     if not evidence.drift_clear or server_drift_detected:
         blockers.append("Alerta de edge decay/drift ativo (Page-Hinkley/CUSUM)")
+    if server_breaker_tripped:
+        blockers.append("Circuit breaker do motor ativo (reconciliação/OTR/rejeições/drawdown)")
     if not evidence.data_integrity_ok:
         blockers.append("Integridade de dados/hash não confirmada")
     return {

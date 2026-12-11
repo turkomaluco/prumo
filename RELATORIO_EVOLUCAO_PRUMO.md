@@ -939,3 +939,34 @@
 
 ### Confirmação das Travas de Segurança
 - `PRUMO_SEED=42`, `PYTHONHASHSEED=42`, `fail_closed=true`, `orders_enabled=false`, `entry_permitted=false`, decisão `AGUARDAR`, `WDO` bloqueado (`costs_validated=false`), `MANIFESTO_PRUMO_QUANT.md` e `config/original-parameters.json` íntegros, e branch `main` intocada em `e863f46`.
+
+
+---
+
+## Ciclo 26 — Fechamento de Malha de Segurança: Circuit Breaker (`OrderStateMachine`) ↔ `evaluate_gate` ↔ Kill Switch / Drift Latch + Idempotência `client_order_id`
+
+- **Data e horário:** 2026-12-11 11:32 (America/Sao_Paulo, UTC-03:00)
+- **Branch de desenvolvimento:** `dev/quant-autonomo-v081`
+- **Commit de origem:** `5f416ae` (`main` permanece intocada em `e863f46`)
+- **Commit resultante:** *(registrado no commit deste ciclo em `dev/quant-autonomo-v081`)*
+
+### Arquivos Criados, Modificados e Excluídos
+- **Criados:** Nenhum.
+- **Modificados:**
+  - `engine/prumo_engine/order_lifecycle.py`: adicionada verificação estrita de idempotência para `client_order_id` (`_seen_client_order_ids`, bloqueando replay do mesmo sinal sob novo `order_id`) e campo explícito `orders_enabled=False` em `reconcile_positions()` e `record_intraday_pnl()`.
+  - `engine/prumo_engine/safety.py`: adicionado parâmetro `server_breaker_tripped: bool = False` em `evaluate_gate()` forçando imediatamente `AGUARDAR` / `entry_permitted=False` quando o circuit breaker do motor estiver disparado.
+  - `engine/prumo_engine/server.py`: conectado `ORDERS.status()["breaker_tripped"]` em `POST /api/v1/decision/evaluate` e em `GET /api/v1/governance/summary`; protegido `POST /api/v1/orders/submit` (HTTP `409`) contra kill switch ativo, alerta de drift/fidelidade ativo ou violação de integridade de `original-parameters.json`.
+  - `engine/tests/test_safety_invariant_suite.py`: adicionada **Invariante 10** (`test_invariant_10_duplicate_client_order_id_and_breaker_block_gate`), elevando a `Safety Invariant Suite` para **10 suítes negativas obrigatórias**.
+  - `engine/tests/test_stage4_5_server_integration.py`: adicionada validação HTTP ponta-a-ponta confirmando que divergência em `/api/v1/orders/reconcile` trava `POST /api/v1/decision/evaluate` em `AGUARDAR`.
+  - `RELATORIO_EVOLUCAO_PRUMO.md`.
+- **Excluídos:** Nenhum.
+
+### Testes Executados e Resultados
+- **Safety Invariant Suite + Produção + Safety (`test_safety_invariant_suite.py` + `test_production_v050.py` + `test_safety.py`):** **18 / 18 APROVADOS** (0,57 s).
+- **Integração HTTP Estágios 4–5 (`test_stage4_5_server_integration.py`):** **1 / 1 APROVADO** (1,16 s).
+
+### Dependências Adicionadas
+- Nenhuma.
+
+### Confirmação das Travas de Segurança
+- `PRUMO_SEED=42`, `PYTHONHASHSEED=42`, `fail_closed=true`, `orders_enabled=false`, `entry_permitted=false`, decisão `AGUARDAR` e `main` intocada em `e863f46`.

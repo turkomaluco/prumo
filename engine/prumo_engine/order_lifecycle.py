@@ -70,6 +70,7 @@ class OrderStateMachine:
         self._lock = threading.RLock()
         self._policy = policy or CircuitBreakerPolicy()
         self._orders: dict[str, ManagedOrder] = {}
+        self._seen_client_order_ids: set[str] = set()
         self._rejection_timestamps: deque[float] = deque()
         self._total_orders_sent: int = 0
         self._total_fills: int = 0
@@ -148,6 +149,8 @@ class OrderStateMachine:
         with self._lock:
             if order_id in self._orders:
                 raise ValueError(f"order_id duplicado: {order_id}")
+            if client_order_id in self._seen_client_order_ids:
+                raise ValueError(f"client_order_id duplicado: {client_order_id}")
             self._check_pre_trade_guards(sym, sd, ot, units, limit_price, reference_price)
             spec = DEFAULT_CONTRACT_SPECS[sym]
             snapped_limit = round_to_tick(float(limit_price), spec.tick_size) if limit_price is not None else None
@@ -166,6 +169,7 @@ class OrderStateMachine:
                 history=[{"state": "SENT", "ts": datetime.now(timezone.utc).isoformat()}],
             )
             self._orders[order_id] = order
+            self._seen_client_order_ids.add(client_order_id)
             self._total_orders_sent += 1
             return self._serialize_order(order)
 
@@ -240,7 +244,12 @@ class OrderStateMachine:
                 self._trip_breaker(
                     f"Drawdown intradiário atingido (R$ {drawdown:.2f} >= R$ {self._policy.max_intraday_drawdown_brl:.2f})"
                 )
-            return {"realized_pnl_brl": self._realized_pnl_brl, "drawdown_brl": round(drawdown, 2), "breaker_tripped": self._breaker_tripped}
+            return {
+                "realized_pnl_brl": self._realized_pnl_brl,
+                "drawdown_brl": round(drawdown, 2),
+                "breaker_tripped": self._breaker_tripped,
+                "orders_enabled": False,
+            }
 
     def reconcile_positions(self, external_positions: dict[str, int]) -> dict[str, Any]:
         """Compara posição local com posição reportada pela corretora/simulador; diverge -> aciona circuit breaker."""
@@ -258,6 +267,7 @@ class OrderStateMachine:
                 "mismatches": mismatches,
                 "local_positions": dict(self._net_positions),
                 "breaker_tripped": self._breaker_tripped,
+                "orders_enabled": False,
             }
 
     @staticmethod
