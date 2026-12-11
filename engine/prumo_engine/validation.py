@@ -265,6 +265,133 @@ def probability_of_backtest_overfitting(
     }
 
 
+def evaluate_profit_concentration(
+    returns: list[float],
+    *,
+    top_k: int | None = None,
+    max_top_share: float = 0.50,
+) -> dict[str, Any]:
+    """Estágio 2 (Manifesto): impede que o lucro líquido dependa de poucos eventos isolados.
+
+    Remove os top-k maiores retornos positivos (padrão: max(2, ceil(5% * N)), limitado a N-1)
+    e exige que o resultado líquido restante continue positivo e que a parcela concentrada
+    não ultrapasse `max_top_share`.
+    """
+    vals = [float(r) for r in returns if math.isfinite(float(r))]
+    n = len(vals)
+    if n < 3:
+        return {
+            "passed": False,
+            "reason": "insufficient_sample",
+            "n_trades": n,
+            "k_removed": 0,
+            "total_net": round(sum(vals), 6),
+            "top_k_sum": 0.0,
+            "top_k_share_of_net": None,
+            "net_without_top_k": round(sum(vals), 6),
+            "orders_enabled": False,
+        }
+
+    total_net = sum(vals)
+    k = int(top_k) if top_k is not None else max(2, int(math.ceil(0.05 * n)))
+    k = max(1, min(k, n - 1))
+    positives_desc = sorted((v for v in vals if v > 0.0), reverse=True)
+    removed = positives_desc[:k]
+    top_k_sum = sum(removed)
+    net_without = total_net - top_k_sum
+
+    if total_net <= 0.0:
+        return {
+            "passed": False,
+            "reason": "non_positive_total_net",
+            "n_trades": n,
+            "k_removed": len(removed),
+            "total_net": round(total_net, 6),
+            "top_k_sum": round(top_k_sum, 6),
+            "top_k_share_of_net": None,
+            "net_without_top_k": round(net_without, 6),
+            "orders_enabled": False,
+        }
+
+    top_share = top_k_sum / total_net
+    passed = (net_without > 0.0) and (top_share <= max_top_share)
+    reason = "ok" if passed else ("net_collapses_without_top_k" if net_without <= 0.0 else "excessive_top_k_share")
+    return {
+        "passed": passed,
+        "reason": reason,
+        "n_trades": n,
+        "k_removed": len(removed),
+        "total_net": round(total_net, 6),
+        "top_k_sum": round(top_k_sum, 6),
+        "top_k_share_of_net": round(top_share, 4),
+        "net_without_top_k": round(net_without, 6),
+        "max_top_share": max_top_share,
+        "orders_enabled": False,
+    }
+
+
+def evaluate_parametric_stability(
+    neighbor_net_pnls: list[float],
+    *,
+    min_positive_ratio: float = 0.60,
+    max_cv: float = 1.50,
+) -> dict[str, Any]:
+    """Estágio 2 (Manifesto): verifica que pequenas perturbações nos parâmetros não colapsam o resultado líquido."""
+    vals = [float(v) for v in neighbor_net_pnls if math.isfinite(float(v))]
+    n = len(vals)
+    if n < 3:
+        return {
+            "passed": False,
+            "reason": "insufficient_perturbation_points",
+            "n_points": n,
+            "positive_ratio": 0.0,
+            "mean_net": 0.0,
+            "median_net": 0.0,
+            "min_net": 0.0,
+            "max_net": 0.0,
+            "std_net": 0.0,
+            "cv": None,
+            "orders_enabled": False,
+        }
+
+    mean_v = statistics.fmean(vals)
+    median_v = statistics.median(vals)
+    min_v = min(vals)
+    max_v = max(vals)
+    std_v = math.sqrt(sum((v - mean_v) ** 2 for v in vals) / (n - 1))
+    pos_ratio = sum(1 for v in vals if v > 0.0) / n
+    cv = (std_v / mean_v) if mean_v > 1e-12 else None
+
+    passed = (
+        mean_v > 0.0
+        and median_v > 0.0
+        and pos_ratio >= min_positive_ratio
+        and (cv is not None and cv <= max_cv)
+    )
+    if passed:
+        reason = "ok"
+    elif mean_v <= 0.0 or median_v <= 0.0:
+        reason = "perturbation_net_collapse"
+    elif pos_ratio < min_positive_ratio:
+        reason = "low_positive_neighbor_ratio"
+    else:
+        reason = "excessive_parametric_dispersion"
+
+    return {
+        "passed": passed,
+        "reason": reason,
+        "n_points": n,
+        "positive_ratio": round(pos_ratio, 4),
+        "mean_net": round(mean_v, 6),
+        "median_net": round(median_v, 6),
+        "min_net": round(min_v, 6),
+        "max_net": round(max_v, 6),
+        "std_net": round(std_v, 6),
+        "cv": round(cv, 4) if cv is not None else None,
+        "orders_enabled": False,
+    }
+
+
 def full_validation_suite(
     returns: list[float],
     n_trials: int = 4,
@@ -275,8 +402,10 @@ def full_validation_suite(
     purge: int = 1,
     embargo: int = 1,
     trial_sr_std: float | None = None,
+    neighbor_net_pnls: list[float] | None = None,
+    max_top_profit_share: float = 0.50,
 ) -> dict[str, Any]:
-    """Executa PSR, DSR, MinTRL, CPCV e (se matriz fornecida) PBO em uma única chamada."""
+    """Executa PSR, DSR, MinTRL, CPCV, concentração de lucro, estabilidade paramétrica e (se matriz fornecida) PBO."""
     psr = probabilistic_sharpe_ratio(returns, benchmark_sr=benchmark_sr)
     eff_trial_std = trial_sr_std
     if (
@@ -299,6 +428,10 @@ def full_validation_suite(
     min_trl = minimum_track_record_length(returns, benchmark_sr=benchmark_sr)
     cpcv = evaluate_cpcv(returns, n_groups=cpcv_groups, n_test_groups=cpcv_test_groups, purge=purge, embargo=embargo)
     pbo = probability_of_backtest_overfitting(returns_matrix) if returns_matrix else None
+    concentration = evaluate_profit_concentration(returns, max_top_share=max_top_profit_share)
+    parametric_stability = (
+        evaluate_parametric_stability(neighbor_net_pnls) if neighbor_net_pnls is not None else None
+    )
 
     blockers: list[str] = []
     if len(returns) < 30:
@@ -311,6 +444,14 @@ def full_validation_suite(
         blockers.append(f"Taxa de caminhos positivos no CPCV baixa ({cpcv['positive_path_rate']})")
     if pbo is not None and pbo["pbo"] >= 0.40:
         blockers.append(f"PBO elevado ({pbo['pbo']})")
+    if not concentration["passed"]:
+        blockers.append(
+            f"Concentração de lucro reprovada ({concentration['reason']}, share={concentration['top_k_share_of_net']})"
+        )
+    if parametric_stability is not None and not parametric_stability["passed"]:
+        blockers.append(
+            f"Instabilidade paramétrica sob perturbação ({parametric_stability['reason']}, pos_ratio={parametric_stability['positive_ratio']})"
+        )
 
     return {
         "approved": not blockers,
@@ -320,5 +461,7 @@ def full_validation_suite(
         "min_trl": min_trl,
         "cpcv": cpcv,
         "pbo": pbo,
+        "profit_concentration": concentration,
+        "parametric_stability": parametric_stability,
         "orders_enabled": False,
     }

@@ -467,3 +467,56 @@
 
 ### Confirmação das Travas de Segurança
 - `PRUMO_SEED=42`, `PYTHONHASHSEED=42`, `fail_closed=true`, `orders_enabled=false`, `entry_permitted=false`, `MANIFESTO_PRUMO_QUANT.md` intacto e branch `main` intocada em `e863f46`.
+
+
+---
+
+## Ciclo 10 — Estágio 2 Estabilidade Paramétrica & Concentração de Lucro (`validation.py`) + Campanha Estrutural B3 (Fechamento & Rolagem)
+
+- **Data e horário:** 2026-12-11 07:25 (America/Sao_Paulo, UTC-03:00)
+- **Branch de desenvolvimento:** `dev/quant-autonomo-v081`
+- **Commit de origem:** `dabe587` (`main` permanece intocada em `e863f46`)
+- **Commit resultante:** *(registrado no commit deste ciclo em `dev/quant-autonomo-v081`)*
+
+### Arquivos Criados, Modificados e Excluídos
+- **Criados:**
+  - `engine/tests/test_stage2_stability_and_concentration.py`: 3 testes do Estágio 2 garantindo rejeição de curvas concentradas em outliers, rejeição de picos paramétricos frágeis e aprovação de platôs estáveis.
+  - `scripts/run_structural_b3_campaign_seed42.py`: campanha científica pré-registrada (`seed=42`) sobre o Parquet limpo (`data/parquet_store/`) avaliando rebalanceamento de fechamento (`16:30-17:45` BRT) e janela de rolagem/vencimento B3 (`NEAR_EXPIRY`) em `WIN` e `WDO`, partindo do Trial Ledger cumulativo real (`WIN: 28 -> 38`, `WDO: 4 -> 8`).
+  - `data/campaign_20261211_structural_b3_seed42_report.json`: evidência JSON completa dos 5 estágios.
+- **Modificados:**
+  - `engine/prumo_engine/validation.py`: implementadas `evaluate_profit_concentration()` e `evaluate_parametric_stability()` e integradas diretamente em `full_validation_suite()` conforme exigência explícita do Estágio 2 do Manifesto.
+  - `engine/prumo_engine/informative_signals.py`: adicionadas 2 novas famílias causais da Seção 3 (`generate_closing_rebalance_signals` e `generate_b3_rollover_window_signals`).
+  - `engine/tests/test_informative_signals.py`: adicionado teste de causalidade (zero look-ahead) e escopo de janela/vencimento B3 para ambas as famílias.
+  - `RELATORIO_EVOLUCAO_PRUMO.md`.
+- **Excluídos:** Nenhum.
+
+### Experimentos Pré-Registrados — Campanha 3 (Parquet Limpo, `seed=42`, Trial Ledger Cumulativo)
+| Hipótese Pré-Registrada | Ativo | `n_trials` Cumul. | Estágio 1 Bruto (5m / 15m / 60m) | Trades OOS | Líquido OOS 1x | Estresse 2x | DSR | Concentração | Estab. Param. | Veredito |
+|---|---|---:|---|---:|---:|---:|---:|---|---|---|
+| `hyp-win-closing-rebalance-5m-20261211` | WIN 5m | 34 | +2,10 / +15,39 / +41,68 pts (`t=1,22`) | 37 | **-R$ 586,20** | -R$ 613,20 | 0,0042 | Reprovada | Reprovada (`0%` +) | **AGUARDAR** |
+| `hyp-win-b3-rollover-expiry-5m-20261211` | WIN 5m | 38 | +37,42 / +31,16 / +97,58 pts (`n=19`) | 4 | **+R$ 84,60** | +R$ 83,60 | 0,0399 | Reprovada (top-2=134,5%) | Reprovada (`25%` +) | **AGUARDAR** |
+| `hyp-wdo-b3-rollover-failclosed-5m-20261211` | WDO 5m* | 8 | +0,72 / +1,70 / +2,62 pts (`t=1,55`) | 14 | **-R$ 562,20** | -R$ 622,20 | 0,0118 | Reprovada | Reprovada (`0%` +) | **AGUARDAR** |
+
+\* `WDO` permanece bloqueado primariamente por `costs_validated = false` (fail-closed) além da reprovação estatística/financeira.  
+**Resultado científico consolidado (Ciclos 3 + 5 + 10):** após **38 tentativas cumulativas no WIN** e **8 controles no WDO** cobrindo todas as famílias testáveis em OHLCV agregado (tendência, reversão, lead-lag WIN×WDO, absorção de volume, leilão de abertura, rebalanceamento de fechamento e rolagem/vencimento B3), **0 estratégias** atingiram vantagem matemática líquida comprovada fora da amostra. A decisão permanece **`AGUARDAR`** (`approved_for_paper=0`, `approved_for_live=0`), reafirmando o Critério Formal de Desistência (Seção 5) para sinais baseados apenas em barras OHLCV agregadas e confirmando que o próximo salto real de pesquisa exige dados de **microestrutura L2 / fluxo agressor-passivo reais** e histórico multi-ano.
+
+### Testes Executados e Resultados
+- **Python (`pytest -q engine/tests`):** **138 / 138 APROVADOS** (22,55 s) + `compileall` OK.
+- **Total consolidado de testes automatizados:** **185 / 185 APROVADOS** (138 Python + 47 TypeScript).
+
+### Dependências Adicionadas
+- Nenhuma.
+
+### Riscos Ainda Pendentes
+1. `WDO` bloqueado (`costs_validated = false`) até auditoria tarifária formal da corretora.
+2. Ausência de feed L2/Times&Trades real (`ProfitDLL` somente leitura).
+3. Controles obrigatórios restantes do Estágio 4 do Manifesto para operação ao vivo: **sincronização de relógio/timestamps (`ClockSyncGuard`)**, **reconciliação de posições simuladas fail-closed** e **verificação de integridade SHA-256 no crash recovery atômico** (`simulation.py` + `feed_adapter.py` + ampliação da `Safety Invariant Suite`).
+
+### Próximas Tarefas (Ciclo 11)
+1. Implementar os guardiões finais do Estágio 4 do Manifesto:
+   - `ClockSyncGuard` em `engine/prumo_engine/feed_adapter.py` (detecção de *clock skew* / deriva excessiva entre relógio do feed e relógio local + monotonicidade estrita).
+   - Integridade SHA-256 no estado atômico de crash recovery + método `reconcile_simulated_positions()` em `engine/prumo_engine/simulation.py` (bloqueio fail-closed em divergência de posição simulada ou estado adulterado/corrompido).
+2. Expandir a `Safety Invariant Suite` (`engine/tests/test_safety_invariant_suite.py`) com testes negativos de *clock skew*, divergência de reconciliação simulada, recuperação atômica após corrupção/adulteração de arquivo e reutilização de sinal vencido.
+
+### Confirmação das Travas de Segurança
+- `PRUMO_SEED=42`, `PYTHONHASHSEED=42`, `fail_closed=true`, `orders_enabled=false`, `entry_permitted=false`, `MANIFESTO_PRUMO_QUANT.md` intacto e branch `main` intocada em `e863f46`.

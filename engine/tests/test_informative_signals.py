@@ -102,3 +102,40 @@ def test_opening_auction_gap_excludes_b3_expiry_day() -> None:
     sigs_unfiltered = informative_signals.generate_opening_auction_gap_signals(bars, symbol="WIN", mode="fade", exclude_near_expiry=False)
     assert len(sigs_filtered) == 0
     assert len(sigs_unfiltered) == 1 and sigs_unfiltered[0]["side"] == "venda"
+
+
+def test_closing_rebalance_and_b3_rollover_are_causal_and_window_scoped() -> None:
+    # Pregão em dia de vencimento WIN (2026-04-15, quarta-feira dia 15 mês par)
+    t0 = datetime(2026, 4, 15, 9, 0, tzinfo=BRT)
+    bars = []
+    px = 130000.0
+    for i in range(110):  # 09:00 até 18:05 (barras de 5 min)
+        ts = (t0 + timedelta(minutes=5 * i)).isoformat()
+        hh = ts[11:16]
+        if hh == "10:50":
+            # Rompimento matinal de rolagem com volume
+            bars.append({"timestamp": ts, "open": px, "high": px + 180.0, "low": px - 10.0, "close": px + 170.0, "volume": 3500.0})
+            px += 170.0
+        elif hh == "16:45":
+            # Rejeição no rebalanceamento de fechamento após forte alta no pregão
+            bars.append({"timestamp": ts, "open": px + 20.0, "high": px + 40.0, "low": px - 90.0, "close": px - 70.0, "volume": 3500.0})
+            px -= 70.0
+        else:
+            delta = 15.0 if i < 90 else 5.0
+            bars.append({"timestamp": ts, "open": px, "high": px + 35.0, "low": px - 15.0, "close": px + delta, "volume": 1000.0})
+            px += delta
+
+    # Zero look-ahead: alterar barras após 17:00 não altera sinais gerados até 16:55
+    bars_mut = [dict(b) for b in bars]
+    for k in range(97, len(bars_mut)):
+        bars_mut[k]["close"] -= 5000.0
+
+    roll_a = informative_signals.generate_b3_rollover_window_signals(bars, symbol="WIN", mode="momentum")
+    roll_b = informative_signals.generate_b3_rollover_window_signals(bars_mut, symbol="WIN", mode="momentum")
+    assert roll_a == roll_b
+    assert len(roll_a) == 1 and roll_a[0]["timestamp"][11:16] <= "12:30"
+
+    close_a = informative_signals.generate_closing_rebalance_signals(bars, symbol="WIN", mode="reversion")
+    close_b = informative_signals.generate_closing_rebalance_signals(bars_mut, symbol="WIN", mode="reversion")
+    assert [s for s in close_a if s["bar_index"] < 97] == [s for s in close_b if s["bar_index"] < 97]
+    assert len(close_a) == 1 and close_a[0]["side"] == "venda" and close_a[0]["timestamp"][11:16] == "16:45"

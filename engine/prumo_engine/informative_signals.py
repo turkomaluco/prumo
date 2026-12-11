@@ -337,3 +337,218 @@ def generate_opening_auction_gap_signals(
                 traded_today = True
 
     return signals
+
+
+def generate_closing_rebalance_signals(
+    bars: list[dict[str, Any]],
+    *,
+    symbol: str = "WIN",
+    mode: str = "reversion",
+    min_day_disp_atr: float = 2.0,
+    vol_mult: float = 1.15,
+    stop_atr: float = 1.4,
+    payoff_r: float = 1.5,
+    stop_cap_pts: float = 250.0,
+    start_hhmm: str = "16:30",
+    end_hhmm: str = "17:45",
+) -> list[dict[str, Any]]:
+    """Família D (Seção 3 Manifesto): Rebalanceamento institucional / leilão de fechamento B3 (16:30-17:45 BRT).
+
+    Mecanismo econômico causal: fundos de ações, ETFs e mesas de derivativos ajustam hedge de fim de pregão
+    antes do call de fechamento da B3 (16:55-17:55 BRT). Quando o ativo já acumulou deslocamento intradiário
+    extremo desde a abertura do pregão (`>= min_day_disp_atr` ATRs) e surge volume de fim de dia, avalia
+    reversão de exaustão (`mode="reversion"`) ou continuidade de hedge forçado (`mode="continuation"`).
+    100% causal (usa apenas barras até `i`), máximo 1 entrada por pregão, zeragem obrigatória antes de 18:10.
+    """
+    if len(bars) < 30:
+        return []
+    if mode not in {"reversion", "continuation"}:
+        raise ValueError("mode deve ser 'reversion' ou 'continuation'")
+
+    trs = _causal_trs(bars)
+    vols = [float(b.get("volume", 0.0) or 0.0) for b in bars]
+    min_risk = 30.0 if symbol.upper() == "WIN" else 3.0
+
+    signals: list[dict[str, Any]] = []
+    cur_day = ""
+    day_open = 0.0
+    traded_today = False
+
+    for i in range(20, len(bars) - 1):
+        ts = str(bars[i].get("timestamp", ""))
+        d = _day(ts)
+        hh = _hhmm(ts)
+        if d != cur_day:
+            cur_day = d
+            day_open = float(bars[i]["open"])
+            traded_today = False
+
+        if traded_today or not (start_hhmm <= hh <= end_hhmm):
+            continue
+
+        o = float(bars[i]["open"])
+        c = float(bars[i]["close"])
+        atr = max(min_risk / 6.0, sum(trs[i - 14 + 1 : i + 1]) / 14.0)
+        avg_vol = sum(vols[i - 20 : i]) / 20.0
+        if avg_vol > 0.0 and vols[i] < avg_vol * vol_mult:
+            continue
+
+        day_disp_atr = (c - day_open) / max(1e-9, atr)
+        if abs(day_disp_atr) < min_day_disp_atr:
+            continue
+
+        risk_pts = min(stop_cap_pts, max(min_risk, stop_atr * atr))
+        reward_pts = risk_pts * payoff_r
+
+        if mode == "reversion":
+            # Deslocamento intradiário esticado para cima + barra de rejeição fechando abaixo da abertura -> venda
+            if day_disp_atr >= min_day_disp_atr and c < o:
+                signals.append({
+                    "bar_index": i,
+                    "timestamp": ts,
+                    "side": "venda",
+                    "stop_price": c + risk_pts,
+                    "target_price": c - reward_pts,
+                    "source": "closing_rebalance_reversion",
+                })
+                traded_today = True
+            elif day_disp_atr <= -min_day_disp_atr and c > o:
+                signals.append({
+                    "bar_index": i,
+                    "timestamp": ts,
+                    "side": "compra",
+                    "stop_price": c - risk_pts,
+                    "target_price": c + reward_pts,
+                    "source": "closing_rebalance_reversion",
+                })
+                traded_today = True
+        else:
+            # Continuidade de hedge forçado no mesmo sentido do deslocamento intradiário
+            if day_disp_atr >= min_day_disp_atr and c > o:
+                signals.append({
+                    "bar_index": i,
+                    "timestamp": ts,
+                    "side": "compra",
+                    "stop_price": c - risk_pts,
+                    "target_price": c + reward_pts,
+                    "source": "closing_rebalance_continuation",
+                })
+                traded_today = True
+            elif day_disp_atr <= -min_day_disp_atr and c < o:
+                signals.append({
+                    "bar_index": i,
+                    "timestamp": ts,
+                    "side": "venda",
+                    "stop_price": c + risk_pts,
+                    "target_price": c - reward_pts,
+                    "source": "closing_rebalance_continuation",
+                })
+                traded_today = True
+
+    return signals
+
+
+def generate_b3_rollover_window_signals(
+    bars: list[dict[str, Any]],
+    *,
+    symbol: str = "WIN",
+    mode: str = "momentum",
+    lookback: int = 6,
+    vol_mult: float = 1.2,
+    stop_atr: float = 1.5,
+    payoff_r: float = 1.8,
+    stop_cap_pts: float = 250.0,
+    start_hhmm: str = "09:30",
+    end_hhmm: str = "12:30",
+) -> list[dict[str, Any]]:
+    """Família E (Seção 3 Manifesto): Efeito de rolagem e vencimento B3 (`NEAR_EXPIRY`).
+
+    Mecanismo econômico causal: na janela próxima ao vencimento oficial da B3 (WIN: quarta mais próxima do
+    dia 15 em meses pares; WDO: 1º dia útil do mês), institucionais executam rolagem de grandes posições
+    entre contrato corrente e próximo vencimento durante a manhã líquida (09:30-12:30 BRT), gerando
+    desequilíbrio temporário direcional ou reversão pós-execução. Restrito estritamente a dias `NEAR_EXPIRY`.
+    """
+    if len(bars) < max(25, lookback + 16):
+        return []
+    if mode not in {"momentum", "reversion"}:
+        raise ValueError("mode deve ser 'momentum' ou 'reversion'")
+
+    sym = symbol.upper()
+    trs = _causal_trs(bars)
+    vols = [float(b.get("volume", 0.0) or 0.0) for b in bars]
+    min_risk = 30.0 if sym == "WIN" else 3.0
+
+    signals: list[dict[str, Any]] = []
+    cur_day = ""
+    is_expiry_day = False
+    traded_today = False
+
+    for i in range(max(20, lookback + 1), len(bars) - 1):
+        ts = str(bars[i].get("timestamp", ""))
+        d = _day(ts)
+        hh = _hhmm(ts)
+        if d != cur_day:
+            cur_day = d
+            is_expiry_day = is_near_b3_expiry(ts, symbol=sym) == "NEAR_EXPIRY"
+            traded_today = False
+
+        if not is_expiry_day or traded_today or not (start_hhmm <= hh <= end_hhmm):
+            continue
+        if _day(str(bars[i - lookback].get("timestamp", ""))) != cur_day:
+            continue
+
+        avg_vol = sum(vols[i - 20 : i]) / 20.0
+        if avg_vol > 0.0 and vols[i] < avg_vol * vol_mult:
+            continue
+
+        c = float(bars[i]["close"])
+        prev_high = max(float(bars[k]["high"]) for k in range(i - lookback, i))
+        prev_low = min(float(bars[k]["low"]) for k in range(i - lookback, i))
+        atr = max(min_risk / 6.0, sum(trs[i - 14 + 1 : i + 1]) / 14.0)
+        risk_pts = min(stop_cap_pts, max(min_risk, stop_atr * atr))
+        reward_pts = risk_pts * payoff_r
+
+        if mode == "momentum":
+            if c > prev_high:
+                signals.append({
+                    "bar_index": i,
+                    "timestamp": ts,
+                    "side": "compra",
+                    "stop_price": c - risk_pts,
+                    "target_price": c + reward_pts,
+                    "source": "b3_rollover_momentum",
+                })
+                traded_today = True
+            elif c < prev_low:
+                signals.append({
+                    "bar_index": i,
+                    "timestamp": ts,
+                    "side": "venda",
+                    "stop_price": c + risk_pts,
+                    "target_price": c - reward_pts,
+                    "source": "b3_rollover_momentum",
+                })
+                traded_today = True
+        else:
+            if c > prev_high:
+                signals.append({
+                    "bar_index": i,
+                    "timestamp": ts,
+                    "side": "venda",
+                    "stop_price": c + risk_pts,
+                    "target_price": c - reward_pts,
+                    "source": "b3_rollover_reversion",
+                })
+                traded_today = True
+            elif c < prev_low:
+                signals.append({
+                    "bar_index": i,
+                    "timestamp": ts,
+                    "side": "compra",
+                    "stop_price": c - risk_pts,
+                    "target_price": c + reward_pts,
+                    "source": "b3_rollover_reversion",
+                })
+                traded_today = True
+
+    return signals
