@@ -552,3 +552,132 @@ def generate_b3_rollover_window_signals(
                 traded_today = True
 
     return signals
+
+
+def generate_global_reference_spread_signals(
+    target_bars: list[dict[str, Any]],
+    ref_bars: list[dict[str, Any]],
+    *,
+    symbol: str = "WIN",
+    ref_name: str = "GLOBAL_REF",
+    corr_sign: int = 1,
+    window: int = 30,
+    z_thresh: float = 2.0,
+    stop_atr: float = 1.5,
+    payoff_r: float = 1.8,
+    stop_cap_pts: float = 250.0,
+    start_hhmm: str = "09:30",
+    end_hhmm: str = "17:00",
+    cooldown_bars: int = 6,
+) -> list[dict[str, Any]]:
+    """Família F (Seção 3 Manifesto): Spread causal entre WIN/WDO e ativo global de referência (S&P500/EWZ/DXY/DI1).
+
+    Alinha estritamente pelo timestamp exato (zero forward-fill futuro). Estima o beta causal
+    usando somente os retornos das `window` barras ANTERIORES (`i - window .. i - 1`) e mede o
+    z-score do resíduo de retorno na barra `i`:
+    - Quando o ativo global se move fortemente e o contrato B3 ainda não convergiu (resíduo
+      significativamente negativo se `corr_sign=+1`, ou positivo se `corr_sign=-1`), gera sinal
+      causal de convergência de arbitragem estatística.
+    """
+    if len(target_bars) < window + 5 or len(ref_bars) < window + 5:
+        return []
+    if corr_sign not in (-1, 1):
+        raise ValueError("corr_sign deve ser +1 ou -1")
+
+    ref_by_ts: dict[str, int] = {}
+    for idx, b in enumerate(ref_bars):
+        ts = str(b.get("timestamp", ""))
+        if ts:
+            ref_by_ts[ts] = idx
+
+    t_closes = [float(b["close"]) for b in target_bars]
+    r_closes = [float(b["close"]) for b in ref_bars]
+    trs = _causal_trs(target_bars)
+    min_risk = 30.0 if symbol.upper() == "WIN" else 3.0
+
+    # Retornos simples 1-barra
+    t_ret = [0.0] + [(t_closes[k] - t_closes[k - 1]) / max(1e-9, t_closes[k - 1]) for k in range(1, len(target_bars))]
+    r_ret = [0.0] + [(r_closes[k] - r_closes[k - 1]) / max(1e-9, r_closes[k - 1]) for k in range(1, len(ref_bars))]
+
+    signals: list[dict[str, Any]] = []
+    last_sig_idx = -cooldown_bars - 1
+
+    for i in range(window + 1, len(target_bars) - 1):
+        if i - last_sig_idx < cooldown_bars:
+            continue
+        ts = str(target_bars[i].get("timestamp", ""))
+        hh = _hhmm(ts)
+        cur_day = _day(ts)
+        if not (start_hhmm <= hh <= end_hhmm):
+            continue
+
+        j = ref_by_ts.get(ts)
+        if j is None or j < window + 1:
+            continue
+
+        # Coleta pares sincronizados estritamente passados (k < i) dentro da janela causal
+        xs: list[float] = []
+        ys: list[float] = []
+        for k in range(i - window, i):
+            kts = str(target_bars[k].get("timestamp", ""))
+            rj = ref_by_ts.get(kts)
+            if rj is not None and rj >= 1:
+                xs.append(r_ret[rj])
+                ys.append(t_ret[k])
+        if len(xs) < max(10, window // 2):
+            continue
+
+        mx = sum(xs) / len(xs)
+        my = sum(ys) / len(ys)
+        var_x = sum((x - mx) ** 2 for x in xs)
+        if var_x <= 1e-12:
+            continue
+        cov_xy = sum((x - mx) * (y - my) for x, y in zip(xs, ys))
+        beta = cov_xy / var_x
+        # Confirma que a relação empírica respeita o sinal econômico esperado (`corr_sign`)
+        if beta * corr_sign <= 0.0:
+            continue
+
+        resids = [y - (my + beta * (x - mx)) for x, y in zip(xs, ys)]
+        r_var = sum(e * e for e in resids) / max(1, len(resids) - 1)
+        r_std = math.sqrt(max(0.0, r_var))
+        if r_std <= 1e-9:
+            continue
+
+        # Resíduo da barra atual `i` (quanto o target ficou para trás do movimento esperado pela referência global)
+        cur_expected = my + beta * (r_ret[j] - mx)
+        cur_resid = t_ret[i] - cur_expected
+        z_resid = cur_resid / r_std
+
+        atr = max(min_risk / 6.0, sum(trs[i - 14 + 1 : i + 1]) / 14.0)
+        risk_pts = min(stop_cap_pts, max(min_risk, stop_atr * atr))
+        reward_pts = risk_pts * payoff_r
+        c = t_closes[i]
+
+        # Se resíduo muito negativo (target atrasou para baixo frente à referência global subindo) -> compra convergência
+        if z_resid <= -z_thresh and (r_ret[j] * corr_sign) > 0:
+            signals.append({
+                "bar_index": i,
+                "timestamp": ts,
+                "side": "compra",
+                "stop_price": c - risk_pts,
+                "target_price": c + reward_pts,
+                "source": f"global_spread_{ref_name.lower()}",
+                "beta": round(beta, 4),
+                "z_resid": round(z_resid, 4),
+            })
+            last_sig_idx = i
+        elif z_resid >= z_thresh and (r_ret[j] * corr_sign) < 0:
+            signals.append({
+                "bar_index": i,
+                "timestamp": ts,
+                "side": "venda",
+                "stop_price": c + risk_pts,
+                "target_price": c - reward_pts,
+                "source": f"global_spread_{ref_name.lower()}",
+                "beta": round(beta, 4),
+                "z_resid": round(z_resid, 4),
+            })
+            last_sig_idx = i
+
+    return signals

@@ -685,3 +685,41 @@
 
 ### Confirmação das Travas de Segurança
 - `PRUMO_SEED=42`, `PYTHONHASHSEED=42`, `fail_closed=true`, `orders_enabled=false`, `entry_permitted=false`, decisão `AGUARDAR` e `main` intocada em `e863f46`.
+
+
+---
+
+## Ciclo 16 — Harness de Replay Determinístico (`replay_runner.py` — Estágio 4) & Spread Causal com Ativos Globais de Referência (Seção 3)
+
+- **Data e horário:** 2026-12-11 10:39 (America/Sao_Paulo, UTC-03:00)
+- **Branch de desenvolvimento:** `dev/quant-autonomo-v081`
+- **Commit de origem:** `c83516d` (`main` permanece intocada em `e863f46`)
+- **Commit resultante:** *(registrado no commit deste ciclo em `dev/quant-autonomo-v081`)*
+
+### Arquivos Criados, Modificados e Excluídos
+- **Criados:**
+  - `engine/prumo_engine/replay_runner.py`: harness de replay determinístico fiel ao fluxo (`run_deterministic_microstructure_replay`) conectando `TickEvent`/`BookSnapshot`, `ReconnectManager` (deduplicação), `ClockSyncGuard`, `FeedWatchdog`, `StaleDataDetector`, `RollingMicrostructureEngine` e `PaperSimulator` (com reconciliação de posições simuladas), memória constante para 8 GB RAM e estado padrão `AGUARDAR` / `orders_enabled=False`.
+  - `engine/tests/test_replay_and_global_spread.py`: 2 testes cobrindo todos os 4 guardiões do replay determinístico em lote único (duplicação, clock skew, silêncio watchdog, book vencido + reconciliação paper) e causalidade anti-look-ahead + detecção de defasagem no spread com ativo global.
+- **Modificados:**
+  - `engine/prumo_engine/informative_signals.py`: adicionada família `generate_global_reference_spread_signals` (beta/resíduo OLS causal entre `WIN`/`WDO` e ativo global de referência como S&P500/EWZ/DXY/DI1 sem forward-fill futuro).
+  - `docs/AUDITORIA_CONFORMIDADE_MANIFESTO_2026-12-11.md`: atualizada a matriz integral de conformidade refletindo Ciclos 13–16 e **196 / 196** testes aprovados.
+  - `RELATORIO_EVOLUCAO_PRUMO.md`.
+- **Excluídos:** Nenhum.
+
+### Verificação Integral Full-Stack & Integridade Constitucional
+- **Python (`pytest -q engine/tests`):** **149 / 149 APROVADOS** (36,72 s) + `compileall` OK.
+- **TypeScript (`npm run typecheck`):** **APROVADO** (0 erros).
+- **Quant TypeScript (`npm run test:quant`):** **47 / 47 APROVADOS** (22,93 s).
+- **Frontend Vite (`npm run build`):** **APROVADO**.
+- **Rust Tauri (`cargo check`):** **APROVADO** (0 erros, 0 warnings, 3,82 s).
+- **Total consolidado de testes automatizados:** **196 / 196 APROVADOS** (149 Python + 47 TypeScript).
+- **Varredura estática de travas:** `0` ocorrências de `orders_enabled=True` ou `entry_permitted=True` em `engine/prumo_engine/*.py`.
+- **SHA-256 confirmados:**
+  - `MANIFESTO_PRUMO_QUANT.md`: `1c0ce1a82c090310649a79c82501adf506dcd1100e5909e42cba4fbfef65904f`
+  - `config/original-parameters.json`: `cefa05f0642ab996f7d63be6ad1e133434126abeb197a189f7fd990a326e07fe`
+
+### Dependências Adicionadas
+- Nenhuma.
+
+### Confirmação das Travas de Segurança
+- `PRUMO_SEED=42`, `PYTHONHASHSEED=42`, `fail_closed=true`, `orders_enabled=false`, `entry_permitted=false`, decisão `AGUARDAR`, dados históricos preservados e branch `main` intocada em `e863f46`.
