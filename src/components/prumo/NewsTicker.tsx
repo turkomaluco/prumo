@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Pause, Play, RefreshCw } from "lucide-react";
 import { engineRequest, EngineError } from "@/lib/engine/client";
 import { openExternal } from "@/lib/engine/external";
-import { emptyTickerMessage, formatAge, tickerDurationSeconds } from "@/lib/prumo/news-format";
+import { emptyTickerMessage, formatAge, isSafeExternalUrl, tickerDurationSeconds } from "@/lib/prumo/news-format";
 import type { NewsItem, NewsResponse } from "@/lib/prumo/news-format";
 
 const POLL_MS = 60_000;
@@ -67,17 +67,24 @@ export function NewsTicker() {
         )}
         <span className="text-[11px] text-bg/60 tabular-nums">{formatAge(item.published_at, now)}</span>
         <span className="text-[11px] font-medium text-bg/80">{item.source}</span>
-        <a
-          href={item.url}
-          tabIndex={hidden ? -1 : 0}
-          onClick={(event) => {
-            event.preventDefault();
-            void openExternal(item.url);
-          }}
-          className="text-sm text-bg underline-offset-2 hover:underline focus-visible:underline"
-        >
-          {item.title}
-        </a>
+        {isSafeExternalUrl(item.url) ? (
+          <a
+            href={item.url}
+            rel="noopener noreferrer"
+            tabIndex={hidden ? -1 : 0}
+            onClick={(event) => {
+              event.preventDefault();
+              void openExternal(item.url);
+            }}
+            className="text-sm text-bg underline-offset-2 hover:underline focus-visible:underline"
+          >
+            {item.title}
+          </a>
+        ) : (
+          <span className="text-sm text-bg/85" title="Link externo bloqueado por política de segurança">
+            {item.title}
+          </span>
+        )}
       </li>
     ));
 

@@ -5,7 +5,7 @@ import type { BacktestResult, IALogisticHead, IAPatternEvaluation, WalkForwardRe
 const f2 = (x: number) => (Number.isFinite(x) ? x.toFixed(2) : "n/d");
 
 function headLine(h: IALogisticHead): string {
-  return `- **Cabeçote "${h.label}":** acurácia ${(h.accuracy * 100).toFixed(1)}% vs. base ${(h.baselineAccuracy * 100).toFixed(1)}% · Brier ${h.brierScore.toFixed(4)} vs. ${h.baselineBrier.toFixed(4)} · t=${h.brierTStat.toFixed(2)} · ${h.passedGate ? "APROVADO" : "REPROVADO"}`;
+  return `- **Cabeçote "${h.label}":** acurácia ${(h.accuracy * 100).toFixed(1)}% vs. base ${(h.baselineAccuracy * 100).toFixed(1)}% · Brier ${h.brierScore.toFixed(4)} vs. ${h.baselineBrier.toFixed(4)} · t=${h.brierTStat.toFixed(2)} · ${h.passedGate ? "DIAGNÓSTICO LOCAL OK (CONSULTIVO)" : "REPROVADO"}`;
 }
 
 export function formatMarkdownAuditReport(params: {
@@ -23,8 +23,8 @@ export function formatMarkdownAuditReport(params: {
     const prev = backtest.equityCurve[i - 1].equity;
     if (prev > 0) rets.push((backtest.equityCurve[i].equity - prev) / prev);
   }
-  const sharpeCI = blockBootstrapCI(rets, (s) => periodSharpe(s) * Math.sqrt(ppy), { blockLen: 10, iters: 400, seed: 7 });
-  const rCI = blockBootstrapCI(backtest.trades.map((t) => t.rMultiple), (s) => mean(s), { iters: 800, seed: 9 });
+  const sharpeCI = blockBootstrapCI(rets, (s) => periodSharpe(s) * Math.sqrt(ppy), { blockLen: 10, iters: 400, seed: 42 });
+  const rCI = blockBootstrapCI(backtest.trades.map((t) => t.rMultiple), (s) => mean(s), { iters: 800, seed: 42 });
   const tax = estimateSwingTax(backtest.trades);
   const caps = backtest.sizingCaps;
 
@@ -102,14 +102,14 @@ export function formatMarkdownAuditReport(params: {
       `- **Amostras Treino / Validação OOS:** ${iaEval.trainSamples} / ${iaEval.testSamples} (validação inicia na barra ${iaEval.testStartBar}; o backtest da IA só deve ser lido a partir daí)`,
       headLine(iaEval.up),
       headLine(iaEval.down),
-      `- **Status no Gate:** ${iaEval.passedGate ? "APROVADO (ao menos um cabeçote)" : "REPROVADO"} — ${iaEval.gateReason}`,
+      `- **Status Diagnóstico Local (Consultivo — não substitui \`evaluate_gate\` Python):** ${iaEval.passedGate ? "DIAGNÓSTICO LOCAL OK (CONSULTIVO)" : "REPROVADO"} — ${iaEval.gateReason}`,
     );
   }
 
   lines.push(
     ``,
     `---`,
-    `Este relatório descreve um experimento de pesquisa. Não é recomendação financeira nem validação para capital real.`,
+    `Relatório exploratório consultivo da interface (\`seed=42\`, \`orders_enabled=false\`). Autoridade quantitativa e decisão \`evaluate_gate\` (\`AGUARDAR\`) pertencem exclusivamente ao núcleo Python (\`engine/prumo_engine/\`). Não é recomendação financeira nem validação para capital real.`,
   );
   return lines.join("\n");
 }

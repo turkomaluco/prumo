@@ -177,4 +177,28 @@ test("barreira arquitetural: rota principal e PrumoFocusView nunca habilitam ord
   const quantLabSrc = readFileSync(new URL("../../components/prumo/QuantLab.tsx", import.meta.url), "utf8");
   assert.ok(!quantLabSrc.includes('"GATE APROVADO"'), "QuantLab nunca deve sugerir aprovação de gate pela UI");
   assert.ok(quantLabSrc.includes("orders_enabled=false"), "QuantLab deve explicitar orders_enabled=false e autoridade Python");
+  const tickerSrc = readFileSync(new URL("../../components/prumo/NewsTicker.tsx", import.meta.url), "utf8");
+  assert.ok(tickerSrc.includes("isSafeExternalUrl(item.url)"), "NewsTicker deve validar URL antes de renderizar href");
+  const deskSrc = readFileSync(new URL("../../components/prumo/Desk.tsx", import.meta.url), "utf8");
+  assert.ok(!deskSrc.includes("seed: 20261129"), "Desk deve usar seed=42 do Manifesto no Monte Carlo");
+});
+
+test("alinhamento Manifesto: MIN_DSR_PROBABILITY >= 0.95, seed=42 padrão e relatório consultivo explícito", async () => {
+  const { MIN_DSR_PROBABILITY, runWalkForwardValidation } = await import("./validation.ts");
+  const { buildSampleB3Dataset } = await import("./data.ts");
+  const { DEFAULT_STRATEGY_PARAMS, runBacktest } = await import("./backtest.ts");
+  const { trainAndEvaluatePatternModel } = await import("./ml.ts");
+  const { formatMarkdownAuditReport } = await import("./report.ts");
+
+  assert.ok(MIN_DSR_PROBABILITY >= 0.95, "DSR mínimo deve seguir Manifesto (>= 0.95)");
+  const ds = buildSampleB3Dataset("TESTE_MANIFESTO", 340);
+  const wf = runWalkForwardValidation(ds, "trend_pullback", { folds: 2, permutations: 5 });
+  assert.equal(wf.seed, 42, "seed padrão do walk-forward deve ser 42");
+
+  const iaEval = trainAndEvaluatePatternModel(ds.bars, 5, 0.7);
+  const bt = runBacktest(ds, { initialCapital: 10_000, riskPct: 1, params: DEFAULT_STRATEGY_PARAMS });
+  const md = formatMarkdownAuditReport({ backtest: bt, walkForward: wf, iaEval });
+  assert.ok(!md.includes("APROVADO (ao menos um cabeçote)"), "Relatório consultivo não deve simular aprovação do gate Python");
+  assert.ok(md.includes("orders_enabled=false"), "Relatório deve registrar orders_enabled=false");
+  assert.ok(md.includes("evaluate_gate"), "Relatório deve atribuir autoridade exclusiva ao evaluate_gate Python");
 });

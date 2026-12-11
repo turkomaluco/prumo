@@ -22,7 +22,7 @@ import type {
 export const MIN_OOS_TRADES = 30;
 export const MIN_SHARPE_RETENTION = 0.45;
 export const MAX_PERMUTATION_P = 0.05;
-export const MIN_DSR_PROBABILITY = 0.9;
+export const MIN_DSR_PROBABILITY = 0.95;
 const IA_MIN_TRAIN_BARS = 400;
 
 type Candidate = { params: StrategyParams; idx: number[] };
@@ -322,7 +322,7 @@ export function runWalkForwardValidation(
     minTradesPerCandidate: opts.minTradesPerCandidate ?? 6,
     permutationBlock: opts.permutationBlock ?? 10,
   };
-  const seed = opts.seed ?? 20261129;
+  const seed = opts.seed ?? 42;
   const permutations = Math.max(0, Math.floor(opts.permutations ?? 60));
   const ppy = periodsPerYearFor(dataset.meta.timeframe, dataset.meta.market);
   const candidates = buildCandidateGrid(strategyId);

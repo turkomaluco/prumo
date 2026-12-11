@@ -1022,7 +1022,7 @@ export function Desk() {
                         riskPct: desk.riskPct,
                         trades: desk.trades,
                         paths: 600,
-                        seed: 20261129,
+                        seed: 42,
                         goal: desk.capital * 50,
                       }),
                     )

@@ -1251,3 +1251,35 @@
 
 ### Confirmação das Travas de Segurança
 - `PRUMO_SEED=42`, `PYTHONHASHSEED=42`, `fail_closed=true`, `orders_enabled=false`, `entry_permitted=false`, decisão `AGUARDAR`, `WDO` bloqueado (`costs_validated=false`), `MANIFESTO_PRUMO_QUANT.md` e `config/original-parameters.json` íntegros, dados históricos preservados e branch `main` intocada em `e863f46`.
+
+
+---
+
+## Ciclo 36 — Auditoria e Blindagem da Camada TypeScript/React Consultiva e Escrita Atômica em `merge_audit_win_5min_seed42.py`
+- **Data e horário:** `2026-12-11 13:10:08 -03:00`
+- **Commit de origem:** `840b271` (`dev/quant-autonomo-v081`)
+- **Arquivos modificados:**
+  - `src/components/prumo/NewsTicker.tsx`
+  - `src/lib/prumo/validation.ts`
+  - `src/lib/prumo/report.ts`
+  - `src/components/prumo/Desk.tsx`
+  - `scripts/merge_audit_win_5min_seed42.py`
+  - `src/lib/prumo/governance.test.ts`
+  - `RELATORIO_EVOLUCAO_PRUMO.md`
+- **Arquivos excluídos:** Nenhum.
+- **Problemas encontrados e corrigidos:**
+  1. **`NewsTicker.tsx` (`href={item.url}` sem sanitização no DOM):** embora `onClick` já validasse via `openExternal()`, o atributo `href` bruto permanecia no elemento `<a>` (exposto a clique do meio/menu de contexto caso uma fonte externa retornasse protocolo inseguro). Corrigido validando `isSafeExternalUrl(item.url)` antes de renderizar `<a href=... rel="noopener noreferrer">`; URLs inválidas degradam para `<span>` não clicável.
+  2. **`validation.ts` (`MIN_DSR_PROBABILITY = 0.9` e `seed = 20261129`):** alinhados rigorosamente ao Manifesto (`MIN_DSR_PROBABILITY = 0.95` conforme Seção 4 Estágio 2 e `seed = 42` padrão conforme Seção 1), preservando intacto `config/original-parameters.json`.
+  3. **`report.ts` (`seed: 7/9` e texto `"APROVADO (ao menos um cabeçote)"`):** padronizado para `seed: 42` e rotulado explicitamente como `DIAGNÓSTICO LOCAL OK (CONSULTIVO)` com aviso de que a autoridade quantitativa e o portão `evaluate_gate` (`orders_enabled=false`, `AGUARDAR`) pertencem exclusivamente ao núcleo Python (`engine/prumo_engine/`).
+  4. **`Desk.tsx` (`seed: 20261129`):** padronizado para `seed: 42` na simulação Monte Carlo.
+  5. **`scripts/merge_audit_win_5min_seed42.py` (`write_clean_csv` não atômico):** convertido para escrita atômica (`*.tmp.<pid>` + `flush` + `os.fsync` + `os.replace`) para proteger bases históricas imutáveis contra corrupção em caso de interrupção.
+- **Testes executados e resultados:**
+  - `npm run typecheck` (`tsc --noEmit`): **PASS** (0 erros).
+  - `npm run test:quant`: **50 / 50 PASS** (`20.76s`), incluindo novo teste de regressão de alinhamento ao Manifesto e blindagem do `NewsTicker`/`Desk`/`report.ts`.
+  - `npm run build` (`vite build`): **PASS** (`11.39s`).
+  - `python -m py_compile scripts/merge_audit_win_5min_seed42.py`: **PASS**.
+- **Dependências adicionadas:** Nenhuma.
+- **Experimentos realizados:** N/A (ciclo de auditoria, segurança e alinhamento ao Manifesto).
+- **Riscos pendentes:** Dependências externas do proprietário para destravar pesquisa L2/global e auditoria SINACOR do WDO (documentadas em `docs/DOSSIE_AUDITORIA_EXECUTIVA_2026-12-11.md`).
+- **Próxima tarefa prioritária:** Ciclo 37 — Criar CLI turnkey de replay determinístico L2/Times&Trades (`scripts/run_l2_replay_audit_seed42.py`: JSONL bruto → Parquet particionado via `l2_store.py` → replay determinístico com guardiões via `replay_runner.py` → `evaluate_paper_vs_theoretical()` → `evaluate_gate()`), com teste automatizado ponta a ponta e verificação de teto de memória (8 GB RAM) para deixar o pipeline Dia 1 do `ProfitDLL` pronto para a supervisão das 17:30.
+- **Confirmação de travas de segurança:** `PRUMO_SEED=42`, `PYTHONHASHSEED=42`, `fail_closed=true`, `orders_enabled=false`, `entry_permitted=false`, decisão padrão `AGUARDAR`, `main` intacta em `e863f46`, `MANIFESTO_PRUMO_QUANT.md` e `config/original-parameters.json` inalterados.

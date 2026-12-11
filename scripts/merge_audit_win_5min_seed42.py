@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import os
 import random
 import sys
 from datetime import datetime, timedelta, timezone
@@ -145,19 +146,27 @@ def audit_series(sorted_dts: list[datetime], bars: dict[datetime, dict[str, floa
 
 def write_clean_csv(out_path: Path, sorted_dts: list[datetime], bars: dict[datetime, dict[str, float]]) -> None:
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    with out_path.open("w", encoding="utf-8", newline="") as fh:
-        writer = csv.writer(fh)
-        writer.writerow(["timestamp", "open", "high", "low", "close", "volume"])
-        for dt in sorted_dts:
-            b = bars[dt]
-            writer.writerow([
-                dt.isoformat(),
-                f"{b['open']:.2f}",
-                f"{b['high']:.2f}",
-                f"{b['low']:.2f}",
-                f"{b['close']:.2f}",
-                f"{b['volume']:.0f}",
-            ])
+    tmp_path = out_path.with_name(f"{out_path.name}.tmp.{os.getpid()}")
+    try:
+        with tmp_path.open("w", encoding="utf-8", newline="") as fh:
+            writer = csv.writer(fh)
+            writer.writerow(["timestamp", "open", "high", "low", "close", "volume"])
+            for dt in sorted_dts:
+                b = bars[dt]
+                writer.writerow([
+                    dt.isoformat(),
+                    f"{b['open']:.2f}",
+                    f"{b['high']:.2f}",
+                    f"{b['low']:.2f}",
+                    f"{b['close']:.2f}",
+                    f"{b['volume']:.0f}",
+                ])
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(tmp_path, out_path)
+    finally:
+        if tmp_path.exists():
+            tmp_path.unlink(missing_ok=True)
 
 
 def main() -> None:
