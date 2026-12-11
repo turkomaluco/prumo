@@ -1444,3 +1444,38 @@
   2. **Captura real L2 / Times & Trades (`ProfitDLL` somente leitura):** única fronteira científica ainda não exaurida após `62` trials pré-registrados (`50 WIN` + `12 WDO`, todos `AGUARDAR`).
   3. **Merge `dev/quant-autonomo-v081` → `main`:** `main` preservada intacta em `e863f46` conforme regra constitucional (`AGENTS.md` #6 / Manifesto); todo o histórico pronto e sincronizado para revisão/PR no GitHub.
 - **Confirmação de travas de segurança:** `PRUMO_SEED=42`, `PYTHONHASHSEED=42`, `fail_closed=true`, `orders_enabled=false`, `entry_permitted=false`, decisão padrão `AGUARDAR`, `main` intacta em `e863f46`, `MANIFESTO_PRUMO_QUANT.md` e `config/original-parameters.json` inalterados.
+
+
+---
+
+## Ciclo 42 — Atualização Autorizada para o Manifesto Enxuto & Executável e Criação de `config/params.yaml` (`prumo-params-lean-v1`)
+- **Data e horário:** `2026-12-11 17:03:15 -03:00`
+- **Commit de origem:** `188c3e8` (`dev/quant-autonomo-v081`)
+- **Autorização explícita do proprietário:** Atualização constitucional autorizada na branch `dev/quant-autonomo-v081` (preservando `main` intacta em `e863f46` e `config/original-parameters.json` intacto).
+- **Backup preservado antes da alteração:**
+  - `C:\Users\msimc\.gemini\antigravity-cli\brain\1dbc4361-adc8-4127-940f-d6f802e4a056\scratch\backup_manifesto_v1_20261211\MANIFESTO_PRUMO_QUANT.md` (SHA-256 `1c0ce1a82c090310649a79c82501adf506dcd1100e5909e42cba4fbfef65904f`).
+- **Arquivos criados:**
+  - `config/params.yaml` (`3.015` bytes, LF puro, SHA-256 `103bb45f233b4f292eaaf2634080070f942c98fdac2fde3fca7a07658974a47f`)
+  - `engine/tests/test_params_yaml_and_manifesto.py`
+- **Arquivos modificados:**
+  - `MANIFESTO_PRUMO_QUANT.md` (`7.104` bytes, LF puro, SHA-256 `7cbd2e8a7d276fd106e5799ba07416ca80d5b682ecfdd04af45e170c7bbcb4a7`)
+  - `AGENTS.md`
+  - `.github/workflows/ci.yml`
+  - `engine/prumo_engine/research_ledger.py` (incluído `params_yaml` em `build_reproducibility_manifest()`)
+  - `scripts/build-sidecar.ps1` (incluído `--add-data config/params.yaml;config`)
+  - `docs/DOSSIE_AUDITORIA_EXECUTIVA_2026-12-11.md`
+  - `RELATORIO_EVOLUCAO_PRUMO.md`
+- **Arquivos preservados intactos:**
+  - `config/original-parameters.json` (`1.701` bytes, SHA-256 `cefa05f0642ab996f7d63be6ad1e133434126abeb197a189f7fd990a326e07fe`).
+- **Alterações realizadas:**
+  1. Gravada a versão enxuta e executável de `MANIFESTO_PRUMO_QUANT.md` (5 seções oficiais) e a parametrização declarativa `config/params.yaml` (`schema: "prumo-params-lean-v1"`).
+  2. Recalculados os hashes SHA-256 oficiais e atualizados `AGENTS.md`, `.github/workflows/ci.yml` e `research_ledger.build_reproducibility_manifest()`.
+  3. Criado teste automatizado zero-dependências `engine/tests/test_params_yaml_and_manifesto.py` validando SHA-256 dos 3 arquivos constitucionais, presença das 5 seções do Manifesto, schema completo de `config/params.yaml`, travas (`seed=42`, `fail_closed=true`, `orders_enabled=false`, `entry_permitted_default=false`, `AGUARDAR`), especificações B3 de `WIN` (`R$ 0,20/pt`, tick `5`, `09:00-18:25`, flat `18:10`, `costs_validated=true`) e `WDO` (`R$ 10,00/pt`, tick `0,5`, `09:00-18:30`, flat `18:15`, `costs_validated=false`), além de limiares dos Estágios 1–5.
+- **Testes executados e resultados:**
+  - `pytest -q engine/tests`: **164 / 164 PASS** (`28.03s`).
+  - `npm run test:quant`: **50 / 50 PASS** (`37.23s`).
+  - **Total consolidado:** **214 / 214 PASS**.
+  - `python -m compileall -q engine/prumo_engine engine/tests scripts`: **PASS**.
+  - `cargo check --manifest-path src-tauri/Cargo.toml --all-targets`: **PASS** (`5.92s`, 0 warnings).
+- **Dependências adicionadas:** Nenhuma (parser YAML determinístico zero-dependências compatível com `PyYAML` opcional).
+- **Confirmação de travas de segurança:** `PRUMO_SEED=42`, `PYTHONHASHSEED=42`, `fail_closed=true`, `orders_enabled=false`, `entry_permitted=false`, decisão padrão `AGUARDAR`, `WDO` bloqueado (`costs_validated=false`), `main` intacta em `e863f46`.

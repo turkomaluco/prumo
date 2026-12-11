@@ -28,7 +28,8 @@ jobs:
               return hashlib.sha256(pathlib.Path(p).read_bytes()).hexdigest()
 
           expected = {
-              "MANIFESTO_PRUMO_QUANT.md": "1c0ce1a82c090310649a79c82501adf506dcd1100e5909e42cba4fbfef65904f",
+              "MANIFESTO_PRUMO_QUANT.md": "7cbd2e8a7d276fd106e5799ba07416ca80d5b682ecfdd04af45e170c7bbcb4a7",
+              "config/params.yaml": "103bb45f233b4f292eaaf2634080070f942c98fdac2fde3fca7a07658974a47f",
               "config/original-parameters.json": "cefa05f0642ab996f7d63be6ad1e133434126abeb197a189f7fd990a326e07fe",
           }
           for path, exp in expected.items():

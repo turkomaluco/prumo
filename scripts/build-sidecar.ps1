@@ -14,7 +14,7 @@ if (-not $Offline) {
 }
 New-Item -ItemType Directory -Force -Path 'src-tauri/binaries' | Out-Null
 $args = @('--noconfirm','--clean','--onefile','--name','prumo-engine','--paths','engine',
-  '--add-data','config/original-parameters.json;config','--add-data','config/original-parameters.sha256;config','--add-data','config/news-sources.json;config','--add-data','config/contract-specs.json;config','--add-data','config/broker-cost-profiles.json;config',
+  '--add-data','config/original-parameters.json;config','--add-data','config/original-parameters.sha256;config','--add-data','config/news-sources.json;config','--add-data','config/contract-specs.json;config','--add-data','config/broker-cost-profiles.json;config','--add-data','config/params.yaml;config',
   '--exclude-module','duckdb','--exclude-module','pyarrow','--exclude-module','numpy','--exclude-module','pandas','--exclude-module','scipy','--exclude-module','pytest',
   '--hidden-import','tzdata','--collect-data','tzdata')   # sem tzdata o zoneinfo falha no Windows; sem pacotes analíticos pesados mantém sidecar leve (~12 MB) para Celeron/8GB RAM
 if ($WithAI) { $args += @('--collect-all','langgraph','--collect-all','litellm') }

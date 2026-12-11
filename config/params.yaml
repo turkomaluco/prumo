@@ -1,0 +1,115 @@
+meta:
+  schema: "prumo-params-lean-v1"
+  version: "1.0.0"
+  updated: "2026-12-11"
+  default_decision: "AGUARDAR"
+
+safety:
+  python_hashseed: 42
+  prumo_seed: 42
+  numpy_seed: 42
+  fail_closed: true
+  orders_enabled: false
+  entry_permitted_default: false
+  require_validated_costs: true
+  require_hash_match: true
+
+runtime:
+  timezone: "America/Sao_Paulo"
+  storage_format: "parquet"
+  parquet_compression: "zstd"
+  duckdb_memory_limit: "1GB"
+  duckdb_threads: 2
+
+contracts:
+  WIN:
+    underlying: "IND"
+    contract_multiplier_pct: 20
+    point_value_brl: 0.20
+    tick_size_points: 5
+    tick_value_brl: 1.00
+    session_brt: ["09:00", "18:25"]
+    compulsory_flat_brt: "18:10"
+    expiry_rule: "quarta_mais_proxima_dia_15_meses_pares"
+    expiry_months: ["G", "J", "M", "Q", "V", "Z"]
+    costs_validated: true
+
+  WDO:
+    underlying: "DOL"
+    notional_usd: 10000
+    point_value_brl: 10.00
+    tick_size_points: 0.5
+    tick_value_brl: 5.00
+    session_brt: ["09:00", "18:30"]
+    compulsory_flat_brt: "18:15"
+    expiry_rule: "primeiro_dia_util_cada_mes"
+    expiry_months: ["F", "G", "H", "J", "K", "M", "N", "Q", "U", "V", "X", "Z"]
+    costs_validated: false
+
+data_hygiene:
+  required_ohlcv_columns: ["timestamp_brt", "open", "high", "low", "close", "volume"]
+  required_l2_columns: ["timestamp_brt", "bid", "ask", "bid_size", "ask_size", "last", "volume", "aggressor"]
+  block_sessions_with_gaps: true
+  block_duplicate_timestamps: true
+  block_invalid_ohlc: true
+  exclude_expiry_days_by_default: true
+
+stage1_execution_and_costs:
+  raw_horizons_minutes: [1, 5, 15, 60]
+  slippage:
+    mode: "adverse_tick_model"
+    stress_multipliers: [1.0, 2.0, 3.0]
+    default_latency_ms: 80
+  intraday_risk:
+    daily_stop_brl: 75.0
+    max_consecutive_losses: 4
+    max_contracts: 1
+
+stage2_statistical_validation:
+  use_cumulative_trial_ledger: true
+  dsr_min: 0.95
+  block_bootstrap:
+    enabled: true
+    block_size: 5
+    n_iterations: 1000
+    p_value_max: 0.05
+  mintrl:
+    dominant_sample_criterion: true
+  cpcv:
+    folds: 10
+    embargo_pct: 0.01
+    positive_path_rate_min: 0.60
+  pbo:
+    cscv_splits: 16
+    max_pbo: 0.40
+  stability:
+    param_perturbation_pct: 5.0
+    max_top5_trades_pnl_pct: 50.0
+
+stage3_out_of_sample:
+  min_oos_trades_floor: 30
+  require_mintrl_satisfied: true
+  required_regimes: ["volatility", "trend_vs_range", "session_window", "expiry_proximity"]
+  max_single_regime_pnl_pct: 50.0
+  require_positive_net_pnl_all_stress: false
+  require_positive_net_pnl_1x_and_2x: true
+
+stage4_paper_and_guardians:
+  drift_monitor:
+    method: "page_hinkley"
+    min_samples: 30
+    ph_delta: 0.005
+    threshold_sigmas: 3.0
+    action_on_drift: "DRIFT_ALERT"
+  feed_guardians:
+    feed_age_ceiling_ms: 5000
+    watchdog_timeout_ms: 3000
+    deduplicate_reconnect_events: true
+    reconcile_simulated_positions: true
+
+stage5_gate:
+  require_all_previous_stages: true
+  require_costs_validated: true
+  require_drift_clear: true
+  require_data_integrity: true
+  fallback_decision: "AGUARDAR"

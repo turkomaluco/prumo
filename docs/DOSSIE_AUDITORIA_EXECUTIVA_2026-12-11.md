@@ -1,15 +1,15 @@
 # Dossiê Executivo de Auditoria & Supervisão — PRUMO QUANT (Sessão 2026-12-11)
 
 - **Preparado para revisão do proprietário (janela 17:30 BRT)**
-- **Branch de desenvolvimento:** `dev/quant-autonomo-v081` (`38` commits atômicos publicados após o commit base, working tree limpa)
+- **Branch de desenvolvimento:** `dev/quant-autonomo-v081` (`39` commits atômicos publicados após o commit base, working tree limpa)
 - **Branch principal (`main`):** preservada **100% intocada** em `e863f46`
-- **Constituição técnica:** `MANIFESTO_PRUMO_QUANT.md` (5 seções oficiais, SHA-256 `1c0ce1a82c090310649a79c82501adf506dcd1100e5909e42cba4fbfef65904f`)
+- **Constituição técnica:** `MANIFESTO_PRUMO_QUANT.md` (Versão Enxuta & Executável, 5 seções oficiais, SHA-256 `7cbd2e8a7d276fd106e5799ba07416ca80d5b682ecfdd04af45e170c7bbcb4a7`) + `config/params.yaml` (`prumo-params-lean-v1`, SHA-256 `103bb45f233b4f292eaaf2634080070f942c98fdac2fde3fca7a07658974a47f`)
 - **Snapshot imutável original:** `config/original-parameters.json` (SHA-256 `cefa05f0642ab996f7d63be6ad1e133434126abeb197a189f7fd990a326e07fe`)
 - **Decisão operacional atual:** **`AGUARDAR`** (`approved = false`, `entry_permitted = false`, `orders_enabled = false`, `fail_closed = true`, `seed = 42`)
 
 ---
 
-## 1. Resumo Executivo dos 41 Ciclos Concluídos
+## 1. Resumo Executivo dos 42 Ciclos Concluídos
 
 1. **Governança Constitucional & Segurança (Seções 1 e 5):**
    - `MANIFESTO_PRUMO_QUANT.md` registrado integralmente + regras permanentes em `AGENTS.md`.
@@ -51,9 +51,9 @@ Após **5 campanhas pré-registradas** (incluindo **Campanha 5** sobre `14` sér
 
 ## 3. Evidências Técnicas Finais Verificadas
 
-- **Testes Python (`pytest -q engine/tests`):** **`162 / 162` aprovados** (`23,55 s`) + `compileall` OK.
-- **Testes TypeScript (`npm run test:quant`):** **`50 / 50` aprovados** (`21,27 s`) + `tsc --noEmit` (0 erros).
-- **Total de testes automatizados:** **`212 / 212` aprovados**.
+- **Testes Python (`pytest -q engine/tests`):** **`164 / 164` aprovados** (`28,03 s`) + `compileall` OK (incluindo `test_params_yaml_and_manifesto.py` validando schema, travas, especificações WIN/WDO e SHA-256).
+- **Testes TypeScript (`npm run test:quant`):** **`50 / 50` aprovados** (`37,23 s`) + `tsc --noEmit` (0 erros).
+- **Total de testes automatizados:** **`214 / 214` aprovados**.
 - **Build Frontend Vite (`npm run build`):** aprovado (`11,39 s`).
 - **Compilação Rust Tauri (`cargo check --all-targets`):** aprovada (`0` erros, `0` warnings, `4,87 s`).
 - **Sidecar Windows compilado (`src-tauri/binaries/prumo-engine-x86_64-pc-windows-msvc.exe`):** `11,27 MB` (`11.821.284` bytes, SHA-256 `84857fc10a3886394eeaed317a5cf506b385d2c89f8244c88f7ebc52364850f6`), aprovado no **smoke test 11/11 rotas do Manifesto** (`scripts/smoke_test_sidecar_manifesto.py`) e no **Soak Real de Resiliência** (`data/resilience_soak_20261211_seed42.json`: **`9,54 MB` pico RAM**, **`38,83 ms` p50 / `78,38 ms` p95**, rotação de token `401` OK, persistência `kill_switch` pós-crash OK, auto-saída `stdin-EOF` em `0,508 s`, **`0` processos órfãos**, **`0` violações de travas**).

@@ -5,7 +5,7 @@ description: Regras permanentes obrigatórias do projeto PRUMO QUANT subordinada
 # Instruções Permanentes do Agente — PRUMO QUANT
 
 ## Autoridade Constitucional
-O arquivo [MANIFESTO_PRUMO_QUANT.md](./MANIFESTO_PRUMO_QUANT.md) na raiz do repositório é a **constituição técnica, estatística e de segurança** do projeto **PRUMO QUANT** e prevalece sobre qualquer outra instrução, código existente ou sugestão de IA.
+O arquivo [MANIFESTO_PRUMO_QUANT.md](./MANIFESTO_PRUMO_QUANT.md) (Versão Enxuta & Executável, SHA-256 `7cbd2e8a7d276fd106e5799ba07416ca80d5b682ecfdd04af45e170c7bbcb4a7`) em conjunto com a parametrização declarativa [config/params.yaml](./config/params.yaml) (`prumo-params-lean-v1`, SHA-256 `103bb45f233b4f292eaaf2634080070f942c98fdac2fde3fca7a07658974a47f`) na raiz do repositório é a **constituição técnica, estatística e de segurança** do projeto **PRUMO QUANT** e prevalece sobre qualquer outra instrução, código existente ou sugestão de IA. O snapshot histórico [config/original-parameters.json](./config/original-parameters.json) (SHA-256 `cefa05f0642ab996f7d63be6ad1e133434126abeb197a189f7fd990a326e07fe`) deve permanecer intacto.
 
 ## Protocolo Obrigatório em Caso de Conflito
 Em caso de conflito entre instruções anteriores, código existente, sugestões de IA e o `MANIFESTO_PRUMO_QUANT.md`:
