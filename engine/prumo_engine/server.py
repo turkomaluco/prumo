@@ -32,6 +32,13 @@ from .macro_bcb import initialize_macro_storage, list_macro_surprises, record_ma
 from .news import initialize_news_storage, is_refreshing, list_news, news_status, refresh_in_background, start_autorefresh, stop_autorefresh
 from .order_lifecycle import OrderStateMachine
 from .parameter_guard import verify_snapshot
+from .research_ledger import (
+    initialize_research_ledger_storage,
+    list_hypotheses,
+    list_trials,
+    record_trial,
+    register_hypothesis,
+)
 from .risk_controls import evaluate_operational_risk
 from .safety import evaluate_gate
 from .sentiment import classify_sentiment, sentiment_status
@@ -85,6 +92,7 @@ def _ensure_runtime_initialized() -> None:
         initialize_news_storage()
         initialize_journal_storage()
         initialize_macro_storage()
+        initialize_research_ledger_storage()
         _RUNTIME_INIT_DIR = current_dir
 
 
@@ -265,6 +273,22 @@ class Handler(BaseHTTPRequestHandler):
                 except ValueError:
                     raise ApiError(400, "invalid_limit", "limit deve ser inteiro")
                 self._send(200, list_forward_decisions(one("symbol"), one("status"), limit))
+            elif path in {"/api/v1/research/hypotheses", "/api/v1/research/hypotheses/"}:
+                query = parse_qs(urlparse(self.path).query)
+                one = lambda key, default=None: query.get(key, [default])[0]  # noqa: E731
+                try:
+                    limit = int(one("limit", "100"))
+                except ValueError:
+                    raise ApiError(400, "invalid_limit", "limit deve ser inteiro")
+                self._send(200, list_hypotheses(one("symbol"), limit))
+            elif path in {"/api/v1/research/ledger", "/api/v1/research/ledger/"}:
+                query = parse_qs(urlparse(self.path).query)
+                one = lambda key, default=None: query.get(key, [default])[0]  # noqa: E731
+                try:
+                    limit = int(one("limit", "100"))
+                except ValueError:
+                    raise ApiError(400, "invalid_limit", "limit deve ser inteiro")
+                self._send(200, list_trials(one("symbol"), one("hypothesis_id"), limit))
             else:
                 raise ApiError(404, "not_found", f"Rota não encontrada: {path}")
         except Exception as exc:  # noqa: BLE001
@@ -468,6 +492,14 @@ class Handler(BaseHTTPRequestHandler):
                     use_ai_audit=bool(raw.get("use_ai_audit", False)),
                 )
                 self._send(200, result)
+            elif path in {"/api/v1/research/hypotheses", "/api/v1/research/hypotheses/"}:
+                result = register_hypothesis(raw)
+                record_event("research_hypothesis_registered", {"hypothesis_id": result["hypothesis_id"], "symbol": result["symbol"]})
+                self._send(201, result)
+            elif path in {"/api/v1/research/ledger/trials", "/api/v1/research/ledger/trials/"}:
+                result = record_trial(raw)
+                record_event("research_trial_recorded", {"trial_id": result["trial_id"], "verdict": result["verdict"]})
+                self._send(201, result)
             elif path in {"/api/v1/decision/evaluate", "/api/v1/decision/evaluate/"}:
                 result = evaluate_gate(raw, server_kill_switch=kill_switch_active())
                 if not PARAMETER_INTEGRITY.get("ok"):

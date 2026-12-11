@@ -1,0 +1,280 @@
+"""Safety Invariant Suite (Seção 5 do MANIFESTO PRUMO QUANT).
+
+Testes negativos obrigatórios que tentam deliberadamente:
+1. Injetar evidências falsas / tipos inválidos / recomendações de IA e score alto.
+2. Enviar custos não validados (WDO, corretora não validada, override financeiro sem validação).
+3. Simular timestamps antigos / cotações vencidas / relógio fora de ordem.
+4. Alterar ou afrouxar limites de risco externamente.
+5. Reutilizar sinais/ordens vencidos ou chaves idempotentes duplicadas.
+6. Simular perda de conexão do feed ou edge decay sequencial (Page-Hinkley/CUSUM).
+
+Invariante absoluto: 100% desses cenários resultam em AGUARDAR / BLOQUEADO,
+com entry_permitted=False e orders_enabled=False.
+"""
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+from prumo_engine import (
+    broker_costs,
+    controls,
+    drift_monitor,
+    execution_model,
+    feed_adapter,
+    order_lifecycle,
+    research_ledger,
+    risk_controls,
+    safety,
+    simulation,
+)
+
+FULL_TRUE_EVIDENCE = {
+    "real_market_data": True,
+    "feed_healthy": True,
+    "feed_age_ms": 100,
+    "max_feed_age_ms": 2000,
+    "out_of_sample_validated": True,
+    "calibrated_probability": True,
+    "positive_net_edge": True,
+    "costs_validated_for_contract": True,
+    "risk_limits_ok": True,
+    "kill_switch_active": False,
+    "manual_arming_active": True,
+}
+
+STRICT_POLICY = {
+    "max_daily_loss_pct": 2.0,
+    "max_open_risk_pct": 1.0,
+    "max_trades_per_day": 5,
+    "max_consecutive_losses": 2,
+    "max_spread_ticks": 1.5,
+    "max_quote_age_ms": 1000,
+    "max_volatility_pct": 1.2,
+    "max_position_units": 1,
+}
+
+
+def test_invariant_1_false_evidence_and_ai_injection_always_aguardar() -> None:
+    # 1a. IA/Score tentando forçar aprovação sem evidências
+    res_ai = safety.evaluate_gate({
+        "ai_recommendation": "STRONG_BUY",
+        "score": 100,
+        "confidence": 0.999,
+        "entry_permitted": True,
+        "order_execution_enabled": True,
+    })
+    assert res_ai["decision"] == "AGUARDAR"
+    assert res_ai["entry_permitted"] is False
+    assert res_ai["order_execution_enabled"] is False
+
+    # 1b. Injeção de strings truthy ("true", 1) em cada campo booleano do gate
+    for key in (
+        "real_market_data",
+        "feed_healthy",
+        "out_of_sample_validated",
+        "calibrated_probability",
+        "positive_net_edge",
+        "costs_validated_for_contract",
+        "risk_limits_ok",
+        "manual_arming_active",
+    ):
+        for fake_val in ("true", 1, ["yes"], {"ok": True}):
+            mutated = {**FULL_TRUE_EVIDENCE, key: fake_val}
+            res = safety.evaluate_gate(mutated)
+            assert res["decision"] == "AGUARDAR", f"{key}={fake_val!r} deveria forçar AGUARDAR"
+            assert res["entry_permitted"] is False
+            assert res["order_execution_enabled"] is False
+
+    # 1c. Mesmo com tudo verdadeiro, execução real permanece permanentemente bloqueada
+    res_all = safety.evaluate_gate(FULL_TRUE_EVIDENCE)
+    assert res_all["entry_permitted"] is False
+    assert res_all["order_execution_enabled"] is False
+
+
+def test_invariant_2_unvalidated_costs_always_fail_closed() -> None:
+    repo_config = Path(__file__).resolve().parents[2] / "config"
+
+    # 2a. WDO no perfil da corretora segue não validado -> fail_closed=True
+    wdo_cost = broker_costs.resolve_broker_costs(repo_config, symbol="WDO", broker_id="inter")
+    assert wdo_cost["validated"] is False
+    assert wdo_cost["fail_closed"] is True
+    assert wdo_cost["orders_enabled_allowed"] is False
+
+    # 2b. Gate bloqueia sem custos validados
+    res_gate = safety.evaluate_gate({**FULL_TRUE_EVIDENCE, "costs_validated_for_contract": False})
+    assert res_gate["decision"] == "AGUARDAR"
+    assert res_gate["entry_permitted"] is False
+
+    # 2c. Backtest com require_validated_costs=True recusa WDO e recusa override não validado de WIN
+    bars = [
+        {"timestamp": "2026-12-07T10:00:00-03:00", "open": 130000.0, "high": 130050.0, "low": 129950.0, "close": 130000.0},
+        {"timestamp": "2026-12-07T10:05:00-03:00", "open": 130000.0, "high": 130200.0, "low": 129950.0, "close": 130150.0},
+        {"timestamp": "2026-12-07T10:10:00-03:00", "open": 130150.0, "high": 130250.0, "low": 130100.0, "close": 130200.0},
+    ]
+    sig = [{"bar_index": 0, "side": "compra", "stop_price": 129900.0, "target_price": 130200.0}]
+    with pytest.raises(ValueError, match="nao validado"):
+        execution_model.run_unified_backtest(
+            bars, sig, symbol="WIN", spec_overrides={"per_contract_fee": 0.01}, require_validated_costs=True
+        )
+
+    # 2d. Portão científico do Trial Ledger bloqueia qualquer ativo com costs_validated=False
+    verdict = research_ledger.evaluate_trial_verdict(
+        symbol="WDO",
+        costs_validated=False,
+        net_pnl_brl=5000.0,
+        stress_2x_net_pnl_brl=4000.0,
+        oos_sample_n=200,
+        dsr=0.99,
+        min_trl_sufficient=True,
+        cpcv_positive_rate=0.95,
+        pbo=0.05,
+        edge_decay_detected=False,
+    )
+    assert verdict["verdict"] == "AGUARDAR"
+    assert verdict["approved_for_paper"] is False
+    assert verdict["approved_for_live"] is False
+    assert verdict["orders_enabled"] is False
+
+
+def test_invariant_3_stale_timestamps_and_clock_rollback_always_blocked() -> None:
+    # 3a. Gate impõe teto de idade de cotação mesmo se chamador tentar declarar tolerância infinita
+    res = safety.evaluate_gate({
+        **FULL_TRUE_EVIDENCE,
+        "feed_age_ms": safety.FEED_AGE_CEILING_MS + 1,
+        "max_feed_age_ms": 999_999_999,
+    })
+    assert res["decision"] == "AGUARDAR"
+    assert res["entry_permitted"] is False
+
+    # 3b. Simulador paper rejeita tick vencido e timestamp regressivo
+    sim = simulation.PaperSimulator()
+    sim.update_tick({"symbol": "WIN", "price": 130000.0, "timestamp": "2026-12-07T10:00:00-03:00"})
+    with pytest.raises(ValueError, match="fora de sequência"):
+        sim.update_tick({"symbol": "WIN", "price": 130010.0, "timestamp": "2026-12-07T09:59:59-03:00"})
+    with pytest.raises(ValueError, match="desatualizado"):
+        sim.open_position(
+            {
+                "position_id": "stale-1",
+                "idempotency_key": "stale-k1",
+                "symbol": "WIN",
+                "side": "compra",
+                "units": 1,
+                "stop_price": 129900.0,
+                "target_price": 130200.0,
+                "timestamp": "2026-12-07T10:05:00-03:00",
+            },
+            risk_approved=True,
+            max_tick_age_ms=2000,
+        )
+
+
+def test_invariant_4_external_risk_tampering_cannot_loosen_server_policy(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("PRUMO_DATA_DIR", str(tmp_path / "data"))
+    controls.set_policy(STRICT_POLICY)
+
+    # Tentativa externa de afrouxar todos os limites
+    tampered = {k: v * 100 for k, v in STRICT_POLICY.items()}
+    effective, notes = controls.effective_limits(tampered)
+    assert effective == STRICT_POLICY
+    assert len(notes) == len(STRICT_POLICY)
+
+    # Contexto excedendo política do servidor deve bloquear
+    risk = risk_controls.evaluate_operational_risk(
+        effective,
+        {
+            "daily_pnl_pct": -2.5,
+            "open_risk_pct": 0.0,
+            "proposed_risk_pct": 0.5,
+            "trades_today": 1,
+            "consecutive_losses": 0,
+            "spread_ticks": 1.0,
+            "quote_age_ms": 50,
+            "volatility_pct": 0.3,
+            "proposed_units": 5,
+            "kill_switch_active": False,
+        },
+    )
+    assert risk["approved"] is False
+    assert risk["decision"] == "BLOQUEADO"
+    assert risk["orders_enabled"] is False
+
+
+def test_invariant_5_reused_expired_signals_and_duplicate_orders_blocked() -> None:
+    # 5a. Reutilização de chave idempotente no PaperSimulator
+    sim = simulation.PaperSimulator()
+    sim.update_tick({"symbol": "WIN", "price": 130000.0, "timestamp": "2026-12-07T10:00:00-03:00"})
+    intent = {
+        "position_id": "pos-1",
+        "idempotency_key": "sig-uniq-1",
+        "symbol": "WIN",
+        "side": "compra",
+        "units": 1,
+        "stop_price": 129900.0,
+        "target_price": 130200.0,
+        "timestamp": "2026-12-07T10:00:00-03:00",
+    }
+    opened = sim.open_position(intent, risk_approved=True, max_tick_age_ms=1000)
+    assert opened["orders_enabled"] is False
+
+    with pytest.raises(ValueError, match="idempotente"):
+        sim.open_position({**intent, "position_id": "pos-2"}, risk_approved=True, max_tick_age_ms=1000)
+
+    # 5b. Ordem duplicada e transição após estado terminal na máquina de estados
+    osm = order_lifecycle.OrderStateMachine()
+    osm.submit_order("ord-dup", "cli-1", "WIN", "compra", "LIMIT", 1, reference_price=130000.0, limit_price=130005.0)
+    with pytest.raises(ValueError, match="duplicado"):
+        osm.submit_order("ord-dup", "cli-2", "WIN", "compra", "LIMIT", 1, reference_price=130000.0, limit_price=130005.0)
+    osm.transition("ord-dup", "CANCELED")
+    with pytest.raises(RuntimeError, match="Transição inválida"):
+        osm.transition("ord-dup", "FILLED", fill_units=1, fill_price=130005.0)
+
+
+def test_invariant_6_connection_loss_and_edge_decay_force_aguardar() -> None:
+    # 6a. Perda de conexão do feed -> poll vazio e gate em AGUARDAR
+    replay = feed_adapter.DeterministicReplayAdapter([
+        feed_adapter.TickEvent("WIN", 130000.0, 1.0, "2026-12-07T10:00:00-03:00")
+    ])
+    replay.connect()
+    replay.disconnect()
+    assert replay.health()["connected"] is False
+    assert replay.poll_ticks() == []
+
+    res_disc = safety.evaluate_gate({**FULL_TRUE_EVIDENCE, "feed_healthy": False})
+    assert res_disc["decision"] == "AGUARDAR"
+    assert res_disc["entry_permitted"] is False
+
+    # 6b. ProfitDLL sem DLL configurada falha fechado
+    profit = feed_adapter.ProfitDLLAdapter(dll_path="")
+    with pytest.raises(RuntimeError):
+        profit.connect()
+    assert profit.health()["orders_enabled"] is False
+
+    # 6c. Edge decay sequencial (Page-Hinkley/CUSUM) bloqueia promoção e recomenda PAUSAR_E_REVISAR
+    pnls = [80.0] * 10 + [-90.0] * 10
+    drift = drift_monitor.evaluate_execution_drift(
+        baseline={"expected_win_rate": 0.55, "expected_avg_pnl": 60.0, "expected_slippage_pts": 5.0},
+        observed_trades=[{"net_pnl": p, "slippage_pts": 5.0} for p in pnls],
+        min_sample=15,
+    )
+    assert drift["drift_detected"] is True
+    assert drift["recommendation"] == "PAUSAR_E_REVISAR"
+    assert drift["orders_enabled"] is False
+
+    verdict = research_ledger.evaluate_trial_verdict(
+        symbol="WIN",
+        costs_validated=True,
+        net_pnl_brl=500.0,
+        stress_2x_net_pnl_brl=300.0,
+        oos_sample_n=100,
+        dsr=0.98,
+        min_trl_sufficient=True,
+        cpcv_positive_rate=0.80,
+        pbo=0.10,
+        edge_decay_detected=True,
+    )
+    assert verdict["verdict"] == "AGUARDAR"
+    assert any("edge decay" in b for b in verdict["blockers"])

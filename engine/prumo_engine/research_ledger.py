@@ -1,0 +1,975 @@
+"""Governança Científica de Pesquisa Quantitativa: Pré-Registro, Trial Ledger Imutável e Regimes.
+
+Implementa as exigências do MANIFESTO PRUMO QUANT:
+1. Pré-registro obrigatório de hipóteses com racional econômico e hash SHA-256 antes do teste.
+2. Trial Ledger append-only em SQLite (protegido por triggers contra UPDATE/DELETE) para contabilizar
+   tentativas cumulativas (`n_trials`) sem cherry-picking.
+3. Classificação causal de regimes de mercado (volatilidade, tendência/lateralidade, janela B3) e
+   decomposição de PnL bruto vs. líquido por regime.
+4. Auditoria determinística de higiene de dados OHLCV (WIN/WDO) com hash SHA-256.
+
+Estado padrão: `AGUARDAR`. `orders_enabled` é permanentemente `False`.
+"""
+from __future__ import annotations
+
+import csv
+import hashlib
+import json
+import math
+import sqlite3
+import statistics
+import threading
+import uuid
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Any
+
+from .storage import connect, data_dir
+
+BRT = timezone(timedelta(hours=-3))
+PRUMO_SEED_REQUIRED = 42
+
+_schema_ready: set[str] = set()
+_schema_lock = threading.Lock()
+
+
+def initialize_research_ledger_storage() -> None:
+    key = str(data_dir())
+    with _schema_lock:
+        if key in _schema_ready:
+            return
+    with connect() as db:
+        db.executescript(
+            """
+            CREATE TABLE IF NOT EXISTS research_hypotheses (
+              hypothesis_id TEXT PRIMARY KEY,
+              hypothesis_hash TEXT NOT NULL UNIQUE,
+              created_at TEXT NOT NULL,
+              symbol TEXT NOT NULL CHECK(symbol IN ('WIN','WDO')),
+              signal_family TEXT NOT NULL,
+              timeframe TEXT NOT NULL,
+              economic_rationale TEXT NOT NULL,
+              expected_horizon_bars INTEGER NOT NULL CHECK(expected_horizon_bars > 0),
+              pre_cost_edge_claim TEXT NOT NULL,
+              cost_profile_broker TEXT NOT NULL,
+              dataset_sha256 TEXT NOT NULL,
+              seed INTEGER NOT NULL,
+              parameter_bounds_json TEXT NOT NULL
+            );
+
+            CREATE TRIGGER IF NOT EXISTS trg_hypotheses_no_update
+            BEFORE UPDATE ON research_hypotheses
+            BEGIN
+              SELECT RAISE(ABORT, 'research_hypotheses é imutável (pré-registro)');
+            END;
+
+            CREATE TRIGGER IF NOT EXISTS trg_hypotheses_no_delete
+            BEFORE DELETE ON research_hypotheses
+            BEGIN
+              SELECT RAISE(ABORT, 'research_hypotheses é append-only');
+            END;
+
+            CREATE TABLE IF NOT EXISTS research_trial_ledger (
+              seq_id INTEGER PRIMARY KEY AUTOINCREMENT,
+              trial_id TEXT NOT NULL UNIQUE,
+              hypothesis_id TEXT NOT NULL,
+              hypothesis_hash TEXT NOT NULL,
+              created_at TEXT NOT NULL,
+              symbol TEXT NOT NULL CHECK(symbol IN ('WIN','WDO')),
+              broker TEXT NOT NULL,
+              dataset_sha256 TEXT NOT NULL,
+              seed INTEGER NOT NULL,
+              cumulative_n_trials INTEGER NOT NULL CHECK(cumulative_n_trials >= 1),
+              costs_validated INTEGER NOT NULL CHECK(costs_validated IN (0, 1)),
+              gross_pnl_brl REAL NOT NULL,
+              total_fees_brl REAL NOT NULL,
+              net_pnl_brl REAL NOT NULL,
+              stress_2x_net_pnl_brl REAL,
+              trades_count INTEGER NOT NULL CHECK(trades_count >= 0),
+              oos_sample_n INTEGER NOT NULL CHECK(oos_sample_n >= 0),
+              sharpe REAL,
+              psr REAL,
+              dsr REAL,
+              min_trl INTEGER,
+              min_trl_sufficient INTEGER NOT NULL CHECK(min_trl_sufficient IN (0, 1)),
+              cpcv_positive_rate REAL,
+              pbo REAL,
+              edge_decay_detected INTEGER NOT NULL CHECK(edge_decay_detected IN (0, 1)),
+              verdict TEXT NOT NULL CHECK(verdict IN ('AGUARDAR','CANDIDATO_PAPER')),
+              orders_enabled INTEGER NOT NULL DEFAULT 0 CHECK(orders_enabled = 0),
+              params_json TEXT NOT NULL,
+              regime_breakdown_json TEXT NOT NULL,
+              blockers_json TEXT NOT NULL,
+              FOREIGN KEY(hypothesis_id) REFERENCES research_hypotheses(hypothesis_id)
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_rtl_symbol_created ON research_trial_ledger(symbol, created_at);
+            CREATE INDEX IF NOT EXISTS idx_rtl_hypothesis ON research_trial_ledger(hypothesis_id);
+
+            CREATE TRIGGER IF NOT EXISTS trg_trial_ledger_no_update
+            BEFORE UPDATE ON research_trial_ledger
+            BEGIN
+              SELECT RAISE(ABORT, 'research_trial_ledger é imutável (append-only)');
+            END;
+
+            CREATE TRIGGER IF NOT EXISTS trg_trial_ledger_no_delete
+            BEFORE DELETE ON research_trial_ledger
+            BEGIN
+              SELECT RAISE(ABORT, 'research_trial_ledger é append-only');
+            END;
+            """
+        )
+    with _schema_lock:
+        _schema_ready.add(key)
+
+
+def sha256_file(path: Path) -> str:
+    if not path.is_file():
+        raise FileNotFoundError(f"Arquivo não encontrado para hash SHA-256: {path}")
+    h = hashlib.sha256()
+    with path.open("rb") as fh:
+        for chunk in iter(lambda: fh.read(65536), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def _canonical_hash(payload: dict[str, Any]) -> str:
+    raw = json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    return hashlib.sha256(raw).hexdigest()
+
+
+def register_hypothesis(payload: dict[str, Any]) -> dict[str, Any]:
+    """Registra uma hipótese de pesquisa ANTES da execução de backtests/varreduras."""
+    initialize_research_ledger_storage()
+    if not isinstance(payload, dict):
+        raise ValueError("Hipótese deve ser um objeto JSON")
+
+    symbol = str(payload.get("symbol", "")).strip().upper()
+    if symbol not in {"WIN", "WDO"}:
+        raise ValueError("symbol deve ser WIN ou WDO")
+
+    signal_family = str(payload.get("signal_family", "")).strip()
+    if not signal_family:
+        raise ValueError("signal_family obrigatório")
+
+    timeframe = str(payload.get("timeframe", "")).strip()
+    if not timeframe:
+        raise ValueError("timeframe obrigatório")
+
+    rationale = str(payload.get("economic_rationale", "")).strip()
+    if len(rationale) < 20:
+        raise ValueError("economic_rationale deve conter racional econômico explícito (>= 20 caracteres)")
+
+    pre_cost_claim = str(payload.get("pre_cost_edge_claim", "")).strip()
+    if len(pre_cost_claim) < 10:
+        raise ValueError("pre_cost_edge_claim obrigatório (>= 10 caracteres)")
+
+    horizon = payload.get("expected_horizon_bars")
+    if not isinstance(horizon, int) or isinstance(horizon, bool) or horizon <= 0:
+        raise ValueError("expected_horizon_bars deve ser inteiro positivo")
+
+    broker = str(payload.get("cost_profile_broker", "inter")).strip().lower()
+    if not broker:
+        raise ValueError("cost_profile_broker obrigatório")
+
+    dataset_sha = str(payload.get("dataset_sha256", "")).strip().lower()
+    if len(dataset_sha) < 16:
+        raise ValueError("dataset_sha256 obrigatório (mínimo 16 caracteres hex)")
+
+    seed = payload.get("seed", PRUMO_SEED_REQUIRED)
+    if not isinstance(seed, int) or isinstance(seed, bool) or seed != PRUMO_SEED_REQUIRED:
+        raise ValueError(f"seed obrigatória = {PRUMO_SEED_REQUIRED} (determinismo PRUMO)")
+
+    bounds = payload.get("parameter_bounds")
+    if not isinstance(bounds, dict) or not bounds:
+        raise ValueError("parameter_bounds deve ser objeto não vazio definindo limites a priori")
+
+    hypothesis_id = str(payload.get("hypothesis_id") or f"hyp-{uuid.uuid4().hex[:12]}").strip()
+    canonical = {
+        "hypothesis_id": hypothesis_id,
+        "symbol": symbol,
+        "signal_family": signal_family,
+        "timeframe": timeframe,
+        "economic_rationale": rationale,
+        "expected_horizon_bars": horizon,
+        "pre_cost_edge_claim": pre_cost_claim,
+        "cost_profile_broker": broker,
+        "dataset_sha256": dataset_sha,
+        "seed": seed,
+        "parameter_bounds": bounds,
+    }
+    h_hash = _canonical_hash(canonical)
+    now = datetime.now(timezone.utc).isoformat()
+
+    with connect() as db:
+        try:
+            db.execute(
+                """
+                INSERT INTO research_hypotheses(
+                  hypothesis_id, hypothesis_hash, created_at, symbol, signal_family, timeframe,
+                  economic_rationale, expected_horizon_bars, pre_cost_edge_claim,
+                  cost_profile_broker, dataset_sha256, seed, parameter_bounds_json
+                ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    hypothesis_id,
+                    h_hash,
+                    now,
+                    symbol,
+                    signal_family,
+                    timeframe,
+                    rationale,
+                    horizon,
+                    pre_cost_claim,
+                    broker,
+                    dataset_sha,
+                    seed,
+                    json.dumps(bounds, ensure_ascii=False, sort_keys=True),
+                ),
+            )
+        except sqlite3.IntegrityError as exc:
+            raise ValueError(f"Hipótese já registrada ou hash duplicado: {hypothesis_id}") from exc
+
+    return {
+        **canonical,
+        "hypothesis_hash": h_hash,
+        "created_at": now,
+        "orders_enabled": False,
+    }
+
+
+def get_hypothesis(hypothesis_id: str) -> dict[str, Any] | None:
+    initialize_research_ledger_storage()
+    with connect() as db:
+        row = db.execute(
+            "SELECT * FROM research_hypotheses WHERE hypothesis_id = ?",
+            (hypothesis_id,),
+        ).fetchone()
+    if row is None:
+        return None
+    return _row_to_hypothesis(row)
+
+
+def _row_to_hypothesis(row: sqlite3.Row) -> dict[str, Any]:
+    return {
+        "hypothesis_id": row["hypothesis_id"],
+        "hypothesis_hash": row["hypothesis_hash"],
+        "created_at": row["created_at"],
+        "symbol": row["symbol"],
+        "signal_family": row["signal_family"],
+        "timeframe": row["timeframe"],
+        "economic_rationale": row["economic_rationale"],
+        "expected_horizon_bars": row["expected_horizon_bars"],
+        "pre_cost_edge_claim": row["pre_cost_edge_claim"],
+        "cost_profile_broker": row["cost_profile_broker"],
+        "dataset_sha256": row["dataset_sha256"],
+        "seed": row["seed"],
+        "parameter_bounds": json.loads(row["parameter_bounds_json"]),
+        "orders_enabled": False,
+    }
+
+
+def list_hypotheses(symbol: str | None = None, limit: int = 100) -> dict[str, Any]:
+    initialize_research_ledger_storage()
+    clauses, args = [], []
+    if symbol:
+        clauses.append("symbol = ?")
+        args.append(symbol.upper())
+    where = ("WHERE " + " AND ".join(clauses)) if clauses else ""
+    with connect() as db:
+        rows = db.execute(
+            f"SELECT * FROM research_hypotheses {where} ORDER BY created_at DESC LIMIT ?",
+            (*args, max(1, min(int(limit), 500))),
+        ).fetchall()
+    items = [_row_to_hypothesis(r) for r in rows]
+    return {"items": items, "count": len(items), "orders_enabled": False}
+
+
+def cumulative_trial_count(symbol: str | None = None, hypothesis_id: str | None = None) -> int:
+    """Retorna o total cumulativo real de tentativas avaliadas (nunca subconta grades multi-variante)."""
+    initialize_research_ledger_storage()
+    clauses, args = [], []
+    if symbol:
+        clauses.append("symbol = ?")
+        args.append(symbol.upper())
+    if hypothesis_id:
+        clauses.append("hypothesis_id = ?")
+        args.append(hypothesis_id)
+    where = ("WHERE " + " AND ".join(clauses)) if clauses else ""
+    with connect() as db:
+        row = db.execute(
+            f"SELECT COUNT(*) AS cnt, COALESCE(MAX(cumulative_n_trials), 0) AS max_cum FROM research_trial_ledger {where}",
+            args,
+        ).fetchone()
+        return max(int(row["cnt"]), int(row["max_cum"]))
+
+
+def evaluate_trial_verdict(
+    *,
+    symbol: str,
+    costs_validated: bool,
+    net_pnl_brl: float,
+    stress_2x_net_pnl_brl: float | None,
+    oos_sample_n: int,
+    dsr: float | None,
+    min_trl_sufficient: bool,
+    cpcv_positive_rate: float | None,
+    pbo: float | None,
+    edge_decay_detected: bool,
+    regime_breakdown: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Portão fail-closed de promoção científica para pesquisa/paper (NUNCA habilita ordens reais)."""
+    blockers: list[str] = []
+    if not costs_validated:
+        blockers.append(f"Custos reais do contrato {symbol} não validados (fail-closed)")
+    if not math.isfinite(net_pnl_brl) or net_pnl_brl <= 0.0:
+        blockers.append(f"PnL líquido não positivo após custos e slippage (R$ {net_pnl_brl:.2f})")
+    if stress_2x_net_pnl_brl is None or not math.isfinite(stress_2x_net_pnl_brl) or stress_2x_net_pnl_brl <= 0.0:
+        blockers.append(
+            "Não sobrevive ao estresse de slippage 2x "
+            f"(stress_2x_net_pnl_brl={stress_2x_net_pnl_brl})"
+        )
+    if oos_sample_n < 30:
+        blockers.append(f"Amostra OOS insuficiente ({oos_sample_n} < 30)")
+    if dsr is None or not math.isfinite(dsr) or dsr < 0.95:
+        blockers.append(f"DSR abaixo de 0.95 ({dsr})")
+    if not min_trl_sufficient:
+        blockers.append("MinTRL não atingido")
+    if cpcv_positive_rate is None or not math.isfinite(cpcv_positive_rate) or cpcv_positive_rate < 0.60:
+        blockers.append(f"CPCV positive_path_rate abaixo de 0.60 ({cpcv_positive_rate})")
+    if pbo is None or not math.isfinite(pbo) or pbo >= 0.40:
+        blockers.append(f"PBO ausente ou elevado >= 0.40 ({pbo})")
+    if edge_decay_detected:
+        blockers.append("Detecção sequencial (Page-Hinkley/CUSUM) sinalizou edge decay")
+
+    if isinstance(regime_breakdown, dict):
+        vol_regimes = regime_breakdown.get("by_volatility") or {}
+        active_regimes = [
+            name for name, st in vol_regimes.items()
+            if isinstance(st, dict) and int(st.get("trades", 0)) >= 5
+        ]
+        if len(active_regimes) < 2:
+            blockers.append(f"Cobertura insuficiente de regimes de volatilidade ({len(active_regimes)} < 2 regimes com >= 5 trades)")
+        if net_pnl_brl > 0 and vol_regimes:
+            max_share = max(
+                (float(st.get("net_pnl_brl", 0.0)) / net_pnl_brl)
+                for st in vol_regimes.values()
+                if isinstance(st, dict)
+            )
+            if max_share > 0.85 and len(active_regimes) >= 2:
+                blockers.append(f"Concentração excessiva em 1 único regime de volatilidade ({max_share * 100:.1f}% > 85%)")
+
+    verdict = "AGUARDAR" if blockers else "CANDIDATO_PAPER"
+    return {
+        "verdict": verdict,
+        "approved_for_paper": verdict == "CANDIDATO_PAPER",
+        "approved_for_live": False,
+        "orders_enabled": False,
+        "blockers": blockers,
+    }
+
+
+def record_trial(payload: dict[str, Any]) -> dict[str, Any]:
+    """Registra um experimento no Trial Ledger imutável (exige hipótese pré-registrada)."""
+    initialize_research_ledger_storage()
+    if not isinstance(payload, dict):
+        raise ValueError("Payload do trial deve ser um objeto JSON")
+
+    hyp_id = str(payload.get("hypothesis_id", "")).strip()
+    if not hyp_id:
+        raise ValueError("hypothesis_id obrigatório (pré-registro exigido)")
+    hyp = get_hypothesis(hyp_id)
+    if hyp is None:
+        raise KeyError(f"Hipótese não pré-registrada: {hyp_id}")
+
+    symbol = str(payload.get("symbol") or hyp["symbol"]).strip().upper()
+    if symbol != hyp["symbol"]:
+        raise ValueError(f"symbol do trial ({symbol}) difere da hipótese pré-registrada ({hyp['symbol']})")
+
+    seed = payload.get("seed", PRUMO_SEED_REQUIRED)
+    if not isinstance(seed, int) or isinstance(seed, bool) or seed != PRUMO_SEED_REQUIRED:
+        raise ValueError(f"seed obrigatória = {PRUMO_SEED_REQUIRED}")
+
+    broker = str(payload.get("broker") or hyp["cost_profile_broker"]).strip().lower()
+    dataset_sha = str(payload.get("dataset_sha256") or hyp["dataset_sha256"]).strip().lower()
+    costs_validated = payload.get("costs_validated")
+    if type(costs_validated) is not bool:
+        raise ValueError("costs_validated deve ser booleano")
+
+    def _req_float(k: str) -> float:
+        v = payload.get(k)
+        if not isinstance(v, (int, float)) or isinstance(v, bool) or not math.isfinite(float(v)):
+            raise ValueError(f"{k} deve ser número finito")
+        return float(v)
+
+    def _opt_float(k: str) -> float | None:
+        v = payload.get(k)
+        if v is None:
+            return None
+        if not isinstance(v, (int, float)) or isinstance(v, bool) or not math.isfinite(float(v)):
+            raise ValueError(f"{k} inválido")
+        return float(v)
+
+    gross_pnl = _req_float("gross_pnl_brl")
+    total_fees = _req_float("total_fees_brl")
+    net_pnl = _req_float("net_pnl_brl")
+    stress_2x = _opt_float("stress_2x_net_pnl_brl")
+
+    trades_count = payload.get("trades_count", 0)
+    oos_sample_n = payload.get("oos_sample_n", 0)
+    if not isinstance(trades_count, int) or isinstance(trades_count, bool) or trades_count < 0:
+        raise ValueError("trades_count deve ser inteiro >= 0")
+    if not isinstance(oos_sample_n, int) or isinstance(oos_sample_n, bool) or oos_sample_n < 0:
+        raise ValueError("oos_sample_n deve ser inteiro >= 0")
+
+    sharpe = _opt_float("sharpe")
+    psr = _opt_float("psr")
+    dsr = _opt_float("dsr")
+    min_trl = payload.get("min_trl")
+    if min_trl is not None and (not isinstance(min_trl, int) or isinstance(min_trl, bool) or min_trl < 0):
+        raise ValueError("min_trl inválido")
+    min_trl_sufficient = bool(payload.get("min_trl_sufficient", False))
+    cpcv_pos = _opt_float("cpcv_positive_rate")
+    pbo = _opt_float("pbo")
+    edge_decay = bool(payload.get("edge_decay_detected", False))
+    regime_breakdown = payload.get("regime_breakdown") or {}
+    params = payload.get("params") or {}
+
+    gate = evaluate_trial_verdict(
+        symbol=symbol,
+        costs_validated=costs_validated,
+        net_pnl_brl=net_pnl,
+        stress_2x_net_pnl_brl=stress_2x,
+        oos_sample_n=oos_sample_n,
+        dsr=dsr,
+        min_trl_sufficient=min_trl_sufficient,
+        cpcv_positive_rate=cpcv_pos,
+        pbo=pbo,
+        edge_decay_detected=edge_decay,
+        regime_breakdown=regime_breakdown,
+    )
+
+    trial_id = str(payload.get("trial_id") or f"trl-{uuid.uuid4().hex[:14]}").strip()
+    now = datetime.now(timezone.utc).isoformat()
+
+    with connect() as db:
+        prev_row = db.execute(
+            "SELECT COUNT(*) AS cnt, COALESCE(MAX(cumulative_n_trials), 0) AS max_cum FROM research_trial_ledger WHERE symbol = ?",
+            (symbol,),
+        ).fetchone()
+        prev_count = max(int(prev_row["cnt"]), int(prev_row["max_cum"]))
+        cum_n = max(prev_count + 1, int(payload.get("cumulative_n_trials") or (prev_count + 1)))
+        try:
+            db.execute(
+                """
+                INSERT INTO research_trial_ledger(
+                  trial_id, hypothesis_id, hypothesis_hash, created_at, symbol, broker,
+                  dataset_sha256, seed, cumulative_n_trials, costs_validated,
+                  gross_pnl_brl, total_fees_brl, net_pnl_brl, stress_2x_net_pnl_brl,
+                  trades_count, oos_sample_n, sharpe, psr, dsr, min_trl, min_trl_sufficient,
+                  cpcv_positive_rate, pbo, edge_decay_detected, verdict, orders_enabled,
+                  params_json, regime_breakdown_json, blockers_json
+                ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,?,?,?)
+                """,
+                (
+                    trial_id,
+                    hyp_id,
+                    hyp["hypothesis_hash"],
+                    now,
+                    symbol,
+                    broker,
+                    dataset_sha,
+                    seed,
+                    cum_n,
+                    1 if costs_validated else 0,
+                    round(gross_pnl, 4),
+                    round(total_fees, 4),
+                    round(net_pnl, 4),
+                    round(stress_2x, 4) if stress_2x is not None else None,
+                    trades_count,
+                    oos_sample_n,
+                    round(sharpe, 6) if sharpe is not None else None,
+                    round(psr, 6) if psr is not None else None,
+                    round(dsr, 6) if dsr is not None else None,
+                    min_trl,
+                    1 if min_trl_sufficient else 0,
+                    round(cpcv_pos, 4) if cpcv_pos is not None else None,
+                    round(pbo, 4) if pbo is not None else None,
+                    1 if edge_decay else 0,
+                    gate["verdict"],
+                    json.dumps(params, ensure_ascii=False, sort_keys=True),
+                    json.dumps(regime_breakdown, ensure_ascii=False, sort_keys=True),
+                    json.dumps(gate["blockers"], ensure_ascii=False),
+                ),
+            )
+        except sqlite3.IntegrityError as exc:
+            raise ValueError(f"trial_id duplicado: {trial_id}") from exc
+
+    return {
+        "trial_id": trial_id,
+        "hypothesis_id": hyp_id,
+        "hypothesis_hash": hyp["hypothesis_hash"],
+        "created_at": now,
+        "symbol": symbol,
+        "cumulative_n_trials": cum_n,
+        "verdict": gate["verdict"],
+        "approved_for_paper": gate["approved_for_paper"],
+        "approved_for_live": False,
+        "blockers": gate["blockers"],
+        "orders_enabled": False,
+    }
+
+
+def list_trials(symbol: str | None = None, hypothesis_id: str | None = None, limit: int = 100) -> dict[str, Any]:
+    initialize_research_ledger_storage()
+    clauses, args = [], []
+    if symbol:
+        clauses.append("symbol = ?")
+        args.append(symbol.upper())
+    if hypothesis_id:
+        clauses.append("hypothesis_id = ?")
+        args.append(hypothesis_id)
+    where = ("WHERE " + " AND ".join(clauses)) if clauses else ""
+    with connect() as db:
+        rows = db.execute(
+            f"SELECT * FROM research_trial_ledger {where} ORDER BY seq_id DESC LIMIT ?",
+            (*args, max(1, min(int(limit), 500))),
+        ).fetchall()
+        total = int(db.execute(f"SELECT COUNT(*) FROM research_trial_ledger {where}", args).fetchone()[0])
+
+    items = [
+        {
+            "seq_id": r["seq_id"],
+            "trial_id": r["trial_id"],
+            "hypothesis_id": r["hypothesis_id"],
+            "hypothesis_hash": r["hypothesis_hash"],
+            "created_at": r["created_at"],
+            "symbol": r["symbol"],
+            "broker": r["broker"],
+            "dataset_sha256": r["dataset_sha256"],
+            "seed": r["seed"],
+            "cumulative_n_trials": r["cumulative_n_trials"],
+            "costs_validated": bool(r["costs_validated"]),
+            "gross_pnl_brl": r["gross_pnl_brl"],
+            "total_fees_brl": r["total_fees_brl"],
+            "net_pnl_brl": r["net_pnl_brl"],
+            "stress_2x_net_pnl_brl": r["stress_2x_net_pnl_brl"],
+            "trades_count": r["trades_count"],
+            "oos_sample_n": r["oos_sample_n"],
+            "sharpe": r["sharpe"],
+            "psr": r["psr"],
+            "dsr": r["dsr"],
+            "min_trl": r["min_trl"],
+            "min_trl_sufficient": bool(r["min_trl_sufficient"]),
+            "cpcv_positive_rate": r["cpcv_positive_rate"],
+            "pbo": r["pbo"],
+            "edge_decay_detected": bool(r["edge_decay_detected"]),
+            "verdict": r["verdict"],
+            "params": json.loads(r["params_json"]),
+            "regime_breakdown": json.loads(r["regime_breakdown_json"]),
+            "blockers": json.loads(r["blockers_json"]),
+            "orders_enabled": False,
+        }
+        for r in rows
+    ]
+    return {
+        "items": items,
+        "count": len(items),
+        "total_trials": total,
+        "orders_enabled": False,
+    }
+
+
+# ---------------------------------------------------------------------------
+# Classificação causal de regimes de mercado e decomposição por regime
+# ---------------------------------------------------------------------------
+def _session_bucket(ts: str) -> str:
+    if len(ts) < 16:
+        return "EXTENDED_OTHER"
+    hhmm = ts[11:16]
+    if "09:00" <= hhmm < "12:00":
+        return "MORNING_0900_1200"
+    if "12:00" <= hhmm <= "16:30":
+        return "AFTERNOON_1200_1630"
+    return "EXTENDED_OTHER"
+
+
+def _win_expiry_day(year: int, month: int) -> datetime | None:
+    """Quarta-feira mais próxima do dia 15 nos meses pares (regra oficial B3 para WIN)."""
+    if month % 2 != 0:
+        return None
+    mid = datetime(year, month, 15, tzinfo=BRT)
+    # weekday(): Seg=0, Ter=1, Qua=2, Qui=3, Sex=4, Sab=5, Dom=6
+    best: datetime | None = None
+    best_dist = 99
+    for delta in range(-3, 4):
+        cand = mid + timedelta(days=delta)
+        if cand.weekday() == 2 and abs(delta) < best_dist:
+            best = cand
+            best_dist = abs(delta)
+    return best
+
+
+def _wdo_expiry_day(year: int, month: int) -> datetime:
+    """Primeiro dia útil do mês (regra oficial B3 para WDO; aproximação dias úteis seg-sex)."""
+    first = datetime(year, month, 1, tzinfo=BRT)
+    while first.weekday() >= 5:
+        first += timedelta(days=1)
+    return first
+
+
+def is_near_b3_expiry(ts: str, symbol: str = "WIN", window_days: int = 2) -> str:
+    """Classifica se a data está na janela de vencimento/rolagem B3 (<= window_days do vencimento)."""
+    if len(ts) < 10:
+        return "REGULAR_DAY"
+    try:
+        dt = datetime.fromisoformat(ts[:10]).replace(tzinfo=BRT)
+    except ValueError:
+        return "REGULAR_DAY"
+    sym = symbol.upper()
+    candidates: list[datetime] = []
+    if sym == "WIN":
+        for m_off in (-1, 0, 1):
+            y = dt.year + ((dt.month - 1 + m_off) // 12)
+            m = ((dt.month - 1 + m_off) % 12) + 1
+            exp = _win_expiry_day(y, m)
+            if exp is not None:
+                candidates.append(exp)
+    else:
+        for m_off in (0, 1):
+            y = dt.year + ((dt.month - 1 + m_off) // 12)
+            m = ((dt.month - 1 + m_off) % 12) + 1
+            candidates.append(_wdo_expiry_day(y, m))
+    for exp in candidates:
+        if abs((dt - exp).days) <= window_days:
+            return "NEAR_EXPIRY"
+    return "REGULAR_DAY"
+
+
+def classify_bar_regimes(
+    bars: list[dict[str, Any]],
+    atr_window: int = 14,
+    vol_lookback: int = 120,
+    er_window: int = 20,
+    symbol: str = "WIN",
+) -> list[dict[str, str]]:
+    """Classifica cada barra de forma estritamente CAUSAL (sem look-ahead) em 4 dimensões de regime."""
+    n = len(bars)
+    if n == 0:
+        return []
+    closes = [float(b["close"]) for b in bars]
+    trs: list[float] = [float(bars[0]["high"]) - float(bars[0]["low"])]
+    for i in range(1, n):
+        hi, lo, prev_c = float(bars[i]["high"]), float(bars[i]["low"]), closes[i - 1]
+        trs.append(max(hi - lo, abs(hi - prev_c), abs(lo - prev_c)))
+
+    atr_pcts: list[float] = []
+    regimes: list[dict[str, str]] = []
+    for i in range(n):
+        start_atr = max(0, i - atr_window + 1)
+        atr_val = sum(trs[start_atr : i + 1]) / (i - start_atr + 1)
+        cur_atr_pct = (atr_val / max(1e-9, closes[i])) * 100.0
+        atr_pcts.append(cur_atr_pct)
+
+        # Quantis causais sobre histórico passado até a barra i
+        hist_start = max(0, i - vol_lookback + 1)
+        hist = sorted(atr_pcts[hist_start : i + 1])
+        if len(hist) < 10:
+            vol_regime = "NORMAL_VOL"
+        else:
+            q33 = hist[int(0.33 * (len(hist) - 1))]
+            q66 = hist[int(0.66 * (len(hist) - 1))]
+            if cur_atr_pct <= q33:
+                vol_regime = "LOW_VOL"
+            elif cur_atr_pct >= q66:
+                vol_regime = "HIGH_VOL"
+            else:
+                vol_regime = "NORMAL_VOL"
+
+        # Kaufman Efficiency Ratio causal (0 = lateralidade pura, 1 = tendência pura)
+        if i < er_window:
+            trend_regime = "RANGE"
+        else:
+            net_move = abs(closes[i] - closes[i - er_window])
+            path_sum = sum(abs(closes[k] - closes[k - 1]) for k in range(i - er_window + 1, i + 1))
+            er = (net_move / path_sum) if path_sum > 1e-12 else 0.0
+            trend_regime = "TREND" if er >= 0.30 else "RANGE"
+
+        ts = str(bars[i].get("timestamp", ""))
+        regimes.append({
+            "volatility": vol_regime,
+            "structure": trend_regime,
+            "session": _session_bucket(ts),
+            "expiry": is_near_b3_expiry(ts, symbol=symbol),
+        })
+    return regimes
+
+
+def decompose_trades_by_regime(
+    bars: list[dict[str, Any]],
+    trades: list[dict[str, Any]],
+    regimes: list[dict[str, str]] | None = None,
+    symbol: str = "WIN",
+) -> dict[str, Any]:
+    """Decompõe performance líquida e bruta de trades por volatilidade, estrutura, janela e vencimento B3."""
+    tags = regimes if regimes is not None else classify_bar_regimes(bars, symbol=symbol)
+    dims = ("volatility", "structure", "session", "expiry")
+    buckets: dict[str, dict[str, list[dict[str, Any]]]] = {d: {} for d in dims}
+
+    for tr in trades:
+        idx = int(tr.get("entry_index", 0))
+        if 0 <= idx < len(tags):
+            tag = tags[idx]
+        else:
+            tag = {"volatility": "UNKNOWN", "structure": "UNKNOWN", "session": "UNKNOWN", "expiry": "UNKNOWN"}
+        for d in dims:
+            buckets[d].setdefault(tag.get(d, "UNKNOWN"), []).append(tr)
+
+    def _summarize(group: list[dict[str, Any]]) -> dict[str, Any]:
+        cnt = len(group)
+        if cnt == 0:
+            return {"trades": 0, "win_rate": 0.0, "gross_pnl_brl": 0.0, "fees_brl": 0.0, "net_pnl_brl": 0.0, "profit_factor": 0.0}
+        wins = sum(1 for t in group if float(t.get("net_pnl", 0.0)) > 0.0)
+        gross_sum = sum(float(t.get("gross_pnl", 0.0)) for t in group)
+        fees_sum = sum(float(t.get("fees", 0.0)) for t in group)
+        net_sum = sum(float(t.get("net_pnl", 0.0)) for t in group)
+        gp = sum(float(t.get("net_pnl", 0.0)) for t in group if float(t.get("net_pnl", 0.0)) > 0.0)
+        gl = abs(sum(float(t.get("net_pnl", 0.0)) for t in group if float(t.get("net_pnl", 0.0)) < 0.0))
+        pf = round(gp / gl, 4) if gl > 0 else (None if gp > 0 else 0.0)
+        return {
+            "trades": cnt,
+            "win_rate": round(wins / cnt, 4),
+            "gross_pnl_brl": round(gross_sum, 2),
+            "fees_brl": round(fees_sum, 2),
+            "net_pnl_brl": round(net_sum, 2),
+            "profit_factor": pf,
+        }
+
+    return {
+        "by_volatility": {k: _summarize(v) for k, v in sorted(buckets["volatility"].items())},
+        "by_structure": {k: _summarize(v) for k, v in sorted(buckets["structure"].items())},
+        "by_session": {k: _summarize(v) for k, v in sorted(buckets["session"].items())},
+        "by_expiry": {k: _summarize(v) for k, v in sorted(buckets["expiry"].items())},
+        "orders_enabled": False,
+    }
+
+
+# ---------------------------------------------------------------------------
+# Estágio 1 do Manifesto: Filtro Rápido de Sinal Bruto por Horizonte & Reamostragem Causal por Pregão
+# ---------------------------------------------------------------------------
+def resample_ohlcv_by_session(
+    bars_1m: list[dict[str, Any]],
+    timeframe_minutes: int,
+    symbol: str = "WIN",
+) -> list[dict[str, Any]]:
+    """Reamostra barras 1m em blocos temporais exatos de N minutos DENTRO de cada pregão B3 (zero vazamento entre dias)."""
+    if timeframe_minutes < 1:
+        raise ValueError("timeframe_minutes deve ser >= 1")
+    sym = symbol.upper()
+    close_limit_hhmm = "18:25" if sym == "WIN" else "18:30"
+
+    buckets: dict[tuple[str, str], list[dict[str, Any]]] = {}
+    order_keys: list[tuple[str, str]] = []
+    for b in bars_1m:
+        ts_raw = str(b.get("timestamp", "")).strip()
+        if not ts_raw:
+            continue
+        try:
+            dt = datetime.fromisoformat(ts_raw.replace("Z", "+00:00"))
+            dt = dt.replace(tzinfo=BRT) if dt.tzinfo is None else dt.astimezone(BRT)
+        except ValueError:
+            continue
+        hhmm = dt.strftime("%H:%M")
+        if not ("09:00" <= hhmm <= close_limit_hhmm):
+            continue
+        floored_min = (dt.minute // timeframe_minutes) * timeframe_minutes
+        bucket_dt = dt.replace(minute=floored_min, second=0, microsecond=0)
+        key = (dt.date().isoformat(), bucket_dt.isoformat())
+        if key not in buckets:
+            buckets[key] = []
+            order_keys.append(key)
+        buckets[key].append(b)
+
+    out: list[dict[str, Any]] = []
+    for key in order_keys:
+        chunk = buckets[key]
+        o = float(chunk[0]["open"])
+        c = float(chunk[-1]["close"])
+        h = max(float(x["high"]) for x in chunk)
+        lo = min(float(x["low"]) for x in chunk)
+        vol = sum(float(x.get("volume", 0.0) or 0.0) for x in chunk)
+        vol_pct = round(min(0.25, ((h - lo) / max(1e-9, c)) * 100.0), 6)
+        out.append({
+            "timestamp": key[1],
+            "open": o,
+            "high": h,
+            "low": lo,
+            "close": c,
+            "volume": round(vol, 2),
+            "volatility_pct": vol_pct,
+        })
+    return out
+
+
+def evaluate_raw_signal_horizons(
+    bars: list[dict[str, Any]],
+    signals: list[dict[str, Any]],
+    *,
+    bar_minutes: int = 5,
+    horizons_minutes: tuple[int, ...] = (5, 15, 60),
+    point_value_brl: float = 0.20,
+) -> dict[str, Any]:
+    """Estágio 1 (Manifesto): mede retorno bruto direcional por horizonte (pré-custo) no mesmo pregão."""
+    n = len(bars)
+    out: dict[str, Any] = {}
+    for h_min in horizons_minutes:
+        step = max(1, int(round(h_min / max(1, bar_minutes))))
+        pts_list: list[float] = []
+        for s in signals:
+            idx = s.get("bar_index")
+            side = s.get("side")
+            if not isinstance(idx, int) or side not in {"compra", "venda"}:
+                continue
+            entry_idx = idx + 1
+            exit_idx = entry_idx + step - 1
+            if entry_idx >= n or exit_idx >= n:
+                continue
+            # Mantém avaliação dentro do mesmo pregão (evita distorção de gap overnight)
+            if str(bars[entry_idx].get("timestamp", ""))[:10] != str(bars[exit_idx].get("timestamp", ""))[:10]:
+                continue
+            entry_px = float(bars[entry_idx]["open"])
+            exit_px = float(bars[exit_idx]["close"])
+            direction = 1.0 if side == "compra" else -1.0
+            pts_list.append((exit_px - entry_px) * direction)
+
+        cnt = len(pts_list)
+        if cnt == 0:
+            out[f"{h_min}m"] = {"sample": 0, "mean_pts": 0.0, "mean_brl": 0.0, "hit_rate": 0.0, "t_stat": 0.0}
+            continue
+        mean_pts = statistics.fmean(pts_list)
+        std_pts = statistics.stdev(pts_list) if cnt >= 2 else 0.0
+        t_stat = (mean_pts / (std_pts / math.sqrt(cnt))) if std_pts > 1e-12 else 0.0
+        hits = sum(1 for p in pts_list if p > 0.0)
+        out[f"{h_min}m"] = {
+            "sample": cnt,
+            "mean_pts": round(mean_pts, 4),
+            "mean_brl": round(mean_pts * point_value_brl, 4),
+            "hit_rate": round(hits / cnt, 4),
+            "t_stat": round(t_stat, 4),
+        }
+    return {"bar_minutes": bar_minutes, "horizons": out, "orders_enabled": False}
+
+
+# ---------------------------------------------------------------------------
+# Auditoria de higiene de dados OHLCV (WIN / WDO)
+# ---------------------------------------------------------------------------
+def audit_csv_hygiene(
+    csv_path: Path,
+    symbol: str,
+    intraday_jump_warn_pts: float | None = None,
+    session_gap_warn_pts: float | None = None,
+) -> dict[str, Any]:
+    """Audita integridade temporal, duplicatas, OHLC e gaps de um CSV histórico (somente leitura)."""
+    sym = symbol.upper()
+    if sym not in {"WIN", "WDO"}:
+        raise ValueError("symbol deve ser WIN ou WDO")
+    jump_thr = intraday_jump_warn_pts if intraday_jump_warn_pts is not None else (1500.0 if sym == "WIN" else 80.0)
+    gap_thr = session_gap_warn_pts if session_gap_warn_pts is not None else (2500.0 if sym == "WIN" else 150.0)
+
+    digest = sha256_file(csv_path)
+    raw_rows = 0
+    invalid_rows = 0
+    ohlc_violations = 0
+    duplicate_ts = 0
+    out_of_order_ts = 0
+    by_ts: dict[datetime, dict[str, float]] = {}
+    prev_raw_dt: datetime | None = None
+
+    with csv_path.open("r", encoding="utf-8-sig", newline="") as fh:
+        sample = fh.read(2048)
+        fh.seek(0)
+        delim = ";" if sample.count(";") > sample.count(",") else ","
+        reader = csv.DictReader(fh, delimiter=delim)
+        for row in reader:
+            raw_rows += 1
+            lowered = {k.strip().lower(): (v or "").strip() for k, v in row.items() if k}
+            ts_raw = lowered.get("timestamp") or lowered.get("datetime") or lowered.get("time") or lowered.get("date") or ""
+            if not ts_raw:
+                invalid_rows += 1
+                continue
+            try:
+                dt = datetime.fromisoformat(ts_raw.replace("Z", "+00:00"))
+                dt = dt.replace(tzinfo=BRT) if dt.tzinfo is None else dt.astimezone(BRT)
+                c = float((lowered.get("close") or lowered.get("fechamento") or "").replace(",", "."))
+                o = float((lowered.get("open") or lowered.get("abertura") or str(c)).replace(",", "."))
+                h = float((lowered.get("high") or lowered.get("maxima") or str(max(o, c))).replace(",", "."))
+                lo = float((lowered.get("low") or lowered.get("minima") or str(min(o, c))).replace(",", "."))
+                vol = float((lowered.get("volume") or "0").replace(",", "."))
+            except (ValueError, TypeError):
+                invalid_rows += 1
+                continue
+            if not all(math.isfinite(x) for x in (o, h, lo, c, vol)) or min(o, h, lo, c) <= 0:
+                invalid_rows += 1
+                continue
+            if h < max(o, c, lo) or lo > min(o, c, h):
+                ohlc_violations += 1
+            if prev_raw_dt is not None and dt < prev_raw_dt:
+                out_of_order_ts += 1
+            prev_raw_dt = dt
+            if dt in by_ts:
+                duplicate_ts += 1
+            by_ts[dt] = {"open": o, "high": h, "low": lo, "close": c, "volume": vol}
+
+    ordered = sorted(by_ts.keys())
+    sessions = sorted({d.date().isoformat() for d in ordered})
+    intraday_jumps: list[dict[str, Any]] = []
+    session_gaps: list[dict[str, Any]] = []
+    for i in range(1, len(ordered)):
+        d0, d1 = ordered[i - 1], ordered[i]
+        diff = abs(by_ts[d1]["close"] - by_ts[d0]["close"])
+        if d1.date() == d0.date():
+            if diff >= jump_thr:
+                intraday_jumps.append({
+                    "ts_prev": d0.isoformat(),
+                    "ts_curr": d1.isoformat(),
+                    "abs_pts": round(diff, 2),
+                })
+        elif diff >= gap_thr:
+            session_gaps.append({
+                "date_prev": d0.date().isoformat(),
+                "date_curr": d1.date().isoformat(),
+                "abs_pts": round(diff, 2),
+            })
+
+    median_step_min: float | None = None
+    intraday_deltas = [
+        (ordered[i] - ordered[i - 1]).total_seconds() / 60.0
+        for i in range(1, len(ordered))
+        if ordered[i].date() == ordered[i - 1].date()
+    ]
+    if intraday_deltas:
+        median_step_min = round(statistics.median(intraday_deltas), 2)
+
+    return {
+        "symbol": sym,
+        "csv_path": str(csv_path),
+        "dataset_sha256": digest,
+        "raw_rows": raw_rows,
+        "valid_unique_bars": len(ordered),
+        "invalid_rows": invalid_rows,
+        "duplicate_timestamps": duplicate_ts,
+        "out_of_order_timestamps": out_of_order_ts,
+        "ohlc_violations": ohlc_violations,
+        "total_sessions": len(sessions),
+        "first_session": sessions[0] if sessions else None,
+        "last_session": sessions[-1] if sessions else None,
+        "median_intraday_step_minutes": median_step_min,
+        "intraday_jump_threshold_pts": jump_thr,
+        "intraday_jumps_count": len(intraday_jumps),
+        "intraday_jumps_sample": intraday_jumps[:10],
+        "session_gap_threshold_pts": gap_thr,
+        "session_gaps_count": len(session_gaps),
+        "session_gaps_sample": session_gaps[:10],
+        "hygiene_ok": invalid_rows == 0 and ohlc_violations == 0 and len(ordered) >= 30,
+        "orders_enabled": False,
+    }

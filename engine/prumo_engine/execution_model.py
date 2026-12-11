@@ -241,31 +241,46 @@ def run_unified_backtest(
         exit_ref = float(bars[exit_idx]["close"])
         exit_reason = "timeout"
 
+        raw_be_r = sig.get("breakeven_r")
+        be_r: float | None = None
+        if isinstance(raw_be_r, (int, float)) and not isinstance(raw_be_r, bool) and math.isfinite(float(raw_be_r)) and float(raw_be_r) > 0:
+            be_r = float(raw_be_r)
+        initial_risk = abs(entry_price - stop_price)
+        active_stop = stop_price
+        breakeven_armed = False
+
         for j in range(entry_idx, exit_idx + 1):
             b = bars[j]
             op, hi, lo = float(b["open"]), float(b["high"]), float(b["low"])
             # Stop com gap: se a abertura ja rompe o stop contra a posicao, sai na abertura.
             # Regra conservadora: se stop e alvo tocarem na mesma barra, assume stop.
+            # Breakeven causal: so arma o novo stop para a PROXIMA barra apos checar o stop atual.
             if side == "compra":
-                if op <= stop_price:
-                    exit_idx, exit_ref, exit_reason = j, op, "stop_gap"
+                if op <= active_stop:
+                    exit_idx, exit_ref, exit_reason = j, op, ("breakeven_gap" if breakeven_armed else "stop_gap")
                     break
-                if lo <= stop_price:
-                    exit_idx, exit_ref, exit_reason = j, stop_price, "stop"
+                if lo <= active_stop:
+                    exit_idx, exit_ref, exit_reason = j, active_stop, ("breakeven" if breakeven_armed else "stop")
                     break
                 if hi >= target_price:
                     exit_idx, exit_ref, exit_reason = j, target_price, "target"
                     break
+                if be_r is not None and not breakeven_armed and hi >= entry_price + (be_r * initial_risk):
+                    active_stop = round_to_tick(entry_price, spec.tick_size)
+                    breakeven_armed = True
             else:
-                if op >= stop_price:
-                    exit_idx, exit_ref, exit_reason = j, op, "stop_gap"
+                if op >= active_stop:
+                    exit_idx, exit_ref, exit_reason = j, op, ("breakeven_gap" if breakeven_armed else "stop_gap")
                     break
-                if hi >= stop_price:
-                    exit_idx, exit_ref, exit_reason = j, stop_price, "stop"
+                if hi >= active_stop:
+                    exit_idx, exit_ref, exit_reason = j, active_stop, ("breakeven" if breakeven_armed else "stop")
                     break
                 if lo <= target_price:
                     exit_idx, exit_ref, exit_reason = j, target_price, "target"
                     break
+                if be_r is not None and not breakeven_armed and lo <= entry_price - (be_r * initial_risk):
+                    active_stop = round_to_tick(entry_price, spec.tick_size)
+                    breakeven_armed = True
 
         exit_vol = float(bars[exit_idx].get("volatility_pct", vol_pct))
         slip_out = estimate_slippage_points(spread_ticks, exit_vol, spec.tick_size, exit_ref)
@@ -312,3 +327,41 @@ def run_unified_backtest(
         "returns": [round(t["net_pnl"] / initial_capital, 8) for t in trades],
         "trades": trades,
     }
+
+
+def adapt_orb15_signals_for_backtest(
+    bars: list[dict[str, Any]],
+    orb_signals: list[dict[str, Any]],
+    tick_size: float = 5.0,
+) -> list[dict[str, Any]]:
+    """Converte sinais ORB15_VWAP_VOL_BE1R (`index`, `BUY/SELL`, `stop_pts`, `target_pts`) para o contrato de `run_unified_backtest`."""
+    adapted: list[dict[str, Any]] = []
+    n = len(bars)
+    for sig in orb_signals:
+        idx = sig.get("index")
+        if not isinstance(idx, int) or not (0 <= idx < n - 1):
+            continue
+        raw_side = str(sig.get("side", "")).upper()
+        if raw_side == "BUY":
+            side = "compra"
+            ref_close = float(bars[idx]["close"])
+            stop_price = round_to_tick(ref_close - float(sig["stop_pts"]), tick_size)
+            target_price = round_to_tick(ref_close + float(sig["target_pts"]), tick_size)
+        elif raw_side == "SELL":
+            side = "venda"
+            ref_close = float(bars[idx]["close"])
+            stop_price = round_to_tick(ref_close + float(sig["stop_pts"]), tick_size)
+            target_price = round_to_tick(ref_close - float(sig["target_pts"]), tick_size)
+        else:
+            continue
+        item: dict[str, Any] = {
+            "bar_index": idx,
+            "side": side,
+            "stop_price": stop_price,
+            "target_price": target_price,
+            "source": str(sig.get("strategy", "ORB15_VWAP_VOL_BE1R")),
+        }
+        if sig.get("breakeven_r") is not None:
+            item["breakeven_r"] = float(sig["breakeven_r"])
+        adapted.append(item)
+    return adapted

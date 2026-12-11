@@ -78,3 +78,72 @@
 - `fail_closed=true` confirmado e reforçado em overrides de custo e pesquisa contínua.
 - `PRUMO_SEED=42` confirmado; `config/original-parameters.json` intacto (SHA-256 validado).
 - Branch `main` permanece intocada em `e863f46`.
+
+
+---
+
+## Atualização Constitucional — Registro do MANIFESTO PRUMO QUANT Oficial
+
+- **Data e horário:** 2026-12-11 05:42 (America/Sao_Paulo, UTC-03:00)
+- **Branch atual:** `dev/quant-autonomo-v081` (base `main` intocada em `e863f46`; último commit de código `e15d06f`)
+- **Ação executada:** Novas implementações e experimentos suspensos temporariamente conforme diretiva prioritária; nenhum código foi alterado nesta etapa.
+- **Comparação com a versão anterior:** O arquivo anterior (`MANIFESTO_PRUMO_QUANT.md`, 28 linhas / 2.684 bytes) era uma versão resumida anterior (3 seções: Princípios, 5 Estágios resumidos e 7 Adições). Backup salvo em `C:\Users\msimc\.gemini\antigravity-cli\brain\1dbc4361-adc8-4127-940f-d6f802e4a056\scratch\backup_manifesto_20261211\MANIFESTO_PRUMO_QUANT.prev.md`.
+- **Arquivo oficial gravado:** `C:\Projetos\prumo\MANIFESTO_PRUMO_QUANT.md`
+  - **Tamanho:** `10.116 bytes` (`78` linhas)
+  - **SHA-256:** `1c0ce1a82c090310649a79c82501adf506dcd1100e5909e42cba4fbfef65904f`
+  - **Releitura verificada:** 100% fiel ao texto integral recebido nesta sessão.
+- **Instruções permanentes do agente (Antigravity):** Criado `C:\Projetos\prumo\AGENTS.md` (formato de regra permanente descoberto automaticamente pelo Antigravity) subordinando toda atividade ao `MANIFESTO_PRUMO_QUANT.md` e exigindo interrupção + documentação de conflitos.
+- **Conferência de seções (ALERTA):** O texto recebido nesta sessão contém **5 seções principais** (`## 1` a `## 5`, mais 5 estágios em `###`). O item 8 da instrução menciona conferir se todas as **seis seções** estão presentes — **a Seção 6 não constava no texto colado**. Aguardando confirmação do proprietário (ou envio da Seção 6, se existir na versão completa) antes de retomar os ciclos autônomos de código e pesquisa.
+- **Preservação de trabalho anterior:** Todos os commits, a branch `dev/quant-autonomo-v081`, o módulo `research_ledger.py` + testes/campanha do Ciclo 2/3 em andamento no working tree, os backups e todos os arquivos em `data/` foram integralmente preservados.
+- **Confirmação das travas de segurança:** `PRUMO_SEED=42`, `PYTHONHASHSEED=42`, `fail_closed=true`, `orders_enabled=false`, `entry_permitted=false` e `main` intocada.
+
+
+---
+
+## Ciclo 2 — Manifesto Oficial Confirmado, Research Ledger Imutável, Regimes B3 e Safety Invariant Suite
+
+- **Data e horário:** 2026-12-11 05:48 (America/Sao_Paulo, UTC-03:00)
+- **Branch de desenvolvimento:** `dev/quant-autonomo-v081`
+- **Commit de origem:** `e15d06f` (`main` permanece intocada em `e863f46`)
+- **Commit resultante:** *(registrado no commit deste ciclo em `dev/quant-autonomo-v081`)*
+- **Manifesto oficial confirmado:** 5 seções numeradas (`10.116 bytes`, SHA-256 `1c0ce1a82c090310649a79c82501adf506dcd1100e5909e42cba4fbfef65904f`), sem alterações após aprovação do proprietário.
+
+### Arquivos Criados, Modificados e Excluídos
+- **Criados:**
+  - `AGENTS.md` (instruções permanentes do agente subordinadas ao `MANIFESTO_PRUMO_QUANT.md`)
+  - `engine/prumo_engine/research_ledger.py` (Pré-registro SHA-256 imutável, Trial Ledger append-only protegido por triggers SQLite, `cumulative_trial_count`, Filtro de Sinal Bruto por Horizonte Estágio 1, reamostragem causal por pregão B3 `resample_ohlcv_by_session`, classificação causal de 4 regimes incluindo vencimento B3 e auditor de higiene OHLCV)
+  - `engine/tests/test_research_ledger_and_regimes.py` (6 testes: imutabilidade SQLite, portão fail-closed, causalidade sem look-ahead de regimes, breakeven 1R causal + adaptador ORB15, API HTTP de governança, reamostragem por pregão e vencimento B3)
+  - `engine/tests/test_safety_invariant_suite.py` (6 suítes negativas obrigatórias da Seção 5 do Manifesto exigindo `AGUARDAR` em 100% dos vetores de ataque)
+- **Modificados:**
+  - `MANIFESTO_PRUMO_QUANT.md` (atualizado com o texto integral oficial aprovado)
+  - `engine/prumo_engine/execution_model.py` (suporte causal a `breakeven_r` sem look-ahead intrabarra + `adapt_orb15_signals_for_backtest`)
+  - `engine/prumo_engine/server.py` (rotas autenticadas `GET/POST /api/v1/research/hypotheses`, `GET /api/v1/research/ledger` e `POST /api/v1/research/ledger/trials`)
+  - `RELATORIO_EVOLUCAO_PRUMO.md`
+- **Excluídos:** Nenhum.
+
+### Problemas Encontrados e Resolvidos
+1. Ausência de camada persistente e imutável de **Pré-registro de Hipóteses** e **Trial Ledger** em SQLite com contabilização cumulativa de `n_trials` para impedir *p-hacking* e manter o DSR honesto.
+2. Falta de filtro formal de **Estágio 1 (sinal bruto por horizonte `1/5/15/60` min)** e reamostragem causal confinada ao pregão B3 (`09:00-18:25` WIN / `09:00-18:30` WDO) sem misturar fronteiras de dias.
+3. Ausência de `breakeven_r` causal e adaptador `ORB15_VWAP_VOL_BE1R` em `execution_model.py`.
+4. Necessidade de suíte formal **`Safety Invariant Suite`** cobrindo todos os 6 vetores negativos especificados na Seção 5 do Manifesto.
+
+### Testes Executados e Resultados
+- **Python `pytest -v engine/tests`:** **124 / 124 APROVADOS** (20,76 s; +12 novos testes vs. Ciclo 1).
+- **Safety Invariant Suite (`test_safety_invariant_suite.py`):** **6 / 6 APROVADOS** (`AGUARDAR` / bloqueio em 100% dos cenários negativos).
+
+### Dependências Adicionadas
+- Nenhuma (100% stdlib Python + SQLite nativo, custo zero e memória mínima para 8 GB RAM).
+
+### Experimentos Realizados
+- Preparação de infraestrutura científica e identificação de que `data/WINFUT_5min_clean.csv` e `data/WDOFUT_5min_clean.csv` contêm apenas `timestamp,close`, enquanto `data/WINFUT_1min.csv` e `data/WDOFUT_1min.csv` (100.000 barras cada) contêm **OHLCV completo** — motivando a campanha pré-registrada do Ciclo 3 sobre séries OHLCV reais reamostradas causalmente por pregão.
+
+### Riscos Ainda Pendentes
+- Nenhuma estratégia validada nos 5 estágios (estado `AGUARDAR`).
+- `WDO` permanece com `costs_validated = false` aguardando auditoria tarifária formal da corretora.
+
+### Próximas Tarefas (Ciclo 3)
+1. Executar campanha científica pré-registrada (`seed=42`) sobre **OHLCV completo real** (`WINFUT_1min.csv` e `WDOFUT_1min.csv` -> reamostragem causal 5m/15m por pregão B3), avaliando Estágio 1 (sinal bruto 5/15/60m), custos reais + slippage stress (1x/2x/3x em múltiplos de tick), Estágio 2 (`DSR` cumulativo, `MinTRL` dominante, `CPCV`, `PBO`), Estágio 3 (OOS + 4 dimensões de regime incluindo vencimento B3) e Estágio 4 (`Page-Hinkley/CUSUM`).
+2. Registrar todos os resultados brutos e líquidos no Trial Ledger e em relatório JSON imutável.
+
+### Confirmação das Travas de Segurança
+- `PRUMO_SEED=42`, `PYTHONHASHSEED=42`, `fail_closed=true`, `orders_enabled=false`, `entry_permitted=false` e `main` intocada em `e863f46`.
