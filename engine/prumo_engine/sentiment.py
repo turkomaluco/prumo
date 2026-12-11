@@ -40,6 +40,7 @@ def sentiment_status() -> dict[str, Any]:
         "finbert_error": _finbert_error,
         "fallback_available": True,
         "in_execution_critical_path": False,
+        "orders_enabled": False,
         "disclaimer": "Tag de sentimento é contexto de atenção; nunca é sinal de compra/venda.",
     }
 
@@ -77,12 +78,21 @@ def _lexicon_score(text: str) -> dict[str, Any]:
 def classify_sentiment(text: str) -> dict[str, Any]:
     cleaned = (text or "").strip()[:512]
     if not cleaned:
-        return {"label": "NEUTRO", "score": 0.0, "engine": "empty", "context_only": True}
+        return {"label": "NEUTRO", "score": 0.0, "engine": "empty", "context_only": True, "orders_enabled": False}
     if os.getenv("PRUMO_FINBERT_ENABLED", "false").lower() == "true":
         pipe = _load_finbert()
         if pipe is not None:
-            res = pipe(cleaned)[0]
-            raw_label = str(res.get("label", "NEUTRO")).upper()
-            mapped = "POSITIVO" if "POS" in raw_label else ("NEGATIVO" if "NEG" in raw_label else "NEUTRO")
-            return {"label": mapped, "score": round(float(res.get("score", 0.0)), 4), "engine": _FINBERT_MODEL_ID, "context_only": True}
-    return {**_lexicon_score(cleaned), "context_only": True}
+            try:
+                res = pipe(cleaned)[0]
+                raw_label = str(res.get("label", "NEUTRO")).upper()
+                mapped = "POSITIVO" if "POS" in raw_label else ("NEGATIVO" if "NEG" in raw_label else "NEUTRO")
+                return {
+                    "label": mapped,
+                    "score": round(float(res.get("score", 0.0)), 4),
+                    "engine": _FINBERT_MODEL_ID,
+                    "context_only": True,
+                    "orders_enabled": False,
+                }
+            except Exception:  # noqa: BLE001
+                pass
+    return {**_lexicon_score(cleaned), "context_only": True, "orders_enabled": False}

@@ -258,3 +258,45 @@ def test_http_missing_routes_fixed_and_404_413_hardening(tmp_path: Path, monkeyp
         httpd.shutdown()
         httpd.server_close()
         feed_adapter.set_active_feed_adapter(None)
+
+
+def test_cycle33_sqlite_foreign_keys_https_downgrade_and_sentiment_fallback(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import sqlite3
+    from prumo_engine import research_ledger, sentiment, storage
+
+    monkeypatch.setenv("PRUMO_DATA_DIR", str(tmp_path / "data"))
+    research_ledger.initialize_research_ledger_storage()
+
+    # 1. PRAGMA foreign_keys=ON ativo: impede inserir trial órfão direto no SQLite sem hipótese pré-registrada
+    with storage.connect() as db:
+        fk_on = db.execute("PRAGMA foreign_keys").fetchone()[0]
+        assert fk_on == 1
+        with pytest.raises(sqlite3.IntegrityError):
+            db.execute(
+                """
+                INSERT INTO research_trial_ledger(
+                  trial_id, hypothesis_id, hypothesis_hash, created_at, symbol, broker,
+                  dataset_sha256, seed, cumulative_n_trials, costs_validated,
+                  gross_pnl_brl, total_fees_brl, net_pnl_brl, trades_count, oos_sample_n,
+                  min_trl_sufficient, edge_decay_detected, verdict, orders_enabled,
+                  params_json, regime_breakdown_json, blockers_json
+                ) VALUES ('trl-orphan','hyp-missing','hash','2026-12-11T10:00:00Z','WIN','inter',
+                          '0123456789abcdef',42,1,1,0,0,0,0,0,0,0,'AGUARDAR',0,'{}','{}','[]')
+                """
+            )
+
+    # 2. news._host_allowed bloqueia downgrade HTTPS -> HTTP e credenciais embutidas na URL
+    assert news._host_allowed("https://feeds.reuters.com/r", "https://reuters.com/rss") is True
+    assert news._host_allowed("http://feeds.reuters.com/r", "https://reuters.com/rss") is False
+    assert news._host_allowed("https://user:pass@reuters.com/r", "https://reuters.com/rss") is False
+
+    # 3. sentiment.classify_sentiment faz fallback seguro para léxico se FinBERT falhar (OOM/runtime)
+    monkeypatch.setenv("PRUMO_FINBERT_ENABLED", "true")
+    monkeypatch.setattr(sentiment, "_load_finbert", lambda: (lambda _txt: (_ for _ in ()).throw(MemoryError("OOM"))))
+    res = sentiment.classify_sentiment("Ibovespa sobe forte com otimismo")
+    assert res["engine"] == "lexicon_fallback"
+    assert res["context_only"] is True
+    assert res["orders_enabled"] is False
+    assert sentiment.sentiment_status()["orders_enabled"] is False

@@ -122,6 +122,7 @@ def connect() -> sqlite3.Connection:
     db.execute("PRAGMA journal_mode=WAL")
     db.execute("PRAGMA synchronous=FULL")
     db.execute("PRAGMA busy_timeout=15000")
+    db.execute("PRAGMA foreign_keys=ON")
     key = str(path)
     if key not in _initialized:
         with _init_lock:

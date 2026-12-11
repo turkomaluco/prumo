@@ -1156,3 +1156,34 @@
 
 ### Confirmação das Travas de Segurança
 - `PRUMO_SEED=42`, `PYTHONHASHSEED=42`, `fail_closed=true`, `orders_enabled=false`, `entry_permitted=false`, decisão `AGUARDAR`, `WDO` bloqueado (`costs_validated=false`), dados históricos preservados e `main` intocada em `e863f46`.
+
+
+---
+
+## Ciclo 33 — Integridade Referencial SQLite (`PRAGMA foreign_keys=ON`), Anti-Downgrade HTTPS em `news.py` & Fallback Fail-Closed de Memória em `sentiment.py`
+
+- **Data e horário:** 2026-12-11 12:56 (America/Sao_Paulo, UTC-03:00)
+- **Branch de desenvolvimento:** `dev/quant-autonomo-v081`
+- **Commit de origem:** `9056883` (`main` permanece intocada em `e863f46`)
+- **Commit resultante:** *(registrado no commit deste ciclo em `dev/quant-autonomo-v081`)*
+
+### Arquivos Criados, Modificados e Excluídos
+- **Criados:** Nenhum.
+- **Modificados:**
+  - `engine/prumo_engine/storage.py`: ativado `PRAGMA foreign_keys=ON` em `connect()`, fazendo o SQLite impor fisicamente a chave estrangeira `research_trial_ledger.hypothesis_id -> research_hypotheses.hypothesis_id` (impede inserção de trials órfãos mesmo em escrita direta no banco).
+  - `engine/prumo_engine/news.py`: endurecido `_host_allowed()` para bloquear downgrade `HTTPS -> HTTP` em redirecionamentos e URLs com credenciais embutidas (`user:pass@host`).
+  - `engine/prumo_engine/sentiment.py`: envolvido `pipe(cleaned)` do FinBERT em `try/except` com fallback determinístico seguro para `_lexicon_score()` diante de erro de memória/runtime em 8 GB RAM, e adicionado `"orders_enabled": False` em todos os retornos.
+  - `engine/tests/test_audit_evolution_hardening.py`: adicionado `test_cycle33_sqlite_foreign_keys_https_downgrade_and_sentiment_fallback`.
+  - `docs/AUDITORIA_CONFORMIDADE_MANIFESTO_2026-12-11.md` e `RELATORIO_EVOLUCAO_PRUMO.md`.
+- **Excluídos:** Nenhum.
+
+### Testes Executados e Resultados
+- **Python (`pytest -q engine/tests`):** **159 / 159 APROVADOS** + `compileall` OK.
+- **Varredura estática de travas:** `0` ocorrências de `orders_enabled=True` ou `entry_permitted=True` em `engine/prumo_engine/*.py`.
+- **Total consolidado de testes automatizados:** **208 / 208 APROVADOS** (159 Python + 49 TypeScript).
+
+### Dependências Adicionadas
+- Nenhuma.
+
+### Confirmação das Travas de Segurança
+- `PRUMO_SEED=42`, `PYTHONHASHSEED=42`, `fail_closed=true`, `orders_enabled=false`, `entry_permitted=false`, decisão `AGUARDAR`, `WDO` bloqueado (`costs_validated=false`), dados históricos preservados e `main` intocada em `e863f46`.
