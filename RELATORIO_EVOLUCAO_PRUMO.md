@@ -147,3 +147,65 @@
 
 ### Confirmação das Travas de Segurança
 - `PRUMO_SEED=42`, `PYTHONHASHSEED=42`, `fail_closed=true`, `orders_enabled=false`, `entry_permitted=false` e `main` intocada em `e863f46`.
+
+
+---
+
+## Ciclo 3 — Campanha Científica Pré-Registrada em OHLCV Real Completo (WIN e WDO, `seed=42`)
+
+- **Data e horário:** 2026-12-11 05:51 (America/Sao_Paulo, UTC-03:00)
+- **Branch de desenvolvimento:** `dev/quant-autonomo-v081`
+- **Commit de origem:** `787603a` (`main` permanece intocada em `e863f46`)
+- **Commit resultante:** *(registrado no commit deste ciclo em `dev/quant-autonomo-v081`)*
+- **Manifesto SHA-256 verificado:** `1c0ce1a82c090310649a79c82501adf506dcd1100e5909e42cba4fbfef65904f`
+
+### Arquivos Criados, Modificados e Excluídos
+- **Criados:**
+  - `scripts/run_preregistered_campaign_seed42.py` (runner científico determinístico de 5 estágios com auditoria OHLCV, pré-registro SHA-256, filtro bruto Estágio 1, estresse 1x/2x/3x em múltiplos de tick, Trial Ledger cumulativo, 4 dimensões de regime B3 e vigilância Page-Hinkley/CUSUM)
+  - `data/campaign_20261211_seed42_report.json` (evidência comparativa sobre CSVs `timestamp,close` sem OHLCV)
+  - `data/campaign_20261211_ohlcv_seed42_report.json` (relatório oficial completo sobre **OHLCV real 1m -> 5m/15m** de WIN e WDO)
+- **Modificados:**
+  - `RELATORIO_EVOLUCAO_PRUMO.md`
+- **Excluídos:** Nenhum (todos os dados históricos e relatórios anteriores foram preservados).
+
+### Auditoria de Higiene de Dados OHLCV Reais
+- **`data/WINFUT_1min.csv`:** `100.000` barras válidas únicas, `178` pregões (`2026-03-20` a `2026-12-04`), `0` violações OHLC, `5` saltos intradiários >= 1.500 pts, `7` gaps entre pregões >= 2.500 pts. Reamostrado causalmente dentro do pregão regular B3 (`09:00-18:25` BRT): `20.059` barras de 5m e `6.747` barras de 15m.
+- **`data/WDOFUT_1min.csv`:** `100.000` barras válidas únicas, `176` pregões (`2026-03-24` a `2026-12-04`), `0` violações OHLC, `1` salto intradiário >= 80 pts, `2` gaps entre pregões >= 150 pts. Reamostrado causalmente (`09:00-18:30` BRT): `20.006` barras de 5m.
+- **Achado metodológico crítico:** `data/WINFUT_5min_clean.csv` e `data/WDOFUT_5min_clean.csv` possuem apenas `timestamp,close` (sem `open/high/low/volume`), o que ocultava toques intrabarra de stop e superestimava artificialmente o PnL líquido (ex.: `ORB15` parecia `+R$ 11,20` no close-only, mas caiu para `-R$ 1.353,20` em OHLCV real; `Manhã 15m` caiu de `+R$ 188,40` para `-R$ 97,60`). Toda pesquisa futura deve usar **OHLCV real** (ou tick/book).
+
+### Experimentos Pré-Registrados e Resultados Líquidos OOS (60% IS / 40% OOS, Custos Inter + Slippage Adverso)
+| Hipótese Pré-Registrada | Ativo | `n_trials` Cumul. | Trades OOS | Bruto OOS (R$) | Taxas (R$) | Líquido OOS 1x (R$) | Estresse 2x (R$) | DSR | MinTRL | CPCV+ | PBO | Edge Decay | Veredito |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|---|
+| `hyp-win-ohlcv-orb15-vwap-be1r-20261211` | WIN 5m | 4 | 42 | -1.328,00 | 25,20 | **-1.353,20** | -1.432,20 | 0,1172 | N/A | 0,3333 | 0,1429 | **SIM** | **AGUARDAR** |
+| `hyp-win-ohlcv-tarde-meanrev-5m-20261211` | WIN 5m | 8 | 9 | +45,00 | 5,40 | **+39,60** | +21,60 | 0,3993 | 6.163 | 0,6667 | 0,5571 | Não | **AGUARDAR** |
+| `hyp-win-ohlcv-manha-pullback-15m-20261211` | WIN 15m | 12 | 6 | -94,00 | 3,60 | **-97,60** | -109,60 | 0,0464 | N/A | 0,4667 | 0,3000 | Não | **AGUARDAR** |
+| `hyp-wdo-ohlcv-orb15-failclosed-20261211` | WDO 5m* | 4 | 68 | -3.850,00 | 156,40 | **-4.006,40** | -4.556,40 | 0,0036 | N/A | 0,0000 | 0,2143 | **SIM** | **AGUARDAR** |
+
+\* `WDO` permanece bloqueado primariamente por `costs_validated = false` (fail-closed) além da reprovação estatística/financeira.  
+**Decisão Global da Campanha:** **`AGUARDAR`** (`0 / 4` aprovadas para paper; `0 / 4` aprovadas para live; `orders_enabled = false`).
+
+### Testes Executados e Resultados
+- **Python `pytest -q engine/tests`:** **124 / 124 APROVADOS** (inclui `Safety Invariant Suite` e testes do `Research Ledger`).
+- **Python `compileall`:** **APROVADO** (exit 0).
+- **TypeScript `npm run typecheck` + `npm run test:quant` + `npm run build`:** **APROVADO** (44 / 44 testes quant TS, 0 erros TS, build Vite limpo).
+- **Rust `cargo check --manifest-path src-tauri/Cargo.toml`:** **APROVADO** (0 erros, 0 warnings).
+
+### Dependências Adicionadas
+- Nenhuma.
+
+### Riscos Ainda Pendentes
+- **Nenhuma hipótese atingiu vantagem líquida comprovada nos 5 estágios:** as 3 famílias gráficas/clássicas testadas em OHLCV real não sobreviveram ao filtro líquido + estatístico OOS.
+- **Auditoria tarifária pendente para `WDO`:** `costs_validated = false` em `config/contract-specs.json` e `config/broker-cost-profiles.json`.
+- **Histórico limitado (~178 pregões):** séries com Sharpe diário baixo exigem mais pregões históricos para atingir o `MinTRL` dominante ou sinais com maior razão sinal-ruído (relação **WIN × WDO** sincronizada minuto a minuto, fluxo/absorção de volume, leilões e rolagem B3).
+- **Sidecar PyInstaller e homologação 24h/72h Windows:** pendentes de rebuild/execução local.
+
+### Próximas Tarefas (Ciclo 4)
+1. Construir camada de ingestão/armazenamento em **Parquet particionado** (ou consulta *streaming* DuckDB com limite de memória para 8 GB RAM) com bloqueio automático de pregões defeituosos.
+2. Pré-registrar e testar hipóteses baseadas em **fontes informativas causais** (Seção 3 do Manifesto): divergência/lead-lag sincronizado **WIN × WDO** em 1m/5m (já disponível nos dois CSVs OHLCV de 100k barras), desequilíbrio de volume/absorção intrabarra e efeitos de rolagem/vencimento B3, filtrando primeiro pelo **Estágio 1 (sinal bruto 1/5/15/60m)**.
+3. Concluir auditoria tarifária formal do `WDO` e atualizar sidecar Windows (`scripts/build-sidecar.ps1`).
+
+### Confirmação das Travas de Segurança
+- `PRUMO_SEED=42`, `PYTHONHASHSEED=42`, `fail_closed=true`, `orders_enabled=false`, `entry_permitted=false`.
+- `MANIFESTO_PRUMO_QUANT.md` intacto (SHA-256 `1c0ce1a82c090310649a79c82501adf506dcd1100e5909e42cba4fbfef65904f`).
+- `config/original-parameters.json` intacto (SHA-256 original validado).
+- Branch `main` intocada em `e863f46` (nenhum merge na `main`).

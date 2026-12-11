@@ -1,0 +1,1676 @@
+{
+  "campaign_id": "campaign_20261211_ohlcv_seed42",
+  "generated_at": "2026-12-11T08:49:01.317810+00:00",
+  "git_commit": "787603a",
+  "manifesto_sha256": "1c0ce1a82c090310649a79c82501adf506dcd1100e5909e42cba4fbfef65904f",
+  "seed": 42,
+  "fail_closed": true,
+  "orders_enabled": false,
+  "any_approved_for_paper": false,
+  "any_approved_for_live": false,
+  "decision_global": "AGUARDAR",
+  "data_hygiene": {
+    "WIN_1m": {
+      "symbol": "WIN",
+      "csv_path": "C:\\Projetos\\prumo\\data\\WINFUT_1min.csv",
+      "dataset_sha256": "aa00a5fb794eff48ad373646abbe8299906d50da7355f83dbbf3f81ebf5882c1",
+      "raw_rows": 100000,
+      "valid_unique_bars": 100000,
+      "invalid_rows": 0,
+      "duplicate_timestamps": 0,
+      "out_of_order_timestamps": 0,
+      "ohlc_violations": 0,
+      "total_sessions": 178,
+      "first_session": "2026-03-20",
+      "last_session": "2026-12-04",
+      "median_intraday_step_minutes": 1.0,
+      "intraday_jump_threshold_pts": 1500.0,
+      "intraday_jumps_count": 5,
+      "intraday_jumps_sample": [
+        {
+          "ts_prev": "2026-03-26T17:10:00-03:00",
+          "ts_curr": "2026-03-26T17:11:00-03:00",
+          "abs_pts": 1748.0
+        },
+        {
+          "ts_prev": "2026-07-14T09:29:00-03:00",
+          "ts_curr": "2026-07-14T09:30:00-03:00",
+          "abs_pts": 1605.0
+        },
+        {
+          "ts_prev": "2026-10-05T09:04:00-03:00",
+          "ts_curr": "2026-10-05T09:07:00-03:00",
+          "abs_pts": 1655.0
+        },
+        {
+          "ts_prev": "2026-10-23T17:51:00-03:00",
+          "ts_curr": "2026-10-23T17:52:00-03:00",
+          "abs_pts": 1625.0
+        },
+        {
+          "ts_prev": "2026-10-26T09:29:00-03:00",
+          "ts_curr": "2026-10-26T09:39:00-03:00",
+          "abs_pts": 10270.0
+        }
+      ],
+      "session_gap_threshold_pts": 2500.0,
+      "session_gaps_count": 7,
+      "session_gaps_sample": [
+        {
+          "date_prev": "2026-03-25",
+          "date_curr": "2026-03-26",
+          "abs_pts": 2927.0
+        },
+        {
+          "date_prev": "2026-04-01",
+          "date_curr": "2026-04-02",
+          "abs_pts": 2932.0
+        },
+        {
+          "date_prev": "2026-04-07",
+          "date_curr": "2026-04-08",
+          "abs_pts": 5733.0
+        },
+        {
+          "date_prev": "2026-09-04",
+          "date_curr": "2026-09-08",
+          "abs_pts": 3198.0
+        },
+        {
+          "date_prev": "2026-10-02",
+          "date_curr": "2026-10-05",
+          "abs_pts": 16499.0
+        },
+        {
+          "date_prev": "2026-10-23",
+          "date_curr": "2026-10-26",
+          "abs_pts": 31025.0
+        },
+        {
+          "date_prev": "2026-11-26",
+          "date_curr": "2026-11-27",
+          "abs_pts": 5275.0
+        }
+      ],
+      "hygiene_ok": true,
+      "orders_enabled": false
+    },
+    "WDO_1m": {
+      "symbol": "WDO",
+      "csv_path": "C:\\Projetos\\prumo\\data\\WDOFUT_1min.csv",
+      "dataset_sha256": "e5bec7f5b891d27c49cc601d9e4a3c0afa14c0c03d459bf8fbc5a0292e25c53c",
+      "raw_rows": 100000,
+      "valid_unique_bars": 100000,
+      "invalid_rows": 0,
+      "duplicate_timestamps": 0,
+      "out_of_order_timestamps": 0,
+      "ohlc_violations": 0,
+      "total_sessions": 176,
+      "first_session": "2026-03-24",
+      "last_session": "2026-12-04",
+      "median_intraday_step_minutes": 1.0,
+      "intraday_jump_threshold_pts": 80.0,
+      "intraday_jumps_count": 1,
+      "intraday_jumps_sample": [
+        {
+          "ts_prev": "2026-10-26T09:27:00-03:00",
+          "ts_curr": "2026-10-26T09:42:00-03:00",
+          "abs_pts": 182.32
+        }
+      ],
+      "session_gap_threshold_pts": 150.0,
+      "session_gaps_count": 2,
+      "session_gaps_sample": [
+        {
+          "date_prev": "2026-10-02",
+          "date_curr": "2026-10-05",
+          "abs_pts": 259.3
+        },
+        {
+          "date_prev": "2026-10-23",
+          "date_curr": "2026-10-26",
+          "abs_pts": 462.89
+        }
+      ],
+      "hygiene_ok": true,
+      "orders_enabled": false
+    },
+    "resampled_bars": {
+      "WIN_5m": 20059,
+      "WIN_15m": 6747,
+      "WDO_5m": 20006
+    }
+  },
+  "cost_profiles": {
+    "WIN": {
+      "symbol": "WIN",
+      "broker": "inter",
+      "source": "broker_profile",
+      "per_contract_fee": 0.3,
+      "margin_per_contract": 150.0,
+      "default_slippage_pts": 5.0,
+      "validated": true,
+      "fail_closed": false,
+      "orders_enabled_allowed": true,
+      "reason": "ok"
+    },
+    "WDO": {
+      "symbol": "WDO",
+      "broker": "inter",
+      "source": "broker_profile",
+      "per_contract_fee": 1.15,
+      "margin_per_contract": 150.0,
+      "default_slippage_pts": 0.5,
+      "validated": false,
+      "fail_closed": true,
+      "orders_enabled_allowed": false,
+      "reason": "broker_profile_unvalidated"
+    }
+  },
+  "experiments": [
+    {
+      "hypothesis_id": "hyp-win-ohlcv-orb15-vwap-be1r-20261211",
+      "symbol": "WIN",
+      "broker": "inter",
+      "costs_validated": true,
+      "sessions_total": 178,
+      "sessions_is": 106,
+      "sessions_oos": 72,
+      "cumulative_n_trials": 4,
+      "param_stability_oos_rate": 0.0,
+      "selected_in_sample": {
+        "name": "orb15_r2.0_v1.1",
+        "params": {
+          "payoff_r": 2.0,
+          "vol_mult": 1.1
+        },
+        "raw_horizons_stage1": {
+          "5m": {
+            "sample": 120,
+            "mean_pts": 0.65,
+            "mean_brl": 0.13,
+            "hit_rate": 0.525,
+            "t_stat": 0.0274
+          },
+          "15m": {
+            "sample": 120,
+            "mean_pts": -34.775,
+            "mean_brl": -6.955,
+            "hit_rate": 0.5167,
+            "t_stat": -0.9209
+          },
+          "60m": {
+            "sample": 120,
+            "mean_pts": 96.15,
+            "mean_brl": 19.23,
+            "hit_rate": 0.4917,
+            "t_stat": 1.0656
+          }
+        },
+        "is_net_pnl_brl": 135.2,
+        "full_1x": {
+          "trades": 120,
+          "gross_pnl_brl": -1146.0,
+          "fees_brl": 72.0,
+          "net_pnl_brl": -1218.0
+        },
+        "full_2x_net_pnl_brl": -1436.0,
+        "full_3x_net_pnl_brl": -1664.0,
+        "oos_1x": {
+          "trades": 42,
+          "gross_pnl_brl": -1328.0,
+          "fees_brl": 25.2,
+          "net_pnl_brl": -1353.2
+        },
+        "oos_2x_net_pnl_brl": -1432.2,
+        "oos_3x_net_pnl_brl": -1511.2
+      },
+      "validation_oos": {
+        "approved": false,
+        "blockers": [
+          "DSR abaixo de 0.95 (0.117202)",
+          "MinTRL não atingido (observado=72, mínimo=None)",
+          "Taxa de caminhos positivos no CPCV baixa (0.3333)"
+        ],
+        "psr": {
+          "n": 72,
+          "sharpe": -0.101787,
+          "benchmark_sr": 0.0,
+          "skew": 0.707123,
+          "kurtosis": 3.780226,
+          "z_score": -0.825614,
+          "psr": 0.204512
+        },
+        "dsr": {
+          "n": 72,
+          "sharpe": -0.101787,
+          "benchmark_sr": 0.044812,
+          "skew": 0.707123,
+          "kurtosis": 3.780226,
+          "z_score": -1.189091,
+          "psr": 0.117202,
+          "n_trials": 4,
+          "expected_max_sr": 0.044812,
+          "dsr": 0.117202
+        },
+        "min_trl": {
+          "min_trl": null,
+          "observed_n": 72,
+          "sufficient": false,
+          "confidence": 0.95
+        },
+        "cpcv": {
+          "n_paths": 15,
+          "mean_oos_sharpe": -0.12898,
+          "median_oos_sharpe": -0.10294,
+          "min_oos_sharpe": -0.730657,
+          "positive_path_rate": 0.3333
+        },
+        "pbo": {
+          "pbo": 0.1429,
+          "combinations_evaluated": 70,
+          "n_models": 4,
+          "n_subperiods": 8,
+          "mean_logit": 0.5839,
+          "overfitting_risk": "BAIXO"
+        },
+        "orders_enabled": false
+      },
+      "validation_full": {
+        "approved": false,
+        "blockers": [
+          "DSR abaixo de 0.95 (0.246552)",
+          "MinTRL não atingido (observado=178, mínimo=None)",
+          "Taxa de caminhos positivos no CPCV baixa (0.4)",
+          "PBO elevado (0.4714)"
+        ],
+        "psr": {
+          "n": 178,
+          "sharpe": -0.036826,
+          "benchmark_sr": 0.0,
+          "skew": 0.547316,
+          "kurtosis": 3.183154,
+          "z_score": -0.484894,
+          "psr": 0.313876
+        },
+        "dsr": {
+          "n": 178,
+          "sharpe": -0.036826,
+          "benchmark_sr": 0.015226,
+          "skew": 0.547316,
+          "kurtosis": 3.183154,
+          "z_score": -0.685381,
+          "psr": 0.246552,
+          "n_trials": 4,
+          "expected_max_sr": 0.015226,
+          "dsr": 0.246552
+        },
+        "min_trl": {
+          "min_trl": null,
+          "observed_n": 178,
+          "sufficient": false,
+          "confidence": 0.95
+        },
+        "cpcv": {
+          "n_paths": 15,
+          "mean_oos_sharpe": -0.040318,
+          "median_oos_sharpe": -0.046227,
+          "min_oos_sharpe": -0.309212,
+          "positive_path_rate": 0.4
+        },
+        "pbo": {
+          "pbo": 0.4714,
+          "combinations_evaluated": 70,
+          "n_models": 4,
+          "n_subperiods": 8,
+          "mean_logit": 0.1913,
+          "overfitting_risk": "MODERADO"
+        },
+        "orders_enabled": false
+      },
+      "sequential_edge_decay_oos": {
+        "decay_detected": true,
+        "page_hinkley": {
+          "triggered": true,
+          "statistic": 1775.0905,
+          "threshold": 1106.157,
+          "delta": 13.827,
+          "trigger_index": 17
+        },
+        "cusum": {
+          "triggered": false,
+          "statistic": 1029.9556,
+          "threshold": 1106.157,
+          "k": 138.2696,
+          "trigger_index": null
+        },
+        "alerts": [
+          "Page-Hinkley detectou queda de regime no trade #17 (PH=1775.09 > 1106.16)"
+        ]
+      },
+      "regime_breakdown_oos": {
+        "by_volatility": {
+          "HIGH_VOL": {
+            "trades": 29,
+            "win_rate": 0.3793,
+            "gross_pnl_brl": 129.0,
+            "fees_brl": 17.4,
+            "net_pnl_brl": 111.6,
+            "profit_factor": 1.0358
+          },
+          "LOW_VOL": {
+            "trades": 1,
+            "win_rate": 0.0,
+            "gross_pnl_brl": -203.0,
+            "fees_brl": 0.6,
+            "net_pnl_brl": -203.6,
+            "profit_factor": 0.0
+          },
+          "NORMAL_VOL": {
+            "trades": 12,
+            "win_rate": 0.1667,
+            "gross_pnl_brl": -1254.0,
+            "fees_brl": 7.2,
+            "net_pnl_brl": -1261.2,
+            "profit_factor": 0.23
+          }
+        },
+        "by_structure": {
+          "RANGE": {
+            "trades": 22,
+            "win_rate": 0.4091,
+            "gross_pnl_brl": 803.0,
+            "fees_brl": 13.2,
+            "net_pnl_brl": 789.8,
+            "profit_factor": 1.4088
+          },
+          "TREND": {
+            "trades": 20,
+            "win_rate": 0.2,
+            "gross_pnl_brl": -2131.0,
+            "fees_brl": 12.0,
+            "net_pnl_brl": -2143.0,
+            "profit_factor": 0.2929
+          }
+        },
+        "by_session": {
+          "MORNING_0900_1200": {
+            "trades": 42,
+            "win_rate": 0.3095,
+            "gross_pnl_brl": -1328.0,
+            "fees_brl": 25.2,
+            "net_pnl_brl": -1353.2,
+            "profit_factor": 0.7273
+          }
+        },
+        "by_expiry": {
+          "NEAR_EXPIRY": {
+            "trades": 3,
+            "win_rate": 0.0,
+            "gross_pnl_brl": -371.0,
+            "fees_brl": 1.8,
+            "net_pnl_brl": -372.8,
+            "profit_factor": 0.0
+          },
+          "REGULAR_DAY": {
+            "trades": 39,
+            "win_rate": 0.3333,
+            "gross_pnl_brl": -957.0,
+            "fees_brl": 23.4,
+            "net_pnl_brl": -980.4,
+            "profit_factor": 0.7864
+          }
+        },
+        "orders_enabled": false
+      },
+      "regime_breakdown_full": {
+        "by_volatility": {
+          "HIGH_VOL": {
+            "trades": 93,
+            "win_rate": 0.3978,
+            "gross_pnl_brl": -886.0,
+            "fees_brl": 55.8,
+            "net_pnl_brl": -941.8,
+            "profit_factor": 0.897
+          },
+          "LOW_VOL": {
+            "trades": 1,
+            "win_rate": 0.0,
+            "gross_pnl_brl": -203.0,
+            "fees_brl": 0.6,
+            "net_pnl_brl": -203.6,
+            "profit_factor": 0.0
+          },
+          "NORMAL_VOL": {
+            "trades": 26,
+            "win_rate": 0.3846,
+            "gross_pnl_brl": -57.0,
+            "fees_brl": 15.6,
+            "net_pnl_brl": -72.6,
+            "profit_factor": 0.9726
+          }
+        },
+        "by_structure": {
+          "RANGE": {
+            "trades": 63,
+            "win_rate": 0.4603,
+            "gross_pnl_brl": 524.0,
+            "fees_brl": 37.8,
+            "net_pnl_brl": 486.2,
+            "profit_factor": 1.0848
+          },
+          "TREND": {
+            "trades": 57,
+            "win_rate": 0.3158,
+            "gross_pnl_brl": -1670.0,
+            "fees_brl": 34.2,
+            "net_pnl_brl": -1704.2,
+            "profit_factor": 0.728
+          }
+        },
+        "by_session": {
+          "AFTERNOON_1200_1630": {
+            "trades": 1,
+            "win_rate": 0.0,
+            "gross_pnl_brl": -3.0,
+            "fees_brl": 0.6,
+            "net_pnl_brl": -3.6,
+            "profit_factor": 0.0
+          },
+          "MORNING_0900_1200": {
+            "trades": 119,
+            "win_rate": 0.395,
+            "gross_pnl_brl": -1143.0,
+            "fees_brl": 71.4,
+            "net_pnl_brl": -1214.4,
+            "profit_factor": 0.8987
+          }
+        },
+        "by_expiry": {
+          "NEAR_EXPIRY": {
+            "trades": 15,
+            "win_rate": 0.2667,
+            "gross_pnl_brl": -349.0,
+            "fees_brl": 9.0,
+            "net_pnl_brl": -358.0,
+            "profit_factor": 0.7341
+          },
+          "REGULAR_DAY": {
+            "trades": 105,
+            "win_rate": 0.4095,
+            "gross_pnl_brl": -797.0,
+            "fees_brl": 63.0,
+            "net_pnl_brl": -860.0,
+            "profit_factor": 0.9192
+          }
+        },
+        "orders_enabled": false
+      },
+      "ledger_verdict": {
+        "trial_id": "trl-f8aa5eb9303a49",
+        "hypothesis_id": "hyp-win-ohlcv-orb15-vwap-be1r-20261211",
+        "hypothesis_hash": "de266122b0c0b4f1b9223aeb29a58755e9f16923557cd253f8d745faaa1cb33b",
+        "created_at": "2026-12-11T08:49:00.307446+00:00",
+        "symbol": "WIN",
+        "cumulative_n_trials": 4,
+        "verdict": "AGUARDAR",
+        "approved_for_paper": false,
+        "approved_for_live": false,
+        "blockers": [
+          "PnL líquido não positivo após custos e slippage (R$ -1353.20)",
+          "Não sobrevive ao estresse de slippage 2x (stress_2x_net_pnl_brl=-1432.2)",
+          "DSR abaixo de 0.95 (0.117202)",
+          "MinTRL não atingido",
+          "CPCV positive_path_rate abaixo de 0.60 (0.3333)",
+          "Detecção sequencial (Page-Hinkley/CUSUM) sinalizou edge decay"
+        ],
+        "orders_enabled": false
+      },
+      "orders_enabled": false
+    },
+    {
+      "hypothesis_id": "hyp-win-ohlcv-tarde-meanrev-5m-20261211",
+      "symbol": "WIN",
+      "broker": "inter",
+      "costs_validated": true,
+      "sessions_total": 178,
+      "sessions_is": 106,
+      "sessions_oos": 72,
+      "cumulative_n_trials": 8,
+      "param_stability_oos_rate": 0.5,
+      "selected_in_sample": {
+        "name": "tarde_z2.2_r2.0",
+        "params": {
+          "z_thresh": 2.2,
+          "payoff_r": 2.0
+        },
+        "raw_horizons_stage1": {
+          "5m": {
+            "sample": 28,
+            "mean_pts": 16.6786,
+            "mean_brl": 3.3357,
+            "hit_rate": 0.6071,
+            "t_stat": 0.5537
+          },
+          "15m": {
+            "sample": 28,
+            "mean_pts": -2.3571,
+            "mean_brl": -0.4714,
+            "hit_rate": 0.5357,
+            "t_stat": -0.0491
+          },
+          "60m": {
+            "sample": 28,
+            "mean_pts": 64.5357,
+            "mean_brl": 12.9071,
+            "hit_rate": 0.5,
+            "t_stat": 1.1767
+          }
+        },
+        "is_net_pnl_brl": -162.4,
+        "full_1x": {
+          "trades": 28,
+          "gross_pnl_brl": -106.0,
+          "fees_brl": 16.8,
+          "net_pnl_brl": -122.8
+        },
+        "full_2x_net_pnl_brl": -178.8,
+        "full_3x_net_pnl_brl": -234.8,
+        "oos_1x": {
+          "trades": 9,
+          "gross_pnl_brl": 45.0,
+          "fees_brl": 5.4,
+          "net_pnl_brl": 39.6
+        },
+        "oos_2x_net_pnl_brl": 21.6,
+        "oos_3x_net_pnl_brl": 3.6
+      },
+      "validation_oos": {
+        "approved": false,
+        "blockers": [
+          "DSR abaixo de 0.95 (0.399286)",
+          "MinTRL não atingido (observado=72, mínimo=6163)",
+          "PBO elevado (0.5571)"
+        ],
+        "psr": {
+          "n": 72,
+          "sharpe": 0.020863,
+          "benchmark_sr": 0.0,
+          "skew": 0.463011,
+          "kurtosis": 9.227833,
+          "z_score": 0.176569,
+          "psr": 0.570076
+        },
+        "dsr": {
+          "n": 72,
+          "sharpe": 0.020863,
+          "benchmark_sr": 0.051016,
+          "skew": 0.463011,
+          "kurtosis": 9.227833,
+          "z_score": -0.255196,
+          "psr": 0.399286,
+          "n_trials": 8,
+          "expected_max_sr": 0.051016,
+          "dsr": 0.399286
+        },
+        "min_trl": {
+          "min_trl": 6163,
+          "observed_n": 72,
+          "sufficient": false,
+          "confidence": 0.95
+        },
+        "cpcv": {
+          "n_paths": 15,
+          "mean_oos_sharpe": 0.013468,
+          "median_oos_sharpe": 0.021185,
+          "min_oos_sharpe": -0.368462,
+          "positive_path_rate": 0.6667
+        },
+        "pbo": {
+          "pbo": 0.5571,
+          "combinations_evaluated": 70,
+          "n_models": 4,
+          "n_subperiods": 8,
+          "mean_logit": -0.0463,
+          "overfitting_risk": "ALTO"
+        },
+        "orders_enabled": false
+      },
+      "validation_full": {
+        "approved": false,
+        "blockers": [
+          "DSR abaixo de 0.95 (0.045917)",
+          "MinTRL não atingido (observado=178, mínimo=None)",
+          "Taxa de caminhos positivos no CPCV baixa (0.3333)"
+        ],
+        "psr": {
+          "n": 178,
+          "sharpe": -0.025813,
+          "benchmark_sr": 0.0,
+          "skew": 0.247602,
+          "kurtosis": 8.161556,
+          "z_score": -0.342128,
+          "psr": 0.366127
+        },
+        "dsr": {
+          "n": 178,
+          "sharpe": -0.025813,
+          "benchmark_sr": 0.101379,
+          "skew": 0.247602,
+          "kurtosis": 8.161556,
+          "z_score": -1.685798,
+          "psr": 0.045917,
+          "n_trials": 8,
+          "expected_max_sr": 0.101379,
+          "dsr": 0.045917
+        },
+        "min_trl": {
+          "min_trl": null,
+          "observed_n": 178,
+          "sufficient": false,
+          "confidence": 0.95
+        },
+        "cpcv": {
+          "n_paths": 15,
+          "mean_oos_sharpe": -0.031871,
+          "median_oos_sharpe": -0.013062,
+          "min_oos_sharpe": -0.162872,
+          "positive_path_rate": 0.3333
+        },
+        "pbo": {
+          "pbo": 0.0571,
+          "combinations_evaluated": 70,
+          "n_models": 4,
+          "n_subperiods": 8,
+          "mean_logit": 1.2279,
+          "overfitting_risk": "BAIXO"
+        },
+        "orders_enabled": false
+      },
+      "sequential_edge_decay_oos": {
+        "decay_detected": false,
+        "page_hinkley": {
+          "triggered": false,
+          "statistic": 0.0,
+          "threshold": null,
+          "trigger_index": null
+        },
+        "cusum": {
+          "triggered": false,
+          "statistic": 0.0,
+          "threshold": null,
+          "trigger_index": null
+        },
+        "alerts": []
+      },
+      "regime_breakdown_oos": {
+        "by_volatility": {
+          "HIGH_VOL": {
+            "trades": 1,
+            "win_rate": 0.0,
+            "gross_pnl_brl": -69.0,
+            "fees_brl": 0.6,
+            "net_pnl_brl": -69.6,
+            "profit_factor": 0.0
+          },
+          "LOW_VOL": {
+            "trades": 5,
+            "win_rate": 0.8,
+            "gross_pnl_brl": 186.0,
+            "fees_brl": 3.0,
+            "net_pnl_brl": 183.0,
+            "profit_factor": 3.7477
+          },
+          "NORMAL_VOL": {
+            "trades": 3,
+            "win_rate": 0.3333,
+            "gross_pnl_brl": -72.0,
+            "fees_brl": 1.8,
+            "net_pnl_brl": -73.8,
+            "profit_factor": 0.5305
+          }
+        },
+        "by_structure": {
+          "RANGE": {
+            "trades": 2,
+            "win_rate": 0.5,
+            "gross_pnl_brl": -71.0,
+            "fees_brl": 1.2,
+            "net_pnl_brl": -72.2,
+            "profit_factor": 0.0055
+          },
+          "TREND": {
+            "trades": 7,
+            "win_rate": 0.5714,
+            "gross_pnl_brl": 116.0,
+            "fees_brl": 4.2,
+            "net_pnl_brl": 111.8,
+            "profit_factor": 1.5063
+          }
+        },
+        "by_session": {
+          "AFTERNOON_1200_1630": {
+            "trades": 9,
+            "win_rate": 0.5556,
+            "gross_pnl_brl": 45.0,
+            "fees_brl": 5.4,
+            "net_pnl_brl": 39.6,
+            "profit_factor": 1.135
+          }
+        },
+        "by_expiry": {
+          "NEAR_EXPIRY": {
+            "trades": 1,
+            "win_rate": 0.0,
+            "gross_pnl_brl": -84.0,
+            "fees_brl": 0.6,
+            "net_pnl_brl": -84.6,
+            "profit_factor": 0.0
+          },
+          "REGULAR_DAY": {
+            "trades": 8,
+            "win_rate": 0.625,
+            "gross_pnl_brl": 129.0,
+            "fees_brl": 4.8,
+            "net_pnl_brl": 124.2,
+            "profit_factor": 1.5948
+          }
+        },
+        "orders_enabled": false
+      },
+      "regime_breakdown_full": {
+        "by_volatility": {
+          "HIGH_VOL": {
+            "trades": 3,
+            "win_rate": 0.3333,
+            "gross_pnl_brl": -65.0,
+            "fees_brl": 1.8,
+            "net_pnl_brl": -66.8,
+            "profit_factor": 0.5553
+          },
+          "LOW_VOL": {
+            "trades": 8,
+            "win_rate": 0.75,
+            "gross_pnl_brl": 302.0,
+            "fees_brl": 4.8,
+            "net_pnl_brl": 297.2,
+            "profit_factor": 3.6488
+          },
+          "NORMAL_VOL": {
+            "trades": 17,
+            "win_rate": 0.4118,
+            "gross_pnl_brl": -343.0,
+            "fees_brl": 10.2,
+            "net_pnl_brl": -353.2,
+            "profit_factor": 0.4767
+          }
+        },
+        "by_structure": {
+          "RANGE": {
+            "trades": 11,
+            "win_rate": 0.6364,
+            "gross_pnl_brl": 59.0,
+            "fees_brl": 6.6,
+            "net_pnl_brl": 52.4,
+            "profit_factor": 1.2084
+          },
+          "TREND": {
+            "trades": 17,
+            "win_rate": 0.4118,
+            "gross_pnl_brl": -165.0,
+            "fees_brl": 10.2,
+            "net_pnl_brl": -175.2,
+            "profit_factor": 0.7446
+          }
+        },
+        "by_session": {
+          "AFTERNOON_1200_1630": {
+            "trades": 28,
+            "win_rate": 0.5,
+            "gross_pnl_brl": -106.0,
+            "fees_brl": 16.8,
+            "net_pnl_brl": -122.8,
+            "profit_factor": 0.869
+          }
+        },
+        "by_expiry": {
+          "NEAR_EXPIRY": {
+            "trades": 2,
+            "win_rate": 0.0,
+            "gross_pnl_brl": -146.0,
+            "fees_brl": 1.2,
+            "net_pnl_brl": -147.2,
+            "profit_factor": 0.0
+          },
+          "REGULAR_DAY": {
+            "trades": 26,
+            "win_rate": 0.5385,
+            "gross_pnl_brl": 40.0,
+            "fees_brl": 15.6,
+            "net_pnl_brl": 24.4,
+            "profit_factor": 1.0309
+          }
+        },
+        "orders_enabled": false
+      },
+      "ledger_verdict": {
+        "trial_id": "trl-49aac7c5646640",
+        "hypothesis_id": "hyp-win-ohlcv-tarde-meanrev-5m-20261211",
+        "hypothesis_hash": "fb40eda5b89397eb450c09f1b6986407125902490c419708f00e3802e4e58f1f",
+        "created_at": "2026-12-11T08:49:00.760083+00:00",
+        "symbol": "WIN",
+        "cumulative_n_trials": 8,
+        "verdict": "AGUARDAR",
+        "approved_for_paper": false,
+        "approved_for_live": false,
+        "blockers": [
+          "DSR abaixo de 0.95 (0.399286)",
+          "MinTRL não atingido",
+          "PBO ausente ou elevado >= 0.40 (0.5571)",
+          "Cobertura insuficiente de regimes de volatilidade (1 < 2 regimes com >= 5 trades)"
+        ],
+        "orders_enabled": false
+      },
+      "orders_enabled": false
+    },
+    {
+      "hypothesis_id": "hyp-win-ohlcv-manha-pullback-15m-20261211",
+      "symbol": "WIN",
+      "broker": "inter",
+      "costs_validated": true,
+      "sessions_total": 178,
+      "sessions_is": 106,
+      "sessions_oos": 72,
+      "cumulative_n_trials": 12,
+      "param_stability_oos_rate": 0.0,
+      "selected_in_sample": {
+        "name": "manha15m_s0.8_r1.5",
+        "params": {
+          "slope_thresh": 0.8,
+          "payoff_r": 1.5
+        },
+        "raw_horizons_stage1": {
+          "15m": {
+            "sample": 13,
+            "mean_pts": 10.6154,
+            "mean_brl": 2.1231,
+            "hit_rate": 0.5385,
+            "t_stat": 0.1271
+          },
+          "30m": {
+            "sample": 13,
+            "mean_pts": -188.3846,
+            "mean_brl": -37.6769,
+            "hit_rate": 0.4615,
+            "t_stat": -1.1449
+          },
+          "60m": {
+            "sample": 13,
+            "mean_pts": -227.2308,
+            "mean_brl": -45.4462,
+            "hit_rate": 0.3846,
+            "t_stat": -1.033
+          }
+        },
+        "is_net_pnl_brl": -483.6,
+        "full_1x": {
+          "trades": 12,
+          "gross_pnl_brl": -574.0,
+          "fees_brl": 7.2,
+          "net_pnl_brl": -581.2
+        },
+        "full_2x_net_pnl_brl": -605.2,
+        "full_3x_net_pnl_brl": -629.2,
+        "oos_1x": {
+          "trades": 6,
+          "gross_pnl_brl": -94.0,
+          "fees_brl": 3.6,
+          "net_pnl_brl": -97.6
+        },
+        "oos_2x_net_pnl_brl": -109.6,
+        "oos_3x_net_pnl_brl": -121.6
+      },
+      "validation_oos": {
+        "approved": false,
+        "blockers": [
+          "DSR abaixo de 0.95 (0.046436)",
+          "MinTRL não atingido (observado=72, mínimo=None)",
+          "Taxa de caminhos positivos no CPCV baixa (0.4667)"
+        ],
+        "psr": {
+          "n": 72,
+          "sharpe": -0.072565,
+          "benchmark_sr": 0.0,
+          "skew": -2.314057,
+          "kurtosis": 14.335474,
+          "z_score": -0.663342,
+          "psr": 0.253556
+        },
+        "dsr": {
+          "n": 72,
+          "sharpe": -0.072565,
+          "benchmark_sr": 0.111263,
+          "skew": -2.314057,
+          "kurtosis": 14.335474,
+          "z_score": -1.680443,
+          "psr": 0.046436,
+          "n_trials": 12,
+          "expected_max_sr": 0.111263,
+          "dsr": 0.046436
+        },
+        "min_trl": {
+          "min_trl": null,
+          "observed_n": 72,
+          "sufficient": false,
+          "confidence": 0.95
+        },
+        "cpcv": {
+          "n_paths": 15,
+          "mean_oos_sharpe": -0.031547,
+          "median_oos_sharpe": 0.0,
+          "min_oos_sharpe": -0.295104,
+          "positive_path_rate": 0.4667
+        },
+        "pbo": {
+          "pbo": 0.3,
+          "combinations_evaluated": 70,
+          "n_models": 4,
+          "n_subperiods": 8,
+          "mean_logit": 0.5966,
+          "overfitting_risk": "MODERADO"
+        },
+        "orders_enabled": false
+      },
+      "validation_full": {
+        "approved": false,
+        "blockers": [
+          "DSR abaixo de 0.95 (9e-06)",
+          "MinTRL não atingido (observado=178, mínimo=None)",
+          "Taxa de caminhos positivos no CPCV baixa (0.0)"
+        ],
+        "psr": {
+          "n": 178,
+          "sharpe": -0.174439,
+          "benchmark_sr": 0.0,
+          "skew": -3.195314,
+          "kurtosis": 15.281978,
+          "z_score": -3.125725,
+          "psr": 0.000887
+        },
+        "dsr": {
+          "n": 178,
+          "sharpe": -0.174439,
+          "benchmark_sr": 0.065092,
+          "skew": -3.195314,
+          "kurtosis": 15.281978,
+          "z_score": -4.292087,
+          "psr": 9e-06,
+          "n_trials": 12,
+          "expected_max_sr": 0.065092,
+          "dsr": 9e-06
+        },
+        "min_trl": {
+          "min_trl": null,
+          "observed_n": 178,
+          "sufficient": false,
+          "confidence": 0.95
+        },
+        "cpcv": {
+          "n_paths": 15,
+          "mean_oos_sharpe": -0.172695,
+          "median_oos_sharpe": -0.174109,
+          "min_oos_sharpe": -0.264909,
+          "positive_path_rate": 0.0
+        },
+        "pbo": {
+          "pbo": 0.3571,
+          "combinations_evaluated": 70,
+          "n_models": 4,
+          "n_subperiods": 8,
+          "mean_logit": 0.312,
+          "overfitting_risk": "MODERADO"
+        },
+        "orders_enabled": false
+      },
+      "sequential_edge_decay_oos": {
+        "decay_detected": false,
+        "page_hinkley": {
+          "triggered": false,
+          "statistic": 0.0,
+          "threshold": null,
+          "trigger_index": null
+        },
+        "cusum": {
+          "triggered": false,
+          "statistic": 0.0,
+          "threshold": null,
+          "trigger_index": null
+        },
+        "alerts": []
+      },
+      "regime_breakdown_oos": {
+        "by_volatility": {
+          "HIGH_VOL": {
+            "trades": 4,
+            "win_rate": 0.75,
+            "gross_pnl_brl": 61.0,
+            "fees_brl": 2.4,
+            "net_pnl_brl": 58.6,
+            "profit_factor": 1.7362
+          },
+          "LOW_VOL": {
+            "trades": 2,
+            "win_rate": 0.0,
+            "gross_pnl_brl": -155.0,
+            "fees_brl": 1.2,
+            "net_pnl_brl": -156.2,
+            "profit_factor": 0.0
+          }
+        },
+        "by_structure": {
+          "RANGE": {
+            "trades": 3,
+            "win_rate": 0.0,
+            "gross_pnl_brl": -234.0,
+            "fees_brl": 1.8,
+            "net_pnl_brl": -235.8,
+            "profit_factor": 0.0
+          },
+          "TREND": {
+            "trades": 3,
+            "win_rate": 1.0,
+            "gross_pnl_brl": 140.0,
+            "fees_brl": 1.8,
+            "net_pnl_brl": 138.2,
+            "profit_factor": null
+          }
+        },
+        "by_session": {
+          "MORNING_0900_1200": {
+            "trades": 6,
+            "win_rate": 0.5,
+            "gross_pnl_brl": -94.0,
+            "fees_brl": 3.6,
+            "net_pnl_brl": -97.6,
+            "profit_factor": 0.5861
+          }
+        },
+        "by_expiry": {
+          "REGULAR_DAY": {
+            "trades": 6,
+            "win_rate": 0.5,
+            "gross_pnl_brl": -94.0,
+            "fees_brl": 3.6,
+            "net_pnl_brl": -97.6,
+            "profit_factor": 0.5861
+          }
+        },
+        "orders_enabled": false
+      },
+      "regime_breakdown_full": {
+        "by_volatility": {
+          "HIGH_VOL": {
+            "trades": 9,
+            "win_rate": 0.3333,
+            "gross_pnl_brl": -338.0,
+            "fees_brl": 5.4,
+            "net_pnl_brl": -343.4,
+            "profit_factor": 0.287
+          },
+          "LOW_VOL": {
+            "trades": 2,
+            "win_rate": 0.0,
+            "gross_pnl_brl": -155.0,
+            "fees_brl": 1.2,
+            "net_pnl_brl": -156.2,
+            "profit_factor": 0.0
+          },
+          "NORMAL_VOL": {
+            "trades": 1,
+            "win_rate": 0.0,
+            "gross_pnl_brl": -81.0,
+            "fees_brl": 0.6,
+            "net_pnl_brl": -81.6,
+            "profit_factor": 0.0
+          }
+        },
+        "by_structure": {
+          "RANGE": {
+            "trades": 5,
+            "win_rate": 0.0,
+            "gross_pnl_brl": -397.0,
+            "fees_brl": 3.0,
+            "net_pnl_brl": -400.0,
+            "profit_factor": 0.0
+          },
+          "TREND": {
+            "trades": 7,
+            "win_rate": 0.4286,
+            "gross_pnl_brl": -177.0,
+            "fees_brl": 4.2,
+            "net_pnl_brl": -181.2,
+            "profit_factor": 0.4327
+          }
+        },
+        "by_session": {
+          "AFTERNOON_1200_1630": {
+            "trades": 1,
+            "win_rate": 0.0,
+            "gross_pnl_brl": -82.0,
+            "fees_brl": 0.6,
+            "net_pnl_brl": -82.6,
+            "profit_factor": 0.0
+          },
+          "MORNING_0900_1200": {
+            "trades": 11,
+            "win_rate": 0.2727,
+            "gross_pnl_brl": -492.0,
+            "fees_brl": 6.6,
+            "net_pnl_brl": -498.6,
+            "profit_factor": 0.217
+          }
+        },
+        "by_expiry": {
+          "REGULAR_DAY": {
+            "trades": 12,
+            "win_rate": 0.25,
+            "gross_pnl_brl": -574.0,
+            "fees_brl": 7.2,
+            "net_pnl_brl": -581.2,
+            "profit_factor": 0.1921
+          }
+        },
+        "orders_enabled": false
+      },
+      "ledger_verdict": {
+        "trial_id": "trl-f759892ba9754b",
+        "hypothesis_id": "hyp-win-ohlcv-manha-pullback-15m-20261211",
+        "hypothesis_hash": "08a06fe6f7c9828e0ed4d8fd1708d7c77cb48be203afb81a14cfbd906cacab0b",
+        "created_at": "2026-12-11T08:49:00.946982+00:00",
+        "symbol": "WIN",
+        "cumulative_n_trials": 12,
+        "verdict": "AGUARDAR",
+        "approved_for_paper": false,
+        "approved_for_live": false,
+        "blockers": [
+          "PnL líquido não positivo após custos e slippage (R$ -97.60)",
+          "Não sobrevive ao estresse de slippage 2x (stress_2x_net_pnl_brl=-109.6)",
+          "DSR abaixo de 0.95 (0.046436)",
+          "MinTRL não atingido",
+          "CPCV positive_path_rate abaixo de 0.60 (0.4667)",
+          "Cobertura insuficiente de regimes de volatilidade (0 < 2 regimes com >= 5 trades)"
+        ],
+        "orders_enabled": false
+      },
+      "orders_enabled": false
+    },
+    {
+      "hypothesis_id": "hyp-wdo-ohlcv-orb15-failclosed-20261211",
+      "symbol": "WDO",
+      "broker": "inter",
+      "costs_validated": false,
+      "sessions_total": 176,
+      "sessions_is": 105,
+      "sessions_oos": 71,
+      "cumulative_n_trials": 4,
+      "param_stability_oos_rate": 0.0,
+      "selected_in_sample": {
+        "name": "wdo_orb15_r2.0_v1.2",
+        "params": {
+          "payoff_r": 2.0,
+          "vol_mult": 1.2
+        },
+        "raw_horizons_stage1": {
+          "5m": {
+            "sample": 169,
+            "mean_pts": -0.0315,
+            "mean_brl": -0.3149,
+            "hit_rate": 0.4201,
+            "t_stat": -0.0776
+          },
+          "15m": {
+            "sample": 169,
+            "mean_pts": -0.4615,
+            "mean_brl": -4.6153,
+            "hit_rate": 0.3905,
+            "t_stat": -0.6467
+          },
+          "60m": {
+            "sample": 169,
+            "mean_pts": -0.2494,
+            "mean_brl": -2.4941,
+            "hit_rate": 0.4793,
+            "t_stat": -0.1958
+          }
+        },
+        "is_net_pnl_brl": -3697.3,
+        "full_1x": {
+          "trades": 169,
+          "gross_pnl_brl": -7315.0,
+          "fees_brl": 388.7,
+          "net_pnl_brl": -7703.7
+        },
+        "full_2x_net_pnl_brl": -9243.7,
+        "full_3x_net_pnl_brl": -11133.7,
+        "oos_1x": {
+          "trades": 68,
+          "gross_pnl_brl": -3850.0,
+          "fees_brl": 156.4,
+          "net_pnl_brl": -4006.4
+        },
+        "oos_2x_net_pnl_brl": -4556.4,
+        "oos_3x_net_pnl_brl": -5336.4
+      },
+      "validation_oos": {
+        "approved": false,
+        "blockers": [
+          "DSR abaixo de 0.95 (0.003555)",
+          "MinTRL não atingido (observado=71, mínimo=None)",
+          "Taxa de caminhos positivos no CPCV baixa (0.0)"
+        ],
+        "psr": {
+          "n": 71,
+          "sharpe": -0.309887,
+          "benchmark_sr": 0.0,
+          "skew": 0.648454,
+          "kurtosis": 3.0656,
+          "z_score": -2.318482,
+          "psr": 0.010212
+        },
+        "dsr": {
+          "n": 71,
+          "sharpe": -0.309887,
+          "benchmark_sr": 0.049882,
+          "skew": 0.648454,
+          "kurtosis": 3.0656,
+          "z_score": -2.691683,
+          "psr": 0.003555,
+          "n_trials": 4,
+          "expected_max_sr": 0.049882,
+          "dsr": 0.003555
+        },
+        "min_trl": {
+          "min_trl": null,
+          "observed_n": 71,
+          "sufficient": false,
+          "confidence": 0.95
+        },
+        "cpcv": {
+          "n_paths": 15,
+          "mean_oos_sharpe": -0.333787,
+          "median_oos_sharpe": -0.323917,
+          "min_oos_sharpe": -0.840605,
+          "positive_path_rate": 0.0
+        },
+        "pbo": {
+          "pbo": 0.2143,
+          "combinations_evaluated": 70,
+          "n_models": 4,
+          "n_subperiods": 8,
+          "mean_logit": 0.8062,
+          "overfitting_risk": "BAIXO"
+        },
+        "orders_enabled": false
+      },
+      "validation_full": {
+        "approved": false,
+        "blockers": [
+          "DSR abaixo de 0.95 (0.000213)",
+          "MinTRL não atingido (observado=176, mínimo=None)",
+          "Taxa de caminhos positivos no CPCV baixa (0.0)",
+          "PBO elevado (0.6)"
+        ],
+        "psr": {
+          "n": 176,
+          "sharpe": -0.267208,
+          "benchmark_sr": 0.0,
+          "skew": 0.552372,
+          "kurtosis": 2.731672,
+          "z_score": -3.256137,
+          "psr": 0.000565
+        },
+        "dsr": {
+          "n": 176,
+          "sharpe": -0.267208,
+          "benchmark_sr": 0.021886,
+          "skew": 0.552372,
+          "kurtosis": 2.731672,
+          "z_score": -3.522831,
+          "psr": 0.000213,
+          "n_trials": 4,
+          "expected_max_sr": 0.021886,
+          "dsr": 0.000213
+        },
+        "min_trl": {
+          "min_trl": null,
+          "observed_n": 176,
+          "sufficient": false,
+          "confidence": 0.95
+        },
+        "cpcv": {
+          "n_paths": 15,
+          "mean_oos_sharpe": -0.273058,
+          "median_oos_sharpe": -0.274832,
+          "min_oos_sharpe": -0.482369,
+          "positive_path_rate": 0.0
+        },
+        "pbo": {
+          "pbo": 0.6,
+          "combinations_evaluated": 70,
+          "n_models": 4,
+          "n_subperiods": 8,
+          "mean_logit": -0.0811,
+          "overfitting_risk": "ALTO"
+        },
+        "orders_enabled": false
+      },
+      "sequential_edge_decay_oos": {
+        "decay_detected": true,
+        "page_hinkley": {
+          "triggered": true,
+          "statistic": 1814.4517,
+          "threshold": 622.5539,
+          "delta": 7.7819,
+          "trigger_index": 29
+        },
+        "cusum": {
+          "triggered": true,
+          "statistic": 902.243,
+          "threshold": 622.5539,
+          "k": 77.8192,
+          "trigger_index": 36
+        },
+        "alerts": [
+          "Page-Hinkley detectou queda de regime no trade #29 (PH=1814.45 > 622.55)",
+          "CUSUM unilateral detectou degradação de expectativa no trade #36 (C-=902.24 > 622.55)"
+        ]
+      },
+      "regime_breakdown_oos": {
+        "by_volatility": {
+          "HIGH_VOL": {
+            "trades": 56,
+            "win_rate": 0.3393,
+            "gross_pnl_brl": -2675.0,
+            "fees_brl": 128.8,
+            "net_pnl_brl": -2803.8,
+            "profit_factor": 0.5496
+          },
+          "LOW_VOL": {
+            "trades": 1,
+            "win_rate": 0.0,
+            "gross_pnl_brl": -215.0,
+            "fees_brl": 2.3,
+            "net_pnl_brl": -217.3,
+            "profit_factor": 0.0
+          },
+          "NORMAL_VOL": {
+            "trades": 11,
+            "win_rate": 0.0909,
+            "gross_pnl_brl": -960.0,
+            "fees_brl": 25.3,
+            "net_pnl_brl": -985.3,
+            "profit_factor": 0.0643
+          }
+        },
+        "by_structure": {
+          "RANGE": {
+            "trades": 36,
+            "win_rate": 0.3056,
+            "gross_pnl_brl": -2200.0,
+            "fees_brl": 82.8,
+            "net_pnl_brl": -2282.8,
+            "profit_factor": 0.4388
+          },
+          "TREND": {
+            "trades": 32,
+            "win_rate": 0.2812,
+            "gross_pnl_brl": -1650.0,
+            "fees_brl": 73.6,
+            "net_pnl_brl": -1723.6,
+            "profit_factor": 0.4972
+          }
+        },
+        "by_session": {
+          "MORNING_0900_1200": {
+            "trades": 68,
+            "win_rate": 0.2941,
+            "gross_pnl_brl": -3850.0,
+            "fees_brl": 156.4,
+            "net_pnl_brl": -4006.4,
+            "profit_factor": 0.4655
+          }
+        },
+        "by_expiry": {
+          "NEAR_EXPIRY": {
+            "trades": 14,
+            "win_rate": 0.3571,
+            "gross_pnl_brl": -1305.0,
+            "fees_brl": 32.2,
+            "net_pnl_brl": -1337.2,
+            "profit_factor": 0.3197
+          },
+          "REGULAR_DAY": {
+            "trades": 54,
+            "win_rate": 0.2778,
+            "gross_pnl_brl": -2545.0,
+            "fees_brl": 124.2,
+            "net_pnl_brl": -2669.2,
+            "profit_factor": 0.5173
+          }
+        },
+        "orders_enabled": false
+      },
+      "regime_breakdown_full": {
+        "by_volatility": {
+          "HIGH_VOL": {
+            "trades": 139,
+            "win_rate": 0.3453,
+            "gross_pnl_brl": -5275.0,
+            "fees_brl": 319.7,
+            "net_pnl_brl": -5594.7,
+            "profit_factor": 0.5825
+          },
+          "LOW_VOL": {
+            "trades": 1,
+            "win_rate": 0.0,
+            "gross_pnl_brl": -215.0,
+            "fees_brl": 2.3,
+            "net_pnl_brl": -217.3,
+            "profit_factor": 0.0
+          },
+          "NORMAL_VOL": {
+            "trades": 29,
+            "win_rate": 0.2069,
+            "gross_pnl_brl": -1825.0,
+            "fees_brl": 66.7,
+            "net_pnl_brl": -1891.7,
+            "profit_factor": 0.3227
+          }
+        },
+        "by_structure": {
+          "RANGE": {
+            "trades": 96,
+            "win_rate": 0.3125,
+            "gross_pnl_brl": -5020.0,
+            "fees_brl": 220.8,
+            "net_pnl_brl": -5240.8,
+            "profit_factor": 0.4581
+          },
+          "TREND": {
+            "trades": 73,
+            "win_rate": 0.3288,
+            "gross_pnl_brl": -2295.0,
+            "fees_brl": 167.9,
+            "net_pnl_brl": -2462.9,
+            "profit_factor": 0.6345
+          }
+        },
+        "by_session": {
+          "AFTERNOON_1200_1630": {
+            "trades": 1,
+            "win_rate": 0.0,
+            "gross_pnl_brl": -105.0,
+            "fees_brl": 2.3,
+            "net_pnl_brl": -107.3,
+            "profit_factor": 0.0
+          },
+          "MORNING_0900_1200": {
+            "trades": 168,
+            "win_rate": 0.3214,
+            "gross_pnl_brl": -7210.0,
+            "fees_brl": 386.4,
+            "net_pnl_brl": -7596.4,
+            "profit_factor": 0.534
+          }
+        },
+        "by_expiry": {
+          "NEAR_EXPIRY": {
+            "trades": 30,
+            "win_rate": 0.3667,
+            "gross_pnl_brl": -1925.0,
+            "fees_brl": 69.0,
+            "net_pnl_brl": -1994.0,
+            "profit_factor": 0.4616
+          },
+          "REGULAR_DAY": {
+            "trades": 139,
+            "win_rate": 0.3094,
+            "gross_pnl_brl": -5390.0,
+            "fees_brl": 319.7,
+            "net_pnl_brl": -5709.7,
+            "profit_factor": 0.5506
+          }
+        },
+        "orders_enabled": false
+      },
+      "ledger_verdict": {
+        "trial_id": "trl-38fce496efe14c",
+        "hypothesis_id": "hyp-wdo-ohlcv-orb15-failclosed-20261211",
+        "hypothesis_hash": "6115a09c3a0a5e425f074b2ccb227aaa96d584335d6e00f18ae459aeaac77afe",
+        "created_at": "2026-12-11T08:49:01.277477+00:00",
+        "symbol": "WDO",
+        "cumulative_n_trials": 4,
+        "verdict": "AGUARDAR",
+        "approved_for_paper": false,
+        "approved_for_live": false,
+        "blockers": [
+          "Custos reais do contrato WDO não validados (fail-closed)",
+          "PnL líquido não positivo após custos e slippage (R$ -4006.40)",
+          "Não sobrevive ao estresse de slippage 2x (stress_2x_net_pnl_brl=-4556.4)",
+          "DSR abaixo de 0.95 (0.003555)",
+          "MinTRL não atingido",
+          "CPCV positive_path_rate abaixo de 0.60 (0.0)",
+          "Detecção sequencial (Page-Hinkley/CUSUM) sinalizou edge decay"
+        ],
+        "orders_enabled": false
+      },
+      "orders_enabled": false
+    }
+  ],
+  "trial_ledger_summary": {
+    "total_records": 4,
+    "cumulative_win_trials": 12,
+    "cumulative_wdo_trials": 4,
+    "verdicts": [
+      {
+        "trial_id": "trl-38fce496efe14c",
+        "hypothesis_id": "hyp-wdo-ohlcv-orb15-failclosed-20261211",
+        "symbol": "WDO",
+        "cumulative_n_trials": 4,
+        "trades_oos": 68,
+        "gross_pnl_brl": -3850.0,
+        "total_fees_brl": 156.4,
+        "net_pnl_brl": -4006.4,
+        "stress_2x_net_pnl_brl": -4556.4,
+        "dsr": 0.003555,
+        "min_trl": null,
+        "cpcv_positive_rate": 0.0,
+        "pbo": 0.2143,
+        "edge_decay_detected": true,
+        "verdict": "AGUARDAR",
+        "blockers": [
+          "Custos reais do contrato WDO não validados (fail-closed)",
+          "PnL líquido não positivo após custos e slippage (R$ -4006.40)",
+          "Não sobrevive ao estresse de slippage 2x (stress_2x_net_pnl_brl=-4556.4)",
+          "DSR abaixo de 0.95 (0.003555)",
+          "MinTRL não atingido",
+          "CPCV positive_path_rate abaixo de 0.60 (0.0)",
+          "Detecção sequencial (Page-Hinkley/CUSUM) sinalizou edge decay"
+        ]
+      },
+      {
+        "trial_id": "trl-f759892ba9754b",
+        "hypothesis_id": "hyp-win-ohlcv-manha-pullback-15m-20261211",
+        "symbol": "WIN",
+        "cumulative_n_trials": 12,
+        "trades_oos": 6,
+        "gross_pnl_brl": -94.0,
+        "total_fees_brl": 3.6,
+        "net_pnl_brl": -97.6,
+        "stress_2x_net_pnl_brl": -109.6,
+        "dsr": 0.046436,
+        "min_trl": null,
+        "cpcv_positive_rate": 0.4667,
+        "pbo": 0.3,
+        "edge_decay_detected": false,
+        "verdict": "AGUARDAR",
+        "blockers": [
+          "PnL líquido não positivo após custos e slippage (R$ -97.60)",
+          "Não sobrevive ao estresse de slippage 2x (stress_2x_net_pnl_brl=-109.6)",
+          "DSR abaixo de 0.95 (0.046436)",
+          "MinTRL não atingido",
+          "CPCV positive_path_rate abaixo de 0.60 (0.4667)",
+          "Cobertura insuficiente de regimes de volatilidade (0 < 2 regimes com >= 5 trades)"
+        ]
+      },
+      {
+        "trial_id": "trl-49aac7c5646640",
+        "hypothesis_id": "hyp-win-ohlcv-tarde-meanrev-5m-20261211",
+        "symbol": "WIN",
+        "cumulative_n_trials": 8,
+        "trades_oos": 9,
+        "gross_pnl_brl": 45.0,
+        "total_fees_brl": 5.4,
+        "net_pnl_brl": 39.6,
+        "stress_2x_net_pnl_brl": 21.6,
+        "dsr": 0.399286,
+        "min_trl": 6163,
+        "cpcv_positive_rate": 0.6667,
+        "pbo": 0.5571,
+        "edge_decay_detected": false,
+        "verdict": "AGUARDAR",
+        "blockers": [
+          "DSR abaixo de 0.95 (0.399286)",
+          "MinTRL não atingido",
+          "PBO ausente ou elevado >= 0.40 (0.5571)",
+          "Cobertura insuficiente de regimes de volatilidade (1 < 2 regimes com >= 5 trades)"
+        ]
+      },
+      {
+        "trial_id": "trl-f8aa5eb9303a49",
+        "hypothesis_id": "hyp-win-ohlcv-orb15-vwap-be1r-20261211",
+        "symbol": "WIN",
+        "cumulative_n_trials": 4,
+        "trades_oos": 42,
+        "gross_pnl_brl": -1328.0,
+        "total_fees_brl": 25.2,
+        "net_pnl_brl": -1353.2,
+        "stress_2x_net_pnl_brl": -1432.2,
+        "dsr": 0.117202,
+        "min_trl": null,
+        "cpcv_positive_rate": 0.3333,
+        "pbo": 0.1429,
+        "edge_decay_detected": true,
+        "verdict": "AGUARDAR",
+        "blockers": [
+          "PnL líquido não positivo após custos e slippage (R$ -1353.20)",
+          "Não sobrevive ao estresse de slippage 2x (stress_2x_net_pnl_brl=-1432.2)",
+          "DSR abaixo de 0.95 (0.117202)",
+          "MinTRL não atingido",
+          "CPCV positive_path_rate abaixo de 0.60 (0.3333)",
+          "Detecção sequencial (Page-Hinkley/CUSUM) sinalizou edge decay"
+        ]
+      }
+    ]
+  }
+}
