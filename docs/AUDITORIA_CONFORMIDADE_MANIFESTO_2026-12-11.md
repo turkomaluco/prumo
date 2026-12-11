@@ -25,7 +25,7 @@
 | **4. Estágio 3 — OOS cronológico & quebra em 4 dimensões de regime** | **CONFORME** | `research_ledger.py` (`classify_bar_regimes`, `decompose_trades_by_regime`: volatilidade, tendência/range, janela intradiária, vencimento B3 `NEAR_EXPIRY`). | `test_research_ledger_and_regimes.py` |
 | **4. Estágio 4 — Paper trading, Confronto Teórico×Simulado, Replay Fiel, Edge Decay e Guardiões ao vivo** | **CONFORME** | `drift_monitor.py` (`evaluate_paper_vs_theoretical` + Page-Hinkley/CUSUM + latch SQLite via `/api/v1/monitoring/paper-fidelity`); `replay_runner.py` (replay determinístico com todos os guardiões); `feed_adapter.py` (`FeedWatchdog`, `StaleDataDetector`, `ReconnectManager`, `ClockSyncGuard`); `simulation.py` (crash recovery atômico `SHA-256` + quarentena + `reconcile_positions`). | `test_sequential_edge_decay.py`, `test_latency_and_paper_fidelity.py`, `test_replay_and_global_spread.py`, `test_stage4_5_server_integration.py`, `test_safety_invariant_suite.py` |
 | **4. Estágio 5 — Portão determinístico exclusivo `evaluate_gate` (`safety.py`)** | **CONFORME** | `evaluate_gate` exige aprovação cumulativa + `costs_validated_for_contract` + `drift_clear` + `data_integrity_ok` + ausência de `server_kill_switch` / `server_drift_detected`, forçando `AGUARDAR` e `entry_permitted=False` diante de qualquer falha. | `test_safety.py`, `test_safety_invariant_suite.py`, `test_stage4_5_server_integration.py` |
-| **5. `Safety Invariant Suite` & Critério Formal de Desistência** | **CONFORME** | `engine/tests/test_safety_invariant_suite.py` com **10 suítes negativas obrigatórias** (100% `AGUARDAR`, incluindo circuit breaker ↔ `evaluate_gate` e idempotência `client_order_id`). Critério Formal de Desistência aplicado honestamente à linha puramente OHLCV após **42 trials WIN + 8 WDO** com 0 aprovações. | `test_safety_invariant_suite.py` (10/10), relatórios JSON das 4 campanhas em `data/` |
+| **5. `Safety Invariant Suite` & Critério Formal de Desistência** | **CONFORME** | `engine/tests/test_safety_invariant_suite.py` com **11 suítes negativas obrigatórias** (100% `AGUARDAR`, incluindo circuit breaker ↔ `evaluate_gate`, idempotência `client_order_id` e teto `FEED_AGE_CEILING_MS` em `controls.py`). Critério Formal de Desistência aplicado honestamente à linha puramente OHLCV após **42 trials WIN + 8 WDO** com 0 aprovações. | `test_safety_invariant_suite.py` (11/11), relatórios JSON das 4 campanhas em `data/` |
 
 ---
 
@@ -43,11 +43,11 @@
 
 ## 3. Verificação Técnica Consolidada
 
-- **Testes automatizados Python:** `154 / 154` aprovados (`pytest -q engine/tests`) + `compileall` OK.
+- **Testes automatizados Python:** `158 / 158` aprovados (`pytest -q engine/tests`) + `compileall` OK.
 - **Testes automatizados TypeScript:** `49 / 49` aprovados (`npm run test:quant`) + `tsc --noEmit` (0 erros).
 - **Build de produção Frontend (Vite):** aprovado (`dist/` gerado sem erros).
 - **Compilação Rust Tauri (`cargo check --all-targets`):** aprovada (`0` erros, `0` warnings).
-- **Total de testes automatizados passando:** **`203 / 203`**.
+- **Total de testes automatizados passando:** **`207 / 207`**.
 - **Benchmark empírico de hardware 8 GB RAM (`data/hardware_benchmark_8gb_seed42.json`):** `196.651` barras Parquet em `6,51 s`, `25.000` eventos de microestrutura em `4,26 s` (`5.869 ev/s`), Estágio 2 `120×6` em `0,072 s`, pico de memória Python **`107,44 MB`** (< 1,4% de 8 GB RAM).
 - **Sidecar Windows compilado e verificado (`src-tauri/binaries/prumo-engine-x86_64-pc-windows-msvc.exe`):** `11,27 MB` (`11.818.039` bytes, SHA-256 `c62b80076053a07e1ff04887eeae858ad7301bf673cd71e2ac6cf5c5789f5953`), aprovado no **smoke test de 11/11 rotas do Manifesto** (`scripts/smoke_test_sidecar_manifesto.py`, incluindo bloqueio circuit breaker ↔ `evaluate_gate`) com zero processos órfãos.
 - **Script de resiliência (`scripts/validate-resilience.ps1`):** atualizado para verificar `/api/v1/governance/summary` e travas do Manifesto durante toda a janela 1h/24h/72h.

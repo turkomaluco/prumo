@@ -401,3 +401,21 @@ def test_invariant_10_duplicate_client_order_id_and_breaker_block_gate() -> None
     assert gate["entry_permitted"] is False
     assert gate["order_execution_enabled"] is False
     assert any("Circuit breaker" in b for b in gate["blockers"])
+
+
+def test_invariant_11_policy_and_effective_limits_cannot_exceed_feed_age_ceiling(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from prumo_engine import storage
+
+    monkeypatch.setenv("PRUMO_DATA_DIR", str(tmp_path / "data"))
+    # 11a. set_policy recusa política com max_quote_age_ms acima do teto do servidor (5000 ms)
+    with pytest.raises(ValueError, match="teto do servidor"):
+        controls.set_policy({**STRICT_POLICY, "max_quote_age_ms": safety.FEED_AGE_CEILING_MS + 1})
+
+    # 11b. Mesmo que o banco SQLite contenha um registro legado acima do teto, effective_limits força o teto
+    storage.set_state(controls.POLICY_KEY, {**STRICT_POLICY, "max_quote_age_ms": 999_999})
+    eff, notes = controls.effective_limits({"max_quote_age_ms": 999_999})
+    assert eff is not None
+    assert eff["max_quote_age_ms"] == safety.FEED_AGE_CEILING_MS
+    assert any("teto do servidor" in n for n in notes)

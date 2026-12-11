@@ -1127,3 +1127,32 @@
 
 ### Confirmação das Travas de Segurança
 - `PRUMO_SEED=42`, `PYTHONHASHSEED=42`, `fail_closed=true`, `orders_enabled=false`, `entry_permitted=false`, decisão `AGUARDAR` e `main` intocada em `e863f46`.
+
+
+---
+
+## Ciclo 32 — Enforcement do Teto `FEED_AGE_CEILING_MS` em `controls.py` & `Safety Invariant Suite` (11/11)
+
+- **Data e horário:** 2026-12-11 12:51 (America/Sao_Paulo, UTC-03:00)
+- **Branch de desenvolvimento:** `dev/quant-autonomo-v081`
+- **Commit de origem:** `7bcc44a` (`main` permanece intocada em `e863f46`)
+- **Commit resultante:** *(registrado no commit deste ciclo em `dev/quant-autonomo-v081`)*
+
+### Arquivos Criados, Modificados e Excluídos
+- **Criados:** Nenhum.
+- **Modificados:**
+  - `engine/prumo_engine/controls.py`: aplicado efetivamente o teto de servidor `FEED_AGE_CEILING_MS` (`5.000 ms`) em `set_policy()` (recusa políticas com `max_quote_age_ms > 5.000 ms`) e em `effective_limits()` (limita retroativamente qualquer registro legado em SQLite acima do teto, registrando nota de servidor).
+  - `engine/tests/test_safety_invariant_suite.py`: adicionada **Invariante 11** (`test_invariant_11_policy_and_effective_limits_cannot_exceed_feed_age_ceiling`), elevando a `Safety Invariant Suite` para **11 suítes negativas obrigatórias**.
+  - `docs/AUDITORIA_CONFORMIDADE_MANIFESTO_2026-12-11.md` e `RELATORIO_EVOLUCAO_PRUMO.md`.
+- **Excluídos:** Nenhum.
+
+### Testes Executados e Resultados
+- **Python (`pytest -q engine/tests`):** **158 / 158 APROVADOS** + `compileall` OK.
+- **Varredura estática de travas:** `0` ocorrências de `orders_enabled=True` ou `entry_permitted=True` em `engine/prumo_engine/*.py`.
+- **Total consolidado de testes automatizados:** **207 / 207 APROVADOS** (158 Python + 49 TypeScript).
+
+### Dependências Adicionadas
+- Nenhuma.
+
+### Confirmação das Travas de Segurança
+- `PRUMO_SEED=42`, `PYTHONHASHSEED=42`, `fail_closed=true`, `orders_enabled=false`, `entry_permitted=false`, decisão `AGUARDAR`, `WDO` bloqueado (`costs_validated=false`), dados históricos preservados e `main` intocada em `e863f46`.

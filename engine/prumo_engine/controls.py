@@ -47,6 +47,8 @@ def set_policy(limits: dict[str, Any]) -> dict[str, Any]:
     structural = [b for b in check["blockers"] if b.startswith(("Limite inválido", "Política de risco incompleta"))]
     if structural:
         raise ValueError("; ".join(structural))
+    if limits["max_quote_age_ms"] > FEED_AGE_CEILING_MS:
+        raise ValueError(f"Limite inválido: max_quote_age_ms excede o teto do servidor ({FEED_AGE_CEILING_MS} ms)")
     clean = {k: limits[k] for k in RiskLimits.__dataclass_fields__}
     set_state(POLICY_KEY, clean)
     record_event("risk_policy_set", clean)
@@ -60,6 +62,9 @@ def effective_limits(client_limits: Any) -> tuple[dict[str, Any] | None, list[st
         return None, ["Política de risco não aprovada no servidor (PUT /api/v1/policy/risk)"]
     merged = dict(policy)
     notes: list[str] = []
+    if isinstance(merged.get("max_quote_age_ms"), int) and merged["max_quote_age_ms"] > FEED_AGE_CEILING_MS:
+        merged["max_quote_age_ms"] = FEED_AGE_CEILING_MS
+        notes.append(f"max_quote_age_ms limitado ao teto do servidor ({FEED_AGE_CEILING_MS} ms)")
     if isinstance(client_limits, dict):
         for key, value in client_limits.items():
             if key not in merged:
