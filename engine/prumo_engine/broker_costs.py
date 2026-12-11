@@ -94,3 +94,76 @@ def resolve_broker_costs(
         "orders_enabled_allowed": False,
         "reason": "broker_or_contract_not_found_fallback",
     }
+
+
+OFFICIAL_B3_CONTRACT_SPECS: dict[str, dict[str, Any]] = {
+    "WIN": {"tick_size": 5.0, "point_value": 0.20, "tick_value_brl": 1.00, "regular_session_brt": "09:00-18:25"},
+    "WDO": {"tick_size": 0.5, "point_value": 10.00, "tick_value_brl": 5.00, "regular_session_brt": "09:00-18:30"},
+}
+
+
+def audit_b3_cost_catalog(config_dir: Path) -> dict[str, Any]:
+    """Audita especificações B3 e custos de corretoras (WIN/WDO) mantendo fail-closed."""
+    from .execution_model import load_contract_specs
+
+    specs = load_contract_specs(config_dir)
+    catalog_path = config_dir / "broker-cost-profiles.json"
+    catalog = json.loads(catalog_path.read_text(encoding="utf-8")) if catalog_path.is_file() else {}
+    brokers = sorted((catalog.get("brokers") or {}).keys())
+
+    contract_checks: dict[str, Any] = {}
+    all_match = True
+    for sym, official in OFFICIAL_B3_CONTRACT_SPECS.items():
+        sp = specs[sym]
+        ok = (
+            abs(sp.tick_size - official["tick_size"]) < 1e-9
+            and abs(sp.point_value - official["point_value"]) < 1e-9
+            and abs((sp.tick_size * sp.point_value) - official["tick_value_brl"]) < 1e-9
+            and sp.is_future
+        )
+        if not ok:
+            all_match = False
+        contract_checks[sym] = {
+            "official_b3": official,
+            "configured": {
+                "tick_size": sp.tick_size,
+                "point_value": sp.point_value,
+                "tick_value_brl": round(sp.tick_size * sp.point_value, 4),
+                "per_contract_fee": sp.per_contract_fee,
+                "margin_per_contract": sp.margin_per_contract,
+                "validated": sp.validated,
+            },
+            "matches_official_b3": ok,
+            "fail_closed_if_unvalidated": not sp.validated,
+        }
+
+    broker_matrix: list[dict[str, Any]] = []
+    for brk in brokers:
+        for sym in ("WIN", "WDO"):
+            res = resolve_broker_costs(config_dir, symbol=sym, broker_id=brk)
+            pv = OFFICIAL_B3_CONTRACT_SPECS[sym]["point_value"]
+            ts = OFFICIAL_B3_CONTRACT_SPECS[sym]["tick_size"]
+            rt_fee = round(float(res["per_contract_fee"]) * 2.0, 4)
+            min_slip_2sides = round(2.0 * ts * pv, 4)
+            total_min = round(rt_fee + min_slip_2sides, 4)
+            broker_matrix.append({
+                "broker": brk,
+                "symbol": sym,
+                "validated": bool(res["validated"]),
+                "fail_closed": bool(res["fail_closed"]),
+                "orders_enabled_allowed": bool(res["orders_enabled_allowed"]),
+                "per_side_fee_brl": float(res["per_contract_fee"]),
+                "round_turn_fee_brl": rt_fee,
+                "min_round_turn_friction_1tick_each_side_brl": total_min,
+                "breakeven_points_per_trade": round(total_min / pv, 4),
+                "margin_per_contract_brl": float(res["margin_per_contract"]),
+            })
+
+    return {
+        "all_contract_specs_match_official_b3": all_match,
+        "wdo_audit_pending": not contract_checks["WDO"]["configured"]["validated"],
+        "contract_checks": contract_checks,
+        "broker_matrix": broker_matrix,
+        "orders_enabled": False,
+        "fail_closed": True,
+    }

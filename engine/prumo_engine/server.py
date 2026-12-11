@@ -15,7 +15,7 @@ from .batch_research import run_research_cycle
 from .controls import effective_limits, get_policy, kill_switch_active, set_kill_switch, set_policy
 from .drift_monitor import evaluate_execution_drift
 from .execution_model import run_unified_backtest
-from .feed_adapter import feed_status
+from .feed_adapter import FeedWatchdog, ReconnectManager, feed_status
 from .forward_journal import (
     auto_resolve_from_bars,
     backup_database,
@@ -43,8 +43,8 @@ from .risk_controls import evaluate_operational_risk
 from .safety import evaluate_gate
 from .sentiment import classify_sentiment, sentiment_status
 from .simulation import PaperSimulator
-from .broker_costs import resolve_broker_costs
-from .storage import counts, data_dir, record_decision, record_event
+from .broker_costs import audit_b3_cost_catalog, resolve_broker_costs
+from .storage import counts, data_dir, get_state, record_decision, record_event, set_state
 from .telemetry import TELEMETRY, run_hotpath_benchmark
 from .validation import full_validation_suite
 
@@ -73,6 +73,50 @@ _RUNTIME_INIT_LOCK = threading.Lock()
 CONFIG_DIR = ROOT / "config"
 _OPEN_LOCK = threading.Lock()
 ORDERS = OrderStateMachine()
+FEED_WATCHDOG = FeedWatchdog(max_silence_ms=5_000)
+RECONNECT_GUARD = ReconnectManager()
+DRIFT_ALERT_KEY = "sequential_drift_alert_v1"
+
+
+def _drift_alert_state() -> dict:
+    st = get_state(DRIFT_ALERT_KEY)
+    if isinstance(st, dict):
+        return {"active": bool(st.get("active", False)), "alerts": list(st.get("alerts") or []), "updated_at": st.get("updated_at")}
+    return {"active": False, "alerts": [], "updated_at": None}
+
+
+def _set_drift_alert_state(active: bool, alerts: list[str] | None = None) -> dict:
+    from datetime import datetime, timezone
+
+    payload = {
+        "active": bool(active),
+        "alerts": list(alerts or []),
+        "updated_at": datetime.now(timezone.utc).isoformat(),
+    }
+    set_state(DRIFT_ALERT_KEY, payload)
+    return payload
+
+
+def _data_quality_manifests() -> dict:
+    pq_root = ROOT / "data" / "parquet_store"
+    manifests: dict[str, dict] = {}
+    for sym in ("WIN", "WDO"):
+        mp = pq_root / sym / "quality_manifest.json"
+        if mp.is_file():
+            raw = json.loads(mp.read_text(encoding="utf-8"))
+            manifests[sym] = {
+                "dataset_sha256": raw.get("dataset_sha256"),
+                "total_valid_bars": raw.get("total_valid_bars"),
+                "total_sessions": raw.get("total_sessions"),
+                "clean_sessions_count": raw.get("clean_sessions_count"),
+                "blocked_sessions_count": raw.get("blocked_sessions_count"),
+                "blocked_sessions": raw.get("blocked_sessions", []),
+                "parquet_partitions_count": raw.get("parquet_partitions_count"),
+                "duckdb_memory_limit": raw.get("duckdb_memory_limit"),
+            }
+        else:
+            manifests[sym] = {"available": False}
+    return {"store_root": str(pq_root), "manifests": manifests, "orders_enabled": False}
 
 
 def _ensure_runtime_initialized() -> None:
@@ -194,10 +238,17 @@ class Handler(BaseHTTPRequestHandler):
                 brk = query.get("broker", [None])[0]
                 resolved = resolve_broker_costs(ROOT / "config", symbol=sym, broker_id=brk)
                 self._send(200, {**resolved, "orders_enabled": False})
+            elif path in {"/api/v1/costs/audit", "/api/v1/costs/audit/"}:
+                self._send(200, audit_b3_cost_catalog(CONFIG_DIR))
+            elif path in {"/api/v1/data/quality", "/api/v1/data/quality/"}:
+                self._send(200, _data_quality_manifests())
+            elif path in {"/api/v1/monitoring/drift/status", "/api/v1/monitoring/drift/status/"}:
+                self._send(200, {**_drift_alert_state(), "orders_enabled": False})
             elif path == "/api/v1/system/status":
                 ai = ai_status()
                 ai_state = "enabled" if ai["enabled"] else ("configured" if ai["configured"] else "not_configured")
                 active_feed = feed_status().get("active_adapter", "none")
+                drift_st = _drift_alert_state()
                 self._send(200, {
                     "service": "online", "mode": "local-observer",
                     "market_feed": active_feed if active_feed != "none" else "not_configured",
@@ -208,6 +259,7 @@ class Handler(BaseHTTPRequestHandler):
                     "news": {k: v for k, v in news_status().items() if k != "sources"},
                     "risk_policy_approved": get_policy() is not None,
                     "kill_switch_active": kill_switch_active(),
+                    "drift_alert_active": drift_st["active"],
                 })
             elif path == "/api/v1/config/original":
                 cfg_path = ROOT / "config" / "original-parameters.json"
@@ -245,7 +297,13 @@ class Handler(BaseHTTPRequestHandler):
             elif path == "/api/v1/intelligence/calendar/status":
                 self._send(200, calendar_status())
             elif path == "/api/v1/feed/status":
-                self._send(200, feed_status())
+                import time as _time
+                now_ms = int(_time.monotonic() * 1000)
+                self._send(200, {
+                    **feed_status(),
+                    "watchdog": FEED_WATCHDOG.check(now_ms),
+                    "reconnect_guard": RECONNECT_GUARD.status(),
+                })
             elif path == "/api/v1/intelligence/news/sentiment/status":
                 self._send(200, sentiment_status())
             elif path == "/api/v1/intelligence/reactions":
@@ -348,7 +406,9 @@ class Handler(BaseHTTPRequestHandler):
                 record_event("ai_review", {"status": result.get("status"), "orders_enabled": False})
                 self._send(200, result)
             elif path == "/api/v1/simulation/tick":
+                import time as _time
                 result = _paper().update_tick(raw)
+                FEED_WATCHDOG.record_heartbeat(int(_time.monotonic() * 1000))
                 if result.get("triggered_closes"):
                     record_event("paper_tick_triggered_close", result)
                 self._send(200, {**result, "mode": "PAPER", "orders_enabled": False})
@@ -466,7 +526,16 @@ class Handler(BaseHTTPRequestHandler):
                     observed_trades=raw.get("observed_trades") or [],
                     min_sample=int(raw.get("min_sample", 15)),
                 )
+                if result.get("drift_detected"):
+                    _set_drift_alert_state(True, result.get("alerts") or [])
+                    record_event("sequential_drift_alert_latched", {"alerts": result.get("alerts") or []})
                 self._send(200, result)
+            elif path == "/api/v1/monitoring/drift/reset":
+                if raw.get("confirm") is not True:
+                    raise ApiError(400, "confirmation_required", "Confirmação explícita (confirm=true) obrigatória para rearmar drift alert")
+                st = _set_drift_alert_state(False, [])
+                record_event("sequential_drift_alert_reset", st)
+                self._send(200, {**st, "orders_enabled": False})
             elif path == "/api/v1/telemetry/benchmark":
                 self._send(200, run_hotpath_benchmark(int(raw.get("iterations", 500))))
             elif path == "/api/v1/journal/auto-resolve":
@@ -501,7 +570,12 @@ class Handler(BaseHTTPRequestHandler):
                 record_event("research_trial_recorded", {"trial_id": result["trial_id"], "verdict": result["verdict"]})
                 self._send(201, result)
             elif path in {"/api/v1/decision/evaluate", "/api/v1/decision/evaluate/"}:
-                result = evaluate_gate(raw, server_kill_switch=kill_switch_active())
+                drift_active = _drift_alert_state()["active"]
+                result = evaluate_gate(
+                    raw,
+                    server_kill_switch=kill_switch_active(),
+                    server_drift_detected=drift_active,
+                )
                 if not PARAMETER_INTEGRITY.get("ok"):
                     result["decision"] = "AGUARDAR"
                     result["entry_permitted"] = False

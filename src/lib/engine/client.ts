@@ -101,3 +101,10 @@ export const captureEventReactions = (payload: Record<string, unknown>) =>
   engineRequest("/api/v1/intelligence/reactions/capture", { method: "POST", body: JSON.stringify(payload) });
 export const runBatchResearchCycle = (payload: Record<string, unknown>) =>
   engineRequest("/api/v1/research/cycle", { method: "POST", body: JSON.stringify(payload) });
+export const getB3CostAudit = () => engineRequest("/api/v1/costs/audit");
+export const getDataQualityStatus = () => engineRequest("/api/v1/data/quality");
+export const getResearchHypotheses = (symbol?: "WIN" | "WDO") =>
+  engineRequest(`/api/v1/research/hypotheses${symbol ? `?symbol=${symbol}` : ""}`);
+export const getResearchLedger = (symbol?: "WIN" | "WDO", limit = 50) =>
+  engineRequest(`/api/v1/research/ledger?limit=${limit}${symbol ? `&symbol=${symbol}` : ""}`);
+export const getDriftStatus = () => engineRequest("/api/v1/monitoring/drift/status");

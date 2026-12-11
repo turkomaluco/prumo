@@ -315,3 +315,32 @@
 - `MANIFESTO_PRUMO_QUANT.md` intacto (SHA-256 `1c0ce1a82c090310649a79c82501adf506dcd1100e5909e42cba4fbfef65904f`).
 - `config/original-parameters.json` intacto (SHA-256 validado).
 - Branch `main` intocada em `e863f46` (zero merge na `main`).
+
+
+---
+
+## Ciclo 6 — Fechamento de Malha Estágio 4→5 (Drift Latch Persistente no `evaluate_gate`), API de Auditoria B3 e Qualidade Parquet
+
+- **Data e horário:** 2026-12-11 07:10 (America/Sao_Paulo, UTC-03:00)
+- **Branch de desenvolvimento:** `dev/quant-autonomo-v081`
+- **Commit de origem:** `9d2f7b7` (`main` permanece intocada em `e863f46`)
+- **Commit resultante:** *(registrado no commit deste ciclo em `dev/quant-autonomo-v081`)*
+
+### Arquivos Criados, Modificados e Excluídos
+- **Criados:**
+  - `engine/tests/test_stage4_5_server_integration.py` (teste HTTP ponta-a-ponta do latch de drift no `evaluate_gate`, reset explícito com `confirm=true`, `/api/v1/costs/audit`, `/api/v1/data/quality` e `FeedWatchdog` em `/api/v1/feed/status`)
+- **Modificados:**
+  - `engine/prumo_engine/broker_costs.py` (função reutilizável `audit_b3_cost_catalog(config_dir)` validando specs oficiais B3 e fricção mínima round-turn)
+  - `engine/prumo_engine/server.py` (latch persistente `sequential_drift_alert_v1` em SQLite conectado ao `evaluate_gate`, `FEED_WATCHDOG` atualizado em `/api/v1/simulation/tick`, e endpoints `GET /api/v1/costs/audit`, `GET /api/v1/data/quality`, `GET /api/v1/monitoring/drift/status`, `POST /api/v1/monitoring/drift/reset`)
+  - `src/lib/engine/client.ts` (clientes read-only `getB3CostAudit`, `getDataQualityStatus`, `getResearchHypotheses`, `getResearchLedger`, `getDriftStatus`)
+  - `RELATORIO_EVOLUCAO_PRUMO.md`
+- **Excluídos:** Nenhum.
+
+### Testes Executados e Resultados
+- **Integração HTTP (`test_stage4_5_server_integration.py` + `test_audit_evolution_hardening.py`):** **7 / 7 APROVADOS** (1,30 s).
+
+### Dependências Adicionadas
+- Nenhuma.
+
+### Confirmação das Travas de Segurança
+- `PRUMO_SEED=42`, `PYTHONHASHSEED=42`, `fail_closed=true`, `orders_enabled=false`, `entry_permitted=false` e `main` intocada em `e863f46`.
