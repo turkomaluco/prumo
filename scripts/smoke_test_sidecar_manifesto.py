@@ -136,7 +136,29 @@ def main() -> int:
             assert st == 200 and gate["decision"] == "AGUARDAR"
             assert gate["entry_permitted"] is False and gate["order_execution_enabled"] is False
 
-            print(f"SMOKE TEST SIDECAR APROVADO (10/10 rotas do Manifesto OK): {exe.name}")
+            # 11. Divergência em /api/v1/orders/reconcile aciona circuit breaker e bloqueia evaluate_gate no .exe
+            st, rec = _req(
+                f"{base}/api/v1/orders/reconcile",
+                token,
+                method="POST",
+                payload={"external_positions": {"WIN": 4, "WDO": 0}},
+            )
+            assert st == 409 and rec["breaker_tripped"] is True and rec["orders_enabled"] is False
+            st, gb = _req(
+                f"{base}/api/v1/decision/evaluate",
+                token,
+                method="POST",
+                payload={
+                    "real_market_data": True, "feed_healthy": True, "feed_age_ms": 100,
+                    "out_of_sample_validated": True, "calibrated_probability": True,
+                    "positive_net_edge": True, "costs_validated_for_contract": True,
+                    "risk_limits_ok": True, "kill_switch_active": False, "manual_arming_active": True,
+                },
+            )
+            assert st == 200 and gb["decision"] == "AGUARDAR" and gb["entry_permitted"] is False
+            assert any("Circuit breaker" in b for b in gb["blockers"])
+
+            print(f"SMOKE TEST SIDECAR APROVADO (11/11 rotas do Manifesto OK): {exe.name}")
             return 0
         finally:
             try:

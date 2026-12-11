@@ -1035,3 +1035,32 @@
 
 ### Confirmação das Travas de Segurança
 - `PRUMO_SEED=42`, `PYTHONHASHSEED=42`, `fail_closed=true`, `orders_enabled=false`, `entry_permitted=false`, decisão `AGUARDAR`, `WDO` bloqueado (`costs_validated=false`), dados históricos preservados e `main` intocada em `e863f46`.
+
+
+---
+
+## Ciclo 29 — Rebuild Sincronizado do Sidecar Windows (`11,27 MB`) & Smoke Test Ampliado de 11 Rotas do Manifesto
+
+- **Data e horário:** 2026-12-11 11:46 (America/Sao_Paulo, UTC-03:00)
+- **Branch de desenvolvimento:** `dev/quant-autonomo-v081`
+- **Commit de origem:** `412be9f` (`main` permanece intocada em `e863f46`)
+- **Commit resultante:** *(registrado no commit deste ciclo em `dev/quant-autonomo-v081`)*
+
+### Arquivos Criados, Modificados e Excluídos
+- **Criados:** Nenhum.
+- **Modificados:**
+  - `scripts/smoke_test_sidecar_manifesto.py`: ampliado para **11 rotas do Manifesto**, adicionando a verificação ponta-a-ponta no executável compilado de que divergência em `POST /api/v1/orders/reconcile` (`409`) aciona o circuit breaker e bloqueia automaticamente `POST /api/v1/decision/evaluate` em `AGUARDAR`.
+  - `docs/AUDITORIA_CONFORMIDADE_MANIFESTO_2026-12-11.md` e `RELATORIO_EVOLUCAO_PRUMO.md`.
+- **Artefato binário local atualizado (não versionado no Git via `.gitignore`):**
+  - `src-tauri/binaries/prumo-engine-x86_64-pc-windows-msvc.exe`: **`11.818.039` bytes (`11,27 MB`)**
+  - SHA-256: `c62b80076053a07e1ff04887eeae858ad7301bf673cd71e2ac6cf5c5789f5953`
+- **Excluídos:** Nenhum.
+
+### Testes Executados e Resultados
+- **Smoke test do sidecar compilado (`scripts/smoke_test_sidecar_manifesto.py`):** **11 / 11 rotas do Manifesto APROVADAS** (17 s), **0** processos órfãos.
+
+### Dependências Adicionadas
+- Nenhuma.
+
+### Confirmação das Travas de Segurança
+- `PRUMO_SEED=42`, `PYTHONHASHSEED=42`, `fail_closed=true`, `orders_enabled=false`, `entry_permitted=false`, decisão `AGUARDAR` e `main` intocada em `e863f46`.

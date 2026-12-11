@@ -49,7 +49,7 @@
 - **Compilação Rust Tauri (`cargo check --all-targets`):** aprovada (`0` erros, `0` warnings).
 - **Total de testes automatizados passando:** **`203 / 203`**.
 - **Benchmark empírico de hardware 8 GB RAM (`data/hardware_benchmark_8gb_seed42.json`):** `196.651` barras Parquet em `6,51 s`, `25.000` eventos de microestrutura em `4,26 s` (`5.869 ev/s`), Estágio 2 `120×6` em `0,072 s`, pico de memória Python **`107,44 MB`** (< 1,4% de 8 GB RAM).
-- **Sidecar Windows compilado e verificado (`src-tauri/binaries/prumo-engine-x86_64-pc-windows-msvc.exe`):** `11,27 MB` (`11.817.327` bytes, SHA-256 `f9e94a041f10fc4add11bb892fae317509fb276ffb5d5f1ff44649874aeca28f`), aprovado no **smoke test de 10/10 rotas do Manifesto** (`scripts/smoke_test_sidecar_manifesto.py`) com zero processos órfãos.
+- **Sidecar Windows compilado e verificado (`src-tauri/binaries/prumo-engine-x86_64-pc-windows-msvc.exe`):** `11,27 MB` (`11.818.039` bytes, SHA-256 `c62b80076053a07e1ff04887eeae858ad7301bf673cd71e2ac6cf5c5789f5953`), aprovado no **smoke test de 11/11 rotas do Manifesto** (`scripts/smoke_test_sidecar_manifesto.py`, incluindo bloqueio circuit breaker ↔ `evaluate_gate`) com zero processos órfãos.
 - **Script de resiliência (`scripts/validate-resilience.ps1`):** atualizado para verificar `/api/v1/governance/summary` e travas do Manifesto durante toda a janela 1h/24h/72h.
 
 ---
