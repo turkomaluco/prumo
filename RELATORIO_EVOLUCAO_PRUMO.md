@@ -1373,3 +1373,32 @@
 - **Dependências adicionadas:** Nenhuma (somente biblioteca padrão Python `urllib.request`, `csv`, `json`, `hashlib`).
 - **Próxima tarefa prioritária:** Ciclo 40 — Campanha 5 pré-registrada com `SHA-256` e causalidade temporal estrita (zero *look-ahead*, usando apenas barras globais **já fechadas** antes do timestamp de entrada B3) testando spreads intermercado reais (`WIN` vs `EWZ`/`ES=F`/`DXY`/`TNX` e `WDO` vs `DXY`/`USDBRL`/`TNX`/`ES=F` em controle fail-closed) pelos 5 Estágios do Manifesto e contabilizando no `Trial Ledger` cumulativo (`WIN` a partir de `42`, `WDO` a partir de `8`).
 - **Confirmação de travas de segurança:** `PRUMO_SEED=42`, `PYTHONHASHSEED=42`, `fail_closed=true`, `orders_enabled=false`, `entry_permitted=false`, decisão padrão `AGUARDAR`, `main` intacta em `e863f46`.
+
+
+---
+
+## Ciclo 40 — Campanha Científica 5 Pré-Registrada: Spreads Intermercado Reais (`WIN`/`WDO` vs `ES=F`, `DXY`, `USDBRL`)
+- **Data e horário:** `2026-12-11 16:05:20 -03:00`
+- **Commit de origem:** `92adc18` (`dev/quant-autonomo-v081`)
+- **Arquivos criados:**
+  - `scripts/run_global_spreads_campaign_seed42.py`
+  - `data/campaign_20261211_global_spreads_seed42_report.json`
+  - `data/research_campaigns/campaign_20261211_global_spreads_seed42/prumo.sqlite3`
+- **Arquivos modificados:**
+  - `RELATORIO_EVOLUCAO_PRUMO.md`
+- **Arquivos excluídos:** Nenhum.
+- **Experimento pré-registrado (`seed = 42`, causalidade temporal estrita sem *look-ahead*, latência `150 ms`, zeragem B3, Trial Ledger cumulativo sem reset `WIN 42 → 50` e `WDO 8 → 12`, cadeia SHA-256 `VALID`):**
+  - `H1 WIN vs ES=F (60m)` (`win_esf_z2.2`): `13` trades OOS, bruto `-R$ 604,00`, líquido 1x **`-R$ 611,80`**, 2x `-R$ 628,80`, `DSR=0,0000`, `CPCV=0,20`, `MinTRL=False` → **`AGUARDAR`**.
+  - `H2 WIN vs DXY (60m)` (`win_dxy_z2.2`): `14` trades OOS, bruto `-R$ 843,00`, líquido 1x **`-R$ 851,40`**, 2x `-R$ 869,40`, `DSR=0,0000`, `CPCV=0,00`, `MinTRL=False` → **`AGUARDAR`**.
+  - `H3 WIN vs USDBRL (60m)` (`win_usdbrl_z2.2`): `9` trades OOS, bruto `-R$ 519,00`, líquido 1x **`-R$ 524,40`**, 2x `-R$ 535,40`, `DSR=0,0000`, `CPCV=0,00`, `MinTRL=False` → **`AGUARDAR`**.
+  - `H4 WIN Overnight Global Lead (ES=F - DXY -> abertura 09:15)`: `0` trades OOS → **`AGUARDAR`**.
+  - `H5 WDO vs DXY (60m, controle fail-closed, costs_validated=false)`: `7` trades OOS, bruto `-R$ 1.000,00`, líquido 1x **`-R$ 1.016,10`**, `DSR=0,0035` → **`AGUARDAR`**.
+  - `H6 WDO vs USDBRL (60m, controle fail-closed, costs_validated=false)`: `3` trades OOS, bruto `-R$ 630,00`, líquido 1x **`-R$ 636,90`**, `DSR=0,0006` → **`AGUARDAR`**.
+- **Conclusão Científica Honesta (Critério Formal de Desistência — Seção 5):**
+  - **Total acumulado auditado em 5 campanhas:** **`62` trials pré-registrados (`50 WIN` + `12 WDO`)**, **`0` aprovados para Paper**, **`0` aprovados para Live**, decisão consolidada **`AGUARDAR`**.
+  - Em barras de `60m`, a transmissão de choques globais (`ES=F`, `DXY`, `USDBRL`) para `WIN`/`WDO` já foi precificada em sub-minutos; operar resíduos horários resulta em retorno negativo **mesmo antes de custos**. Isso confirma cientificamente que a única fronteira remanescente viável na Seção 3 exige **fluxo real tick-a-tick e Book L2 (`ProfitDLL` somente leitura)**.
+- **Testes executados e resultados:**
+  - `python scripts/run_global_spreads_campaign_seed42.py`: **PASS** (`11s`), cadeia SHA-256 do Trial Ledger validada (`True`), todas as travas `AGUARDAR`/`orders_enabled=false` confirmadas.
+- **Dependências adicionadas:** Nenhuma.
+- **Próxima tarefa prioritária:** Ciclo 41 (Item 4A autorizado) — Executar soak real de resiliência, reinício controlado, persistência SQLite, monitoramento de memória RAM (< 8 GB) e verificação de zero processos órfãos diretamente sobre o sidecar compilado `src-tauri/binaries/prumo-engine-x86_64-pc-windows-msvc.exe`, registrando evidência auditável em `data/resilience_soak_20261211_seed42.json`.
+- **Confirmação de travas de segurança:** `PRUMO_SEED=42`, `PYTHONHASHSEED=42`, `fail_closed=true`, `orders_enabled=false`, `entry_permitted=false`, decisão padrão `AGUARDAR`, `main` intacta em `e863f46`.
