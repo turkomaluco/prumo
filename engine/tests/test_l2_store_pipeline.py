@@ -78,3 +78,79 @@ def test_l2_store_records_callbacks_blocks_defective_session_and_replays_clean_p
     assert rep["decision"] == "AGUARDAR"
     assert rep["entry_permitted"] is False
     assert rep["orders_enabled"] is False
+
+
+def test_l2_store_blocks_invalid_session_day_path_traversal_and_sql_injection(tmp_path: Path) -> None:
+    import pytest
+
+    raw_root = tmp_path / "raw_l2"
+    pq_root = tmp_path / "pq_l2"
+    recorder = l2_store.L2SessionRecorder(raw_root=raw_root, symbol="WIN")
+
+    with pytest.raises(ValueError, match="Timestamp inválido"):
+        recorder.record_tick(
+            feed_adapter.TickEvent(
+                symbol="WIN",
+                price=130000.0,
+                volume=5.0,
+                timestamp="../../evilT10:00:00-03:00",
+                source="malicious",
+            )
+        )
+
+    t_clean = datetime(2026, 12, 10, 10, 0, 0, tzinfo=BRT)
+    for i in range(6):
+        ts = (t_clean + timedelta(seconds=i)).isoformat()
+        recorder.record_book(
+            feed_adapter.BookSnapshot(
+                symbol="WIN",
+                timestamp=ts,
+                bids=((130000.0, 20.0),),
+                asks=((130005.0, 20.0),),
+                source="profitdll_ro",
+            )
+        )
+        recorder.record_tick(
+            feed_adapter.TickEvent(
+                symbol="WIN", price=130005.0, volume=10.0, timestamp=ts, source="profitdll_ro"
+            )
+        )
+    l2_store.compact_l2_sessions_to_parquet(raw_root, pq_root, "WIN")
+
+    assert l2_store.load_clean_l2_replay_events(pq_root, "WIN", session_day="2026-12-10' OR '1'='1") == []
+    assert len(l2_store.load_clean_l2_replay_events(pq_root, "WIN", session_day="2026-12-10")) == 6
+
+
+def test_turnkey_l2_replay_audit_cli_win_and_wdo_fail_closed(tmp_path: Path) -> None:
+    import importlib.util
+
+    script_path = Path(__file__).resolve().parents[2] / "scripts" / "run_l2_replay_audit_seed42.py"
+    spec = importlib.util.spec_from_file_location("run_l2_replay_audit_seed42", script_path)
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    for sym, expected_costs_validated in (("WIN", True), ("WDO", False)):
+        raw_root = tmp_path / sym / "raw"
+        pq_root = tmp_path / sym / "parquet"
+        mod._generate_synthetic_self_test_sessions(raw_root, sym, n_events=60)
+        rep = mod.run_l2_replay_audit(
+            symbol=sym,
+            broker="inter",
+            raw_root=raw_root,
+            parquet_root=pq_root,
+            real_market_data=False,
+        )
+        assert rep["seed"] == 42
+        assert rep["fail_closed"] is True
+        assert rep["orders_enabled"] is False
+        assert rep["entry_permitted"] is False
+        assert rep["costs_audit"]["validated"] is expected_costs_validated
+        assert rep["l2_compaction"]["clean_sessions_count"] == 1
+        assert rep["l2_compaction"]["blocked_sessions_count"] == 1
+        assert rep["replay_summary"]["events_processed"] == 60
+        assert rep["gate_decision"]["decision"] == "AGUARDAR"
+        assert rep["gate_decision"]["entry_permitted"] is False
+        assert rep["gate_decision"]["order_execution_enabled"] is False
+        if sym == "WDO":
+            assert any("Custos específicos do contrato não validados" in b for b in rep["gate_decision"]["blockers"])

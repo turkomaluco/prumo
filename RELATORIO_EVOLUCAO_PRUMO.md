@@ -1283,3 +1283,32 @@
 - **Riscos pendentes:** Dependências externas do proprietário para destravar pesquisa L2/global e auditoria SINACOR do WDO (documentadas em `docs/DOSSIE_AUDITORIA_EXECUTIVA_2026-12-11.md`).
 - **Próxima tarefa prioritária:** Ciclo 37 — Criar CLI turnkey de replay determinístico L2/Times&Trades (`scripts/run_l2_replay_audit_seed42.py`: JSONL bruto → Parquet particionado via `l2_store.py` → replay determinístico com guardiões via `replay_runner.py` → `evaluate_paper_vs_theoretical()` → `evaluate_gate()`), com teste automatizado ponta a ponta e verificação de teto de memória (8 GB RAM) para deixar o pipeline Dia 1 do `ProfitDLL` pronto para a supervisão das 17:30.
 - **Confirmação de travas de segurança:** `PRUMO_SEED=42`, `PYTHONHASHSEED=42`, `fail_closed=true`, `orders_enabled=false`, `entry_permitted=false`, decisão padrão `AGUARDAR`, `main` intacta em `e863f46`, `MANIFESTO_PRUMO_QUANT.md` e `config/original-parameters.json` inalterados.
+
+
+---
+
+## Ciclo 37 — Blindagem de `l2_store.py` (Path Traversal / DuckDB Parametrizado) e CLI Turnkey de Replay L2 (`run_l2_replay_audit_seed42.py`)
+- **Data e horário:** `2026-12-11 15:44:48 -03:00`
+- **Commit de origem:** `b040516` (`dev/quant-autonomo-v081`)
+- **Arquivos criados:**
+  - `scripts/run_l2_replay_audit_seed42.py`
+- **Arquivos modificados:**
+  - `engine/prumo_engine/l2_store.py`
+  - `engine/tests/test_l2_store_pipeline.py`
+  - `RELATORIO_EVOLUCAO_PRUMO.md`
+- **Arquivos excluídos:** Nenhum.
+- **Problemas encontrados e alterações realizadas:**
+  1. **Blindagem de entrada em `engine/prumo_engine/l2_store.py`:**
+     - Adicionada validação estrita `_SESSION_DAY_RE` (`^\d{4}-\d{2}-\d{2}$`) em `L2SessionRecorder._session_file()` e `load_clean_l2_replay_events()`, bloqueando tentativas de *path traversal* via timestamps malformados.
+     - Substituída interpolação de `session_day` em consulta DuckDB por parâmetro vinculado (`WHERE CAST(session_day AS VARCHAR) = ?`), eliminando risco de injeção SQL mesmo em caso de manifesto adulterado.
+  2. **CLI Turnkey Dia 1 para `ProfitDLL` (`scripts/run_l2_replay_audit_seed42.py`):**
+     - Integra em um único comando auditável (com `--self-test` sintético determinístico ou diretórios reais `--raw-root` / `--parquet-root`): `broker_costs.resolve_broker_costs()` + `l2_store.compact_l2_sessions_to_parquet()` (`memory_limit='1GB'`, ZSTD) + `replay_runner.run_deterministic_microstructure_replay()` (4 guardiões do Estágio 4 + `PaperSimulator`) + `drift_monitor.evaluate_paper_vs_theoretical()` + `safety.evaluate_gate()` + telemetria `tracemalloc` + `report_sha256` + gravação atômica (`--out-json`).
+- **Testes executados e resultados:**
+  - `python scripts/run_l2_replay_audit_seed42.py --self-test --symbol WIN --broker inter`: **PASS** (`1.11s`, pico Python `5.65 MB`, `clean=1`, `blocked=1` por `crossed_or_empty_book(10)`, `costs_validated=true`, `decision=AGUARDAR`).
+  - `python scripts/run_l2_replay_audit_seed42.py --self-test --symbol WDO --broker inter`: **PASS** (`1.08s`, pico Python `5.65 MB`, `clean=1`, `blocked=1`, `costs_validated=false` com bloqueio explícito `"Custos específicos do contrato não validados"`, `decision=AGUARDAR`).
+  - `pytest -q engine/tests/test_l2_store_pipeline.py`: **3 / 3 PASS** (`2.11s`), cobrindo path traversal, SQL injection e execução ponta-a-ponta WIN/WDO da CLI.
+- **Dependências adicionadas:** Nenhuma.
+- **Experimentos realizados:** N/A (self-test sintético claramente marcado `real_market_data=false` / `synthetic_self_test=true` exclusivamente para prova de integridade do pipeline).
+- **Riscos pendentes:** Como `engine/prumo_engine/l2_store.py` foi atualizado, o sidecar compilado `.exe` precisa ser recompilado e smoke-testado no próximo ciclo para manter sincronização 1:1 com o código-fonte.
+- **Próxima tarefa prioritária:** Ciclo 38 — Recompilação sincronizada do sidecar Windows (`build-sidecar.ps1 -Offline`), smoke test nas 11 rotas do `.exe`, execução integral da suíte completa (Python `161` + TypeScript `50` + `vite build` + `cargo check --all-targets` + verificação SHA-256 do Manifesto e parâmetros originais), e atualização final do Dossiê Executivo das 17:30 (`docs/DOSSIE_AUDITORIA_EXECUTIVA_2026-12-11.md`).
+- **Confirmação de travas de segurança:** `PRUMO_SEED=42`, `PYTHONHASHSEED=42`, `fail_closed=true`, `orders_enabled=false`, `entry_permitted=false`, decisão padrão `AGUARDAR`, `main` intacta em `e863f46`, `MANIFESTO_PRUMO_QUANT.md` e `config/original-parameters.json` inalterados.

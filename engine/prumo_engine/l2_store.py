@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import threading
 from datetime import datetime, timezone
 from pathlib import Path
@@ -24,6 +25,8 @@ from typing import Any
 
 from .feed_adapter import BookSnapshot, ProfitDLLCallbackRegistry, TickEvent
 from .market_store import duckdb_available
+
+_SESSION_DAY_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
 def _sha256_file(path: Path) -> str:
@@ -58,7 +61,9 @@ class L2SessionRecorder:
         self._files_written: set[Path] = set()
 
     def _session_file(self, timestamp: str) -> Path:
-        day = timestamp[:10] if len(timestamp) >= 10 else "unknown"
+        day = timestamp[:10] if len(timestamp) >= 10 else ""
+        if not _SESSION_DAY_RE.match(day):
+            raise ValueError(f"Timestamp inválido para particionamento de sessão L2: {timestamp!r}")
         p = self._root / self._symbol / f"session={day}" / "events.jsonl"
         p.parent.mkdir(parents=True, exist_ok=True)
         return p
@@ -355,9 +360,9 @@ def load_clean_l2_replay_events(
     if not manifest_path.is_file():
         raise FileNotFoundError(f"Manifesto L2 não encontrado: {manifest_path}")
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    allowed_days = set(manifest.get("clean_sessions") or [])
+    allowed_days = {str(d) for d in (manifest.get("clean_sessions") or []) if _SESSION_DAY_RE.match(str(d))}
     if session_day is not None:
-        if session_day not in allowed_days:
+        if not _SESSION_DAY_RE.match(session_day) or session_day not in allowed_days:
             return []
         allowed_days = {session_day}
     if not allowed_days:
@@ -372,17 +377,28 @@ def load_clean_l2_replay_events(
         con.execute(f"SET memory_limit='{duckdb_memory_limit}';")
         con.execute("SET threads=2;")
         glob_expr = (part_root / "**" / "*.parquet").as_posix()
-        day_filter = f"WHERE session_day = '{session_day}'" if session_day else ""
-        res = con.execute(
-            f"""
-            SELECT CAST(session_day AS VARCHAR) AS session_day, kind, event_id,
-                   CAST(timestamp AS VARCHAR) AS timestamp,
-                   price, volume, bid, ask, bids_json, asks_json, source
-            FROM read_parquet('{glob_expr}', hive_partitioning=true)
-            {day_filter}
-            ORDER BY timestamp ASC, CASE WHEN kind = 'book' THEN 0 ELSE 1 END ASC
-            """
-        )
+        if session_day:
+            res = con.execute(
+                f"""
+                SELECT CAST(session_day AS VARCHAR) AS session_day, kind, event_id,
+                       CAST(timestamp AS VARCHAR) AS timestamp,
+                       price, volume, bid, ask, bids_json, asks_json, source
+                FROM read_parquet('{glob_expr}', hive_partitioning=true)
+                WHERE CAST(session_day AS VARCHAR) = ?
+                ORDER BY timestamp ASC, CASE WHEN kind = 'book' THEN 0 ELSE 1 END ASC
+                """,
+                [session_day],
+            )
+        else:
+            res = con.execute(
+                f"""
+                SELECT CAST(session_day AS VARCHAR) AS session_day, kind, event_id,
+                       CAST(timestamp AS VARCHAR) AS timestamp,
+                       price, volume, bid, ask, bids_json, asks_json, source
+                FROM read_parquet('{glob_expr}', hive_partitioning=true)
+                ORDER BY timestamp ASC, CASE WHEN kind = 'book' THEN 0 ELSE 1 END ASC
+                """
+            )
         cols = [d[0] for d in res.description]
         for tup in res.fetchall():
             r = dict(zip(cols, tup))
