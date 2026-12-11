@@ -1,6 +1,7 @@
 """Simulador determinístico de paper trading. Não possui adaptador de corretora."""
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import os
@@ -42,6 +43,11 @@ class PaperSimulator:
 
     TICK_PERSIST_INTERVAL_S = 1.0
 
+    @staticmethod
+    def _state_checksum(body: dict[str, Any]) -> str:
+        canonical = json.dumps(body, ensure_ascii=False, sort_keys=True, allow_nan=False, separators=(",", ":"))
+        return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
     def _persist(self, force: bool = True) -> None:
         if not self._state_path:
             return
@@ -50,13 +56,14 @@ class PaperSimulator:
             return
         self._last_persist = now
         self._state_path.parent.mkdir(parents=True, exist_ok=True)
-        payload = {
+        body = {
             "version": 1,
             "ticks": self._ticks,
             "positions": {k: asdict(v) for k, v in self._positions.items()},
             "closed": self._closed,
             "seen_keys": sorted(self._seen_keys),
         }
+        payload = {**body, "sha256": self._state_checksum(body)}
         temporary = self._state_path.with_suffix(self._state_path.suffix + ".tmp")
         with open(temporary, "w", encoding="utf-8") as handle:
             handle.write(json.dumps(payload, ensure_ascii=False, allow_nan=False))
@@ -69,6 +76,18 @@ class PaperSimulator:
             raw = json.loads(self._state_path.read_text(encoding="utf-8"))
             if raw.get("version") != 1:
                 raise ValueError("versão de estado não suportada")
+            recorded_hash = raw.get("sha256")
+            if recorded_hash is not None:
+                body = {
+                    "version": raw["version"],
+                    "ticks": raw["ticks"],
+                    "positions": raw["positions"],
+                    "closed": raw["closed"],
+                    "seen_keys": raw["seen_keys"],
+                }
+                expected_hash = self._state_checksum(body)
+                if not isinstance(recorded_hash, str) or recorded_hash != expected_hash:
+                    raise ValueError("integridade SHA-256 do estado violada")
             self._ticks = raw["ticks"]
             self._positions = {k: PaperPosition(**v) for k, v in raw["positions"].items()}
             self._closed = raw["closed"]
@@ -225,6 +244,38 @@ class PaperSimulator:
                 else:
                     break
             return {"trades_today": opened_today, "consecutive_losses": streak}
+
+    def net_positions(self) -> dict[str, int]:
+        """Retorna posição líquida simulada por contrato (+compra, -venda)."""
+        with self._lock:
+            net: dict[str, int] = {"WIN": 0, "WDO": 0}
+            for pos in self._positions.values():
+                sign = 1 if pos.side == "compra" else -1
+                net[pos.symbol] = net.get(pos.symbol, 0) + sign * int(pos.units)
+            return net
+
+    def reconcile_positions(self, expected_net_positions: dict[str, int]) -> dict[str, Any]:
+        """Reconciliação fail-closed de posições simuladas (Estágio 4 do Manifesto)."""
+        if not isinstance(expected_net_positions, dict):
+            raise ValueError("expected_net_positions deve ser um dicionário")
+        actual = self.net_positions()
+        symbols = sorted(set(actual.keys()) | {str(k).upper() for k in expected_net_positions.keys()})
+        mismatches: dict[str, dict[str, int]] = {}
+        for sym in symbols:
+            exp_val = int(expected_net_positions.get(sym, expected_net_positions.get(sym.lower(), 0)))
+            act_val = int(actual.get(sym, 0))
+            if act_val != exp_val:
+                mismatches[sym] = {"simulated": act_val, "expected": exp_val, "diff": act_val - exp_val}
+        reconciled = not mismatches
+        return {
+            "reconciled": reconciled,
+            "decision": "AGUARDAR",
+            "simulated_positions": actual,
+            "mismatches": mismatches,
+            "entry_permitted": False,
+            "orders_enabled": False,
+            "fail_closed": True,
+        }
 
     def status(self) -> dict[str, Any]:
         with self._lock:

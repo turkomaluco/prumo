@@ -278,3 +278,106 @@ def test_invariant_6_connection_loss_and_edge_decay_force_aguardar() -> None:
     )
     assert verdict["verdict"] == "AGUARDAR"
     assert any("edge decay" in b for b in verdict["blockers"])
+
+
+def test_invariant_7_clock_sync_guard_blocks_skew_timezone_and_regression() -> None:
+    from datetime import datetime, timedelta, timezone
+
+    brt = timezone(timedelta(hours=-3))
+    guard = feed_adapter.ClockSyncGuard(max_skew_ms=1000)
+    now = datetime(2026, 12, 11, 10, 0, 5, tzinfo=brt)
+
+    # 7a. Evento sincronizado (skew 150ms) -> synced=True, mas ainda AGUARDAR / orders_enabled=False
+    ok = guard.verify("WIN", "2026-12-11T10:00:04.850000-03:00", now)
+    assert ok["synced"] is True
+    assert ok["decision"] == "AGUARDAR"
+    assert ok["entry_permitted"] is False
+    assert ok["orders_enabled"] is False
+
+    # 7b. Deriva de relógio (skew 5000ms > 1000ms) -> bloqueado fail-closed
+    skewed = guard.verify("WIN", "2026-12-11T10:00:00-03:00", now)
+    assert skewed["synced"] is False
+    assert skewed["reason"] in {"clock_skew_exceeded", "timestamp_regression"}
+    assert skewed["decision"] == "AGUARDAR"
+    assert skewed["entry_permitted"] is False
+
+    # 7c. Timestamp regressivo -> bloqueado
+    reg = guard.verify("WIN", "2026-12-11T10:00:04.100000-03:00", now)
+    assert reg["synced"] is False
+    assert reg["reason"] == "timestamp_regression"
+
+    # 7d. Timestamp sem fuso horário -> bloqueado
+    no_tz = guard.verify("WIN", "2026-12-11T10:00:05", now)
+    assert no_tz["synced"] is False
+    assert no_tz["reason"] == "missing_timezone"
+
+
+def test_invariant_8_simulated_position_reconciliation_mismatch_forces_aguardar() -> None:
+    sim = simulation.PaperSimulator()
+    sim.update_tick({"symbol": "WIN", "price": 130000.0, "timestamp": "2026-12-11T10:00:00-03:00"})
+    sim.open_position(
+        {
+            "position_id": "rec-1",
+            "idempotency_key": "rec-k1",
+            "symbol": "WIN",
+            "side": "compra",
+            "units": 2,
+            "stop_price": 129800.0,
+            "target_price": 130400.0,
+            "timestamp": "2026-12-11T10:00:00-03:00",
+        },
+        risk_approved=True,
+        max_tick_age_ms=1000,
+    )
+
+    ok_rec = sim.reconcile_positions({"WIN": 2, "WDO": 0})
+    assert ok_rec["reconciled"] is True
+    assert ok_rec["decision"] == "AGUARDAR"
+    assert ok_rec["entry_permitted"] is False
+    assert ok_rec["orders_enabled"] is False
+
+    bad_rec = sim.reconcile_positions({"WIN": 0, "WDO": 0})
+    assert bad_rec["reconciled"] is False
+    assert "WIN" in bad_rec["mismatches"]
+    assert bad_rec["mismatches"]["WIN"]["diff"] == 2
+    assert bad_rec["decision"] == "AGUARDAR"
+    assert bad_rec["entry_permitted"] is False
+    assert bad_rec["orders_enabled"] is False
+
+
+def test_invariant_9_atomic_crash_recovery_detects_tampering_and_quarantines(tmp_path: Path) -> None:
+    import json
+
+    state_file = tmp_path / "paper-simulation.json"
+    sim1 = simulation.PaperSimulator(state_path=state_file)
+    sim1.update_tick({"symbol": "WIN", "price": 130000.0, "timestamp": "2026-12-11T10:00:00-03:00"})
+    sim1.open_position(
+        {
+            "position_id": "crash-1",
+            "idempotency_key": "crash-k1",
+            "symbol": "WIN",
+            "side": "compra",
+            "units": 1,
+            "stop_price": 129800.0,
+            "target_price": 130400.0,
+            "timestamp": "2026-12-11T10:00:00-03:00",
+        },
+        risk_approved=True,
+        max_tick_age_ms=1000,
+    )
+
+    # 9a. Reinício limpo após crash restaura estado íntegro com SHA-256 válido
+    sim2 = simulation.PaperSimulator(state_path=state_file)
+    assert sim2.net_positions()["WIN"] == 1
+
+    # 9b. Adulteração externa do arquivo (ex.: alterar preço ou unidades sem atualizar SHA-256)
+    raw = json.loads(state_file.read_text(encoding="utf-8"))
+    assert "sha256" in raw and len(raw["sha256"]) == 64
+    raw["positions"]["crash-1"]["units"] = 99
+    state_file.write_text(json.dumps(raw), encoding="utf-8")
+
+    with pytest.raises(RuntimeError, match="corrompido"):
+        simulation.PaperSimulator(state_path=state_file)
+    # Arquivo adulterado foi movido para quarentena (preservado para auditoria, nunca apagado!)
+    quarantined = list(tmp_path.glob("paper-simulation.json.corrompido-*"))
+    assert len(quarantined) == 1

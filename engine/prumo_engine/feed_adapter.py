@@ -368,3 +368,78 @@ class ReconnectManager:
             "dedup_cache_size": len(self._seen_set),
             "orders_enabled": False,
         }
+
+
+class ClockSyncGuard:
+    """Guardião de sincronização de relógio/timestamps do Estágio 4 (Manifesto).
+
+    Bloqueia eventos (fail-closed -> AGUARDAR) diante de:
+    - timestamp inválido ou sem fuso horário explícito;
+    - deriva absoluta entre relógio local e timestamp do feed acima de `max_skew_ms`;
+    - regressão temporal (timestamp anterior ao último observado para o mesmo contrato).
+    """
+
+    def __init__(self, max_skew_ms: int = 1_000) -> None:
+        if max_skew_ms <= 0:
+            raise ValueError("max_skew_ms deve ser positivo")
+        self._max_skew_ms = int(max_skew_ms)
+        self._last_ts_utc: dict[str, datetime] = {}
+
+    def verify(self, symbol: str, feed_timestamp: str, local_now: datetime) -> dict[str, Any]:
+        sym = symbol.upper()
+        try:
+            f_dt = datetime.fromisoformat(feed_timestamp.strip().replace("Z", "+00:00"))
+        except (ValueError, AttributeError):
+            return {
+                "synced": False,
+                "decision": "AGUARDAR",
+                "reason": "invalid_feed_timestamp",
+                "skew_ms": None,
+                "entry_permitted": False,
+                "orders_enabled": False,
+            }
+        if f_dt.tzinfo is None or local_now.tzinfo is None:
+            return {
+                "synced": False,
+                "decision": "AGUARDAR",
+                "reason": "missing_timezone",
+                "skew_ms": None,
+                "entry_permitted": False,
+                "orders_enabled": False,
+            }
+        f_utc = f_dt.astimezone(timezone.utc)
+        l_utc = local_now.astimezone(timezone.utc)
+        skew_ms = int(round((l_utc - f_utc).total_seconds() * 1000.0))
+
+        prev = self._last_ts_utc.get(sym)
+        if prev is not None and f_utc < prev:
+            return {
+                "synced": False,
+                "decision": "AGUARDAR",
+                "reason": "timestamp_regression",
+                "skew_ms": skew_ms,
+                "entry_permitted": False,
+                "orders_enabled": False,
+            }
+
+        if abs(skew_ms) > self._max_skew_ms:
+            return {
+                "synced": False,
+                "decision": "AGUARDAR",
+                "reason": "clock_skew_exceeded",
+                "skew_ms": skew_ms,
+                "max_skew_ms": self._max_skew_ms,
+                "entry_permitted": False,
+                "orders_enabled": False,
+            }
+
+        self._last_ts_utc[sym] = f_utc
+        return {
+            "synced": True,
+            "decision": "AGUARDAR",
+            "reason": "ok",
+            "skew_ms": skew_ms,
+            "max_skew_ms": self._max_skew_ms,
+            "entry_permitted": False,
+            "orders_enabled": False,
+        }

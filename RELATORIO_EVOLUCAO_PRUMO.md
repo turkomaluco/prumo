@@ -520,3 +520,52 @@
 
 ### Confirmação das Travas de Segurança
 - `PRUMO_SEED=42`, `PYTHONHASHSEED=42`, `fail_closed=true`, `orders_enabled=false`, `entry_permitted=false`, `MANIFESTO_PRUMO_QUANT.md` intacto e branch `main` intocada em `e863f46`.
+
+
+---
+
+## Ciclo 11 — Guardiões Finais do Estágio 4 (`ClockSyncGuard`, Crash Recovery Atômico SHA-256, Reconciliação Simulada) & `Safety Invariant Suite` Expandida
+
+- **Data e horário:** 2026-12-11 07:30 (America/Sao_Paulo, UTC-03:00)
+- **Branch de desenvolvimento:** `dev/quant-autonomo-v081`
+- **Commit de origem:** `8180b87` (`main` permanece intocada em `e863f46`)
+- **Commit resultante:** *(registrado no commit deste ciclo em `dev/quant-autonomo-v081`)*
+
+### Arquivos Criados, Modificados e Excluídos
+- **Criados:** Nenhum.
+- **Modificados:**
+  - `engine/prumo_engine/feed_adapter.py`: implementado `ClockSyncGuard` (Estágio 4 do Manifesto — bloqueia fail-closed em `AGUARDAR` diante de deriva de relógio `> max_skew_ms`, ausência de fuso horário ou regressão temporal por contrato).
+  - `engine/prumo_engine/simulation.py`: adicionado checksum `SHA-256` canônico na persistência atômica (`_persist`/`_restore` com quarentena automática caso o arquivo de estado seja adulterado externamente ou corrompido em crash) e adicionados `net_positions()` e `reconcile_positions()` (reconciliação fail-closed de posições simuladas).
+  - `engine/tests/test_safety_invariant_suite.py`: ampliada a `Safety Invariant Suite` (Seção 5) de 6 para **9 suítes negativas obrigatórias** com `test_invariant_7_clock_sync_guard_blocks_skew_timezone_and_regression`, `test_invariant_8_simulated_position_reconciliation_mismatch_forces_aguardar` e `test_invariant_9_atomic_crash_recovery_detects_tampering_and_quarantines`.
+  - `RELATORIO_EVOLUCAO_PRUMO.md`.
+- **Excluídos:** Nenhum.
+
+### Verificação Integral Full-Stack & Integridade Constitucional
+- **Python (`pytest -q engine/tests`):** **141 / 141 APROVADOS** (24,14 s) + `compileall` OK.
+- **TypeScript (`npm run typecheck`):** **APROVADO** (0 erros).
+- **Quant TypeScript (`npm run test:quant`):** **47 / 47 APROVADOS** (24,35 s).
+- **Frontend Vite (`npm run build`):** **APROVADO** (13,00 s).
+- **Rust Tauri (`cargo check`):** **APROVADO** (0 erros, 0 warnings, 2,92 s).
+- **Total consolidado de testes automatizados:** **188 / 188 APROVADOS** (141 Python + 47 TypeScript).
+- **Varredura estática de travas:** `0` ocorrências de `orders_enabled=True` ou `entry_permitted=True` em `engine/prumo_engine/*.py`.
+- **SHA-256 confirmados:**
+  - `MANIFESTO_PRUMO_QUANT.md`: `1c0ce1a82c090310649a79c82501adf506dcd1100e5909e42cba4fbfef65904f`
+  - `config/original-parameters.json`: `cefa05f0642ab996f7d63be6ad1e133434126abeb197a189f7fd990a326e07fe`
+
+### Dependências Adicionadas
+- Nenhuma.
+
+### Experimentos Realizados e Resultados Líquidos
+- Nenhum novo experimento neste ciclo (fechamento dos guardiões do Estágio 4 e da `Safety Invariant Suite`).
+- **Resumo científico acumulado (Ciclos 1–11):** `38` tentativas cumulativas no `WIN` e `8` controles fail-closed no `WDO` registradas com pré-registro SHA-256; `0` estratégias promovidas; decisão operacional permanece **`AGUARDAR`** (`entry_permitted = false`, `orders_enabled = false`).
+
+### Riscos Ainda Pendentes (Dependências Externas do Proprietário)
+1. **Auditoria tarifária real do `WDO`:** confirmar notas de corretagem reais do WDO na corretora antes de alterar `validated: false` em `config/broker-cost-profiles.json` e `config/contract-specs.json` (permanece bloqueado `fail_closed = true`).
+2. **Feed L2 / Times & Trades real (`ProfitDLL` somente leitura):** contratação/instalação da DLL Nelogica no Windows para alimentar `microstructure.py` com dados reais de livro de ofertas e fluxo agressor/passivo (próxima fronteira científica após o encerramento honesto da linha puramente OHLCV).
+3. **Homologação final Windows (rebuild do sidecar `.exe` e teste de resiliência 24h/72h)** e auditoria independente antes de qualquer merge da branch `dev/quant-autonomo-v081` para `main`.
+
+### Próximas Tarefas (Ciclo 12)
+- Auditar e atualizar `scripts/validate-resilience.ps1` para incluir verificação dos novos endpoints somente leitura (`/api/v1/governance/summary`, `/api/v1/microstructure/status`, `/api/v1/costs/audit`, `/api/v1/data/quality`) e preparar relatório de prontidão para auditoria técnica independente (checklist item-por-item de todas as 5 seções do Manifesto).
+
+### Confirmação das Travas de Segurança
+- `PRUMO_SEED=42`, `PYTHONHASHSEED=42`, `fail_closed=true`, `orders_enabled=false`, `entry_permitted=false`, decisão `AGUARDAR`, dados históricos preservados e branch `main` intocada em `e863f46`.
