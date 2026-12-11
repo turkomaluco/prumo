@@ -1,7 +1,7 @@
 # Dossiê Executivo de Auditoria & Supervisão — PRUMO QUANT (Sessão 2026-12-11)
 
 - **Preparado para revisão do proprietário (janela 17:30 BRT)**
-- **Branch de desenvolvimento:** `dev/quant-autonomo-v081` (`39` commits atômicos publicados após o commit base, working tree limpa)
+- **Branch de desenvolvimento:** `dev/quant-autonomo-v081` (`40` commits atômicos publicados após o commit base, working tree limpa)
 - **Branch principal (`main`):** preservada **100% intocada** em `e863f46`
 - **Constituição técnica:** `MANIFESTO_PRUMO_QUANT.md` (Versão Enxuta & Executável, 5 seções oficiais, SHA-256 `7cbd2e8a7d276fd106e5799ba07416ca80d5b682ecfdd04af45e170c7bbcb4a7`) + `config/params.yaml` (`prumo-params-lean-v1`, SHA-256 `103bb45f233b4f292eaaf2634080070f942c98fdac2fde3fca7a07658974a47f`)
 - **Snapshot imutável original:** `config/original-parameters.json` (SHA-256 `cefa05f0642ab996f7d63be6ad1e133434126abeb197a189f7fd990a326e07fe`)
@@ -9,7 +9,7 @@
 
 ---
 
-## 1. Resumo Executivo dos 42 Ciclos Concluídos
+## 1. Resumo Executivo dos 43 Ciclos Concluídos
 
 1. **Governança Constitucional & Segurança (Seções 1 e 5):**
    - `MANIFESTO_PRUMO_QUANT.md` registrado integralmente + regras permanentes em `AGENTS.md`.
@@ -33,7 +33,7 @@
 3. **Infraestrutura Quantitativa, Dados & Hardware 8 GB RAM (Seções 2, 3 e 4):**
    - **Calendário Oficial B3 (`b3_calendar.py`):** feriados fixos/móveis B3, vencimentos exatos `WIN` (`G/J/M/Q/V/Z`) e `WDO` (1º dia útil `F–Z`), códigos ativos (`WINZ26`, `WDOF27`) e horários `09:00–18:25` / `09:00–18:30`.
    - **Auditoria Tarifária B3 (`broker_costs.py`, `scripts/audit_broker_note.py`):** fricção mínima round-turn validada para `WIN` Inter (`13,0 pts` = `R$ 2,60`) e `WDO` bloqueado (`costs_validated=false`, `1,23 pts` = `R$ 12,30`), com reconciliador de notas SINACOR com atestado `SHA-256`.
-   - **Parquet Particionado ZSTD / DuckDB (1 GB RAM):** `market_store.py` (OHLCV: 173 pregões limpos / 5 bloqueados WIN; 175 limpos / 1 bloqueado WDO) e `l2_store.py` (captura imutável L2/Tick acoplável a `ProfitDLLCallbackRegistry` com gate de qualidade contra book cruzado/lacunas/regressão).
+   - **Parquet Particionado ZSTD / DuckDB (1 GB RAM):** `market_store.py` (OHLCV: 173 pregões limpos / 5 bloqueados WIN; 175 limpos / 1 bloqueado WDO), `b3_public_collector.py` (`185 / 185` pregões oficiais B3 `SPRD` = `21.578` registros de ajustes/OI/curva `DI1` + `639` observações BCB `PTAX/CDI/SELIC` em `data/b3_public/`, `dataset_sha256=c993a983f4f9f871...`) e `l2_store.py` (captura imutável L2/Tick acoplável a `ProfitDLLCallbackRegistry` com gate de qualidade contra book cruzado/lacunas/regressão).
    - **Pipeline Eliminatório de 5 Estágios completo:** horizontes brutos `1/5/15/60m`, penalidade explícita de latência, zeragem compulsória B3 (`18:10`/`18:15`), daily stop, `DSR` cumulativo com cadeia `SHA-256` (`verify_ledger_chain()`), `MinTRL` dominante, `CPCV`, `PBO`, `evaluate_profit_concentration()`, `evaluate_parametric_stability()`, 4 dimensões de regime B3, confronto teórico × simulado (`evaluate_paper_vs_theoretical`), Page-Hinkley/CUSUM, motor causal L2 (`microstructure.py`) e harness de replay determinístico (`replay_runner.py`).
    - **Benchmark empírico de hardware local (`data/hardware_benchmark_8gb_seed42.json`):** `196.651` barras Parquet em `6,51 s`, `25.000` eventos L2/tick em `4,26 s` (`5.869 ev/s`), Estágio 2 `120×6` em `0,072 s`, pico de memória Python **`107,44 MB`** (< 1,4% de 8 GB RAM).
 
@@ -41,22 +41,22 @@
 
 ## 2. Veredito Científico Honesto (Zero *P-Hacking*, `seed = 42`)
 
-Após **5 campanhas pré-registradas** (incluindo **Campanha 5** sobre `14` séries globais gratuitas reais coletadas com `SHA-256`: `ES=F`, `DXY`, `USDBRL`, `EWZ`, `^GSPC`, `^TNX`, `^BVSP`) + **mapa empírico completo de fricção sobre `196.651` barras limpas**:
-- **Total acumulado no Trial Ledger:** **`50` trials no `WIN`** e **`12` controles fail-closed no `WDO`** (`62` trials totais, cadeia `SHA-256` íntegra).
+Após **6 campanhas pré-registradas** (incluindo **Campanha 5** sobre `14` séries globais gratuitas reais e **Campanha 6** sobre `185 / 185` pregões públicos oficiais B3 `SPRD` + BCB `PTAX/CDI/SELIC`: curva `DI1`, contratos em aberto `OpnIntrst`, rolagem/vencimento oficial B3 e composto soberano `PTAX+DI1`) + **mapa empírico completo de fricção sobre `196.651` barras limpas**:
+- **Total acumulado no Trial Ledger:** **`58` trials no `WIN`** e **`14` controles fail-closed no `WDO`** (`72` trials totais, cadeia `SHA-256` íntegra).
 - **Estratégias aprovadas para Paper:** **`0`**.
 - **Estratégias aprovadas para Live:** **`0`**.
-- **Conclusão científica (Critério Formal de Desistência — Seção 5):** nem barras OHLCV agregadas (`1m–60m`) nem spreads intermercado horários (`60m` `WIN/WDO` vs `ES=F/DXY/USDBRL`, retorno bruto e líquido OOS negativos de `-R$ 524` a `-R$ 1.016`) sustentam vantagem líquida após custos B3; a transmissão global ocorre em sub-minutos. A única fronteira científica remanescente na Seção 3 exige **fluxo real tick-a-tick e Book L2 (`ProfitDLL` somente leitura)**. A decisão permanece rigorosamente em **`AGUARDAR`**.
+- **Conclusão científica (Critério Formal de Desistência — Seção 5):** nem barras OHLCV agregadas (`1m–60m`), nem spreads globais horários (`60m`), nem sinais estruturais diários sobre dados públicos oficiais B3 (`DI1`, `OpnIntrst`, `PTAX`, rolagem em `D+1`) sustentam vantagem líquida fora da amostra após custos reais B3 (`DSR >= 0,95`, `MinTRL`, `CPCV >= 0,60`, `PBO < 0,40`). A única fronteira científica remanescente na Seção 3 exige **fluxo real tick-a-tick e Book L2 (`ProfitDLL` somente leitura)**. A decisão permanece rigorosamente em **`AGUARDAR`**.
 
 ---
 
 ## 3. Evidências Técnicas Finais Verificadas
 
-- **Testes Python (`pytest -q engine/tests`):** **`164 / 164` aprovados** (`28,03 s`) + `compileall` OK (incluindo `test_params_yaml_and_manifesto.py` validando schema, travas, especificações WIN/WDO e SHA-256).
-- **Testes TypeScript (`npm run test:quant`):** **`50 / 50` aprovados** (`37,23 s`) + `tsc --noEmit` (0 erros).
-- **Total de testes automatizados:** **`214 / 214` aprovados**.
-- **Build Frontend Vite (`npm run build`):** aprovado (`11,39 s`).
-- **Compilação Rust Tauri (`cargo check --all-targets`):** aprovada (`0` erros, `0` warnings, `4,87 s`).
-- **Sidecar Windows compilado (`src-tauri/binaries/prumo-engine-x86_64-pc-windows-msvc.exe`):** `11,27 MB` (`11.821.284` bytes, SHA-256 `84857fc10a3886394eeaed317a5cf506b385d2c89f8244c88f7ebc52364850f6`), aprovado no **smoke test 11/11 rotas do Manifesto** (`scripts/smoke_test_sidecar_manifesto.py`) e no **Soak Real de Resiliência** (`data/resilience_soak_20261211_seed42.json`: **`9,54 MB` pico RAM**, **`38,83 ms` p50 / `78,38 ms` p95**, rotação de token `401` OK, persistência `kill_switch` pós-crash OK, auto-saída `stdin-EOF` em `0,508 s`, **`0` processos órfãos**, **`0` violações de travas**).
+- **Testes Python (`pytest -q engine/tests`):** **`169 / 169` aprovados** (`37,20 s`) + `compileall` OK (incluindo `test_params_yaml_contract.py`, `test_params_yaml_and_manifesto.py` e `test_b3_public_collector.py`).
+- **Testes TypeScript (`npm run test:quant`):** **`50 / 50` aprovados** (`51,29 s`) + `tsc --noEmit` (0 erros).
+- **Total de testes automatizados:** **`219 / 219` aprovados**.
+- **Build Frontend Vite (`npm run build`):** aprovado (`34,82 s`).
+- **Compilação Rust Tauri (`cargo check --all-targets`):** aprovada (`0` erros, `0` warnings, `7,43 s`).
+- **Sidecar Windows compilado (`src-tauri/binaries/prumo-engine-x86_64-pc-windows-msvc.exe`):** `11,27 MB`, SHA-256 `c063abb1d0d9d333124d1ca83a576adfeeb4070e07723fcfdbbb95c112c0cad4` (inclui `config/params.yaml` e `b3_public_collector.py`), aprovado no **smoke test 11/11 rotas do Manifesto** (`scripts/smoke_test_sidecar_manifesto.py`) e no **Soak Real de Resiliência** (`data/resilience_soak_20261211_seed42.json`: **`9,54 MB` pico RAM**, **`38,83 ms` p50 / `78,38 ms` p95**, rotação de token `401` OK, persistência `kill_switch` pós-crash OK, auto-saída `stdin-EOF` em `0,508 s`, **`0` processos órfãos**, **`0` violações de travas**).
 - **Varredura estática de travas:** `0` ocorrências de `orders_enabled=True` ou `entry_permitted=True` em `engine/prumo_engine/*.py`.
 - **Backups preservados:** `scratch/backup_pre_evolution_20261211/`, `scratch/backup_manifesto_20261211/`, `scratch/backup_sidecar_20261211/`.
 

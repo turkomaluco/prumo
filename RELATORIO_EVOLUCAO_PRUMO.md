@@ -1479,3 +1479,45 @@
   - `cargo check --manifest-path src-tauri/Cargo.toml --all-targets`: **PASS** (`5.92s`, 0 warnings).
 - **Dependências adicionadas:** Nenhuma (parser YAML determinístico zero-dependências compatível com `PyYAML` opcional).
 - **Confirmação de travas de segurança:** `PRUMO_SEED=42`, `PYTHONHASHSEED=42`, `fail_closed=true`, `orders_enabled=false`, `entry_permitted=false`, decisão padrão `AGUARDAR`, `WDO` bloqueado (`costs_validated=false`), `main` intacta em `e863f46`.
+
+
+---
+
+## Ciclo 43 — Ciclos A/B/D: Contrato `params.yaml`, Coletor Público Oficial B3 (`185/185` Pregões) e Campanha Estrutural Diária B3 (Campanha 6)
+- **Data e horário:** `2026-12-11 17:26:57 -03:00`
+- **Commit de origem:** `6093a15` (`dev/quant-autonomo-v081`)
+- **Arquivos criados:**
+  - `engine/tests/test_params_yaml_contract.py` (Ciclo A — contrato dedicado de schema, travas congeladas, WIN/WDO e bloqueio `WDO.costs_validated == false`)
+  - `engine/prumo_engine/b3_public_collector.py` (Ciclo B — coletor HTTPS estrito de arquivos oficiais B3 `SPRD` `BVBG.187` em streaming XML `iterparse` + BCB SGS `PTAX`/`CDI`/`SELIC`, higiene por pregão e Parquet ZSTD sob DuckDB `memory_limit='1GB'`, `threads=2`)
+  - `scripts/fetch_b3_public_derivatives_seed42.py` (Ciclo B — CLI oficial custo zero)
+  - `engine/tests/test_b3_public_collector.py` (Ciclo B + prova ponta-a-ponta `OBI`, `OFI`, `slippage`, `Page-Hinkley` e bloqueios fail-closed por `costs_validated=false` e `drift_monitor`, 100% offline com fixtures locais)
+  - `data/b3_public/b3_public_manifest_seed42.json` + partições Parquet ZSTD `data/b3_public/{derivatives,bcb_macro}/year=2026/month=*/data_0.parquet` (`185 / 185` pregões oficiais B3 limpos `2026-03-16 → 2026-12-09`, `21.578` linhas de derivativos `WIN/IND/WDO/DOL/DI1`, `639` linhas BCB `PTAX/CDI/SELIC`, `dataset_sha256 = c993a983f4f9f871...`)
+  - `scripts/run_b3_structural_daily_campaign_seed42.py` (Ciclo D)
+  - `data/campaign_b3_public_daily_seed42_report.json` (Ciclo D)
+- **Arquivos modificados:**
+  - `docs/DOSSIE_AUDITORIA_EXECUTIVA_2026-12-11.md`
+  - `RELATORIO_EVOLUCAO_PRUMO.md`
+  - Artefato local gitignored sincronizado: `src-tauri/binaries/prumo-engine-x86_64-pc-windows-msvc.exe` (SHA-256 `c063abb1d0d9d333124d1ca83a576adfeeb4070e07723fcfdbbb95c112c0cad4`) + `.sha256`
+- **Arquivos excluídos:** Nenhum. `config/original-parameters.json` e todos os dados históricos em `data/` preservados intactos.
+- **Experimentos realizados — Campanha Científica 6 (`seed = 42`, latência `80 ms`, daily stop `R$ 75`, estresse `1x/2x/3x`, execução estritamente causal em `D+1`, Trial Ledger cumulativo `WIN 50 → 58` e `WDO 12 → 14`, cadeia SHA-256 `VALID`):**
+  - `H1 WIN DI1 Curve Shock (14 bps)`: `10` trades OOS, bruto `-R$ 202,00`, líquido 1x **`-R$ 208,00`**, 2x `-R$ 216,00`, `DSR=0,0690`, `CPCV=0,47`, `MinTRL=False` → **`AGUARDAR`**.
+  - `H2 WIN Open Interest + Settlement (z=1.0)`: `2` trades OOS, bruto `-R$ 176,00`, líquido 1x **`-R$ 177,20`**, `DSR=0,0002`, `CPCV=0,27`, `MinTRL=False` → **`AGUARDAR`**.
+  - `H3 WIN Official B3 Rollover/Expiry (rollover_follow)`: `2` trades OOS, bruto `+R$ 94,00`, líquido 1x **`+R$ 92,80`**, `DSR=0,0357`, `CPCV=0,33`, `MinTRL=False` (amostra insuficiente `2 << 30`) → **`AGUARDAR`**.
+  - `H4 WIN PTAX + DI1 Sovereign Composite (z=1.5)`: `12` trades OOS, bruto `-R$ 805,00`, líquido 1x **`-R$ 812,20`**, 2x `-R$ 827,20`, `DSR=0,0000`, `CPCV=0,00`, `MinTRL=False` → **`AGUARDAR`**.
+  - `H5 WDO PTAX + DI1 Control (z=1.5, fail-closed costs_validated=false)`: `12` trades OOS, bruto `-R$ 635,00`, líquido 1x **`-R$ 662,60`**, 2x `-R$ 707,60`, `DSR=0,0325`, `CPCV=0,33`, `MinTRL=False` → **`AGUARDAR`**.
+  - **Veredito consolidado (72 trials cumulativos em 6 campanhas):** **`0` estratégias aprovadas (`AGUARDAR`)**, Critério Formal de Desistência aplicado com rigor.
+- **Testes executados e resultados (Fechamento Obrigatório):**
+  - `pytest -q engine/tests`: **169 / 169 PASS** (`37.20s`).
+  - `npm run test:quant`: **50 / 50 PASS** (`51.29s`).
+  - **Total automatizado:** **219 / 219 PASS**.
+  - `python -m compileall -q engine/prumo_engine engine/tests scripts`: **PASS**.
+  - `npm run typecheck` (`tsc --noEmit`): **PASS** (0 erros).
+  - `npm run build` (`vite build`): **PASS** (`34.82s`).
+  - `cargo check --manifest-path src-tauri/Cargo.toml --all-targets`: **PASS** (`7.43s`, 0 warnings).
+  - `scripts/smoke_test_sidecar_manifesto.py`: **11 / 11 rotas PASS** no `.exe` sincronizado (`c063abb1...`).
+  - **Conferência SHA-256 constitucional:**
+    - `MANIFESTO_PRUMO_QUANT.md`: `7cbd2e8a7d276fd106e5799ba07416ca80d5b682ecfdd04af45e170c7bbcb4a7`
+    - `config/params.yaml`: `103bb45f233b4f292eaaf2634080070f942c98fdac2fde3fca7a07658974a47f`
+    - `config/original-parameters.json`: `cefa05f0642ab996f7d63be6ad1e133434126abeb197a189f7fd990a326e07fe`
+- **Dependências adicionadas:** Nenhuma.
+- **Confirmação de travas de segurança:** `PRUMO_SEED=42`, `PYTHONHASHSEED=42`, `fail_closed=true`, `orders_enabled=false`, `entry_permitted=false`, decisão padrão `AGUARDAR`, `WDO` bloqueado (`costs_validated=false`), `main` intacta em `e863f46`.
