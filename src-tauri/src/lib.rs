@@ -1,8 +1,12 @@
 use std::path::PathBuf;
 use std::sync::{atomic::{AtomicBool, Ordering}, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+#[cfg(not(debug_assertions))]
+use std::time::Instant;
 use tauri::{Manager, RunEvent};
-use tauri_plugin_shell::{process::{CommandChild, CommandEvent}, ShellExt};
+use tauri_plugin_shell::process::CommandChild;
+#[cfg(not(debug_assertions))]
+use tauri_plugin_shell::{process::CommandEvent, ShellExt};
 
 struct EngineSupervisor {
     child: Mutex<Option<CommandChild>>,
@@ -28,14 +32,17 @@ fn token_path() -> Result<PathBuf, String> { Ok(data_root()?.join("session.token
 
 /// Remove o token da execução anterior: sem isso a UI leria um token velho antes de o novo serviço
 /// escrever o seu (e receberia 401).
+#[cfg(not(debug_assertions))]
 fn clear_stale_token() {
     if let Ok(path) = token_path() { let _ = std::fs::remove_file(path); }
 }
 
+#[cfg(not(debug_assertions))]
 fn is_stopping(app: &tauri::AppHandle) -> bool {
     app.try_state::<EngineSupervisor>().is_some_and(|s| s.stopping.load(Ordering::SeqCst))
 }
 
+#[cfg(not(debug_assertions))]
 fn start_engine(app: tauri::AppHandle) {
     tauri::async_runtime::spawn(async move {
         let mut retry_seconds = 1u64;

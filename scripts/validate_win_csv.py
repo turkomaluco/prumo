@@ -248,7 +248,13 @@ def main() -> None:
 
     timestamps, closes = load_bars_from_csv(Path(args.csv), max_bars=args.max_bars)
 
-    point_value_brl = 0.20
+    sym_upper = args.symbol.upper()
+    if sym_upper == "WIN":
+        point_value_brl = 0.20
+    elif sym_upper == "WDO":
+        point_value_brl = 10.0
+    else:
+        raise ValueError(f"Simbolo nao suportado para point_value_brl: {args.symbol}")
     roundtrip_fee_brl = float(cost_cfg["per_contract_fee"]) * 2.0
     base_slippage_pts = float(cost_cfg["default_slippage_pts"])
     margin_min_brl = float(cost_cfg.get("margin_per_contract", 150.0))
@@ -284,10 +290,15 @@ def main() -> None:
             summaries.append(summ)
 
         best_idx = max(range(len(summaries)), key=lambda i: summaries[i]["net_pnl_brl"])
+        # full_validation_suite exige matriz T x M (T observacoes no tempo x M candidatos).
+        t_len = min(len(col) for col in trials_matrix) if trials_matrix else 0
+        returns_matrix_txm = [
+            [trials_matrix[m][t] for m in range(len(trials_matrix))]
+            for t in range(t_len)
+        ]
         eval_payload = {
             "returns": trials_matrix[best_idx],
-            "returns_matrix": trials_matrix,
-            "trial_returns": trials_matrix,
+            "returns_matrix": returns_matrix_txm,
             "n_trials": len(param_grid),
             "benchmark_sr": 0.0,
             "cpcv_groups": 6,

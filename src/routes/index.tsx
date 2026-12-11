@@ -57,16 +57,21 @@ function Home() {
   const [position, setPosition] = useState<ActivePosition | null>(null);
   const [journal, setJournal] = useState<JournalEntry[]>([]);
   const [sessionState, setSessionState] = useState<SessionState>("IDLE");
-  const [specValidated] = useState<boolean>(true);
+  const [specValidated, setSpecValidated] = useState<boolean>(false);
 
   const syncEngine = useCallback(async () => {
     try {
-      const [statusRes, ordersRes, simRes, journalRes] = await Promise.allSettled([
+      const [statusRes, ordersRes, simRes, journalRes, costsRes] = await Promise.allSettled([
         getEngineStatus(),
         getOrderLifecycleStatus(),
         engineRequest<Record<string, unknown>>("/api/v1/simulation/status"),
         engineRequest<unknown>("/api/v1/journal/decisions?symbol=WIN&limit=20"),
+        engineRequest<{ validated?: boolean }>("/api/v1/costs/resolve?symbol=WIN"),
       ]);
+
+      if (costsRes.status === "fulfilled" && costsRes.value) {
+        setSpecValidated(costsRes.value.validated === true);
+      }
 
       if (statusRes.status === "fulfilled" && statusRes.value) {
         const st = statusRes.value as Record<string, unknown>;

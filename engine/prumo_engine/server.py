@@ -47,22 +47,45 @@ TOKEN = os.getenv("PRUMO_LOCAL_TOKEN") or secrets.token_urlsafe(32)
 ROOT = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[2]))
 PARAMETER_INTEGRITY = verify_snapshot(ROOT / "config")
 MAX_BODY = 64_000
+MAX_RESEARCH_BODY = 10_000_000
+LARGE_BODY_PATHS = frozenset({
+    "/api/v1/backtest/run",
+    "/api/v1/validation/evaluate",
+    "/api/v1/research/cycle",
+    "/api/v1/journal/auto-resolve",
+    "/api/v1/intelligence/reactions/capture",
+})
 
 # Estado do paper corrompido NÃO derruba o serviço (evita crash-loop do supervisor): a simulação fica
 # bloqueada com mensagem clara e o restante da API continua disponível.
-PAPER: PaperSimulator | None
+# Inicialização lazy por data_dir evita efeitos colaterais de I/O em tempo de importação.
+PAPER: PaperSimulator | None = None
 PAPER_ERROR: str | None = None
-try:
-    PAPER = PaperSimulator(state_path=data_dir() / "paper-simulation.json")
-except RuntimeError as exc:
-    PAPER, PAPER_ERROR = None, str(exc)
-initialize_calendar_storage()
-initialize_news_storage()
-initialize_journal_storage()
-initialize_macro_storage()
+_RUNTIME_INIT_DIR: str | None = None
+_RUNTIME_INIT_LOCK = threading.Lock()
 CONFIG_DIR = ROOT / "config"
 _OPEN_LOCK = threading.Lock()
 ORDERS = OrderStateMachine()
+
+
+def _ensure_runtime_initialized() -> None:
+    global PAPER, PAPER_ERROR, _RUNTIME_INIT_DIR
+    current_dir = str(data_dir())
+    if _RUNTIME_INIT_DIR == current_dir:
+        return
+    with _RUNTIME_INIT_LOCK:
+        if _RUNTIME_INIT_DIR == current_dir:
+            return
+        try:
+            PAPER = PaperSimulator(state_path=Path(current_dir) / "paper-simulation.json")
+            PAPER_ERROR = None
+        except RuntimeError as exc:
+            PAPER, PAPER_ERROR = None, str(exc)
+        initialize_calendar_storage()
+        initialize_news_storage()
+        initialize_journal_storage()
+        initialize_macro_storage()
+        _RUNTIME_INIT_DIR = current_dir
 
 
 class ApiError(Exception):
@@ -72,6 +95,7 @@ class ApiError(Exception):
 
 
 def _paper() -> PaperSimulator:
+    _ensure_runtime_initialized()
     if PAPER is None:
         raise ApiError(503, "paper_state_unavailable", PAPER_ERROR)
     return PAPER
@@ -154,7 +178,9 @@ class Handler(BaseHTTPRequestHandler):
                 return
             if path == "/health":
                 self._send(200, {"status": "ok", "service": "prumo-engine", "version": "0.8.0"})
-            elif path in {"/api/v1/costs/resolve", "/api/v1/costs/resolve/"}:
+                return
+            _ensure_runtime_initialized()
+            if path in {"/api/v1/costs/resolve", "/api/v1/costs/resolve/"}:
                 query = parse_qs(urlparse(self.path).query)
                 sym = (query.get("symbol", ["WIN"])[0] or "WIN").upper()
                 brk = query.get("broker", [None])[0]
@@ -163,8 +189,10 @@ class Handler(BaseHTTPRequestHandler):
             elif path == "/api/v1/system/status":
                 ai = ai_status()
                 ai_state = "enabled" if ai["enabled"] else ("configured" if ai["configured"] else "not_configured")
+                active_feed = feed_status().get("active_adapter", "none")
                 self._send(200, {
-                    "service": "online", "mode": "local-observer", "market_feed": "not_configured",
+                    "service": "online", "mode": "local-observer",
+                    "market_feed": active_feed if active_feed != "none" else "not_configured",
                     "ai": ai_state, "order_execution": "disabled", "storage": counts(),
                     "decision": "AGUARDAR", "original_parameters": PARAMETER_INTEGRITY,
                     "paper_state": "ok" if PAPER is not None else "blocked",
@@ -227,26 +255,45 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(200, list_macro_surprises(one("indicator"), limit))
             elif path == "/api/v1/orders/status":
                 self._send(200, ORDERS.status())
+            elif path == "/api/v1/telemetry/latency":
+                self._send(200, {**TELEMETRY.snapshot(), "orders_enabled": False})
+            elif path in {"/api/v1/journal/decisions", "/api/v1/journal/decisions/"}:
+                query = parse_qs(urlparse(self.path).query)
+                one = lambda key, default=None: query.get(key, [default])[0]  # noqa: E731
+                try:
+                    limit = int(one("limit", "100"))
+                except ValueError:
+                    raise ApiError(400, "invalid_limit", "limit deve ser inteiro")
+                self._send(200, list_forward_decisions(one("symbol"), one("status"), limit))
+            else:
+                raise ApiError(404, "not_found", f"Rota não encontrada: {path}")
         except Exception as exc:  # noqa: BLE001
             self._fail(exc)
+
+    def _read_json_body(self, path: str) -> dict:
+        cl_header = self.headers.get("Content-Length")
+        if cl_header is None:
+            length = 0
+        else:
+            try:
+                length = int(cl_header.strip())
+            except ValueError as exc:
+                raise ApiError(400, "invalid_content_length", "Content-Length inválido") from exc
+            if length < 0:
+                raise ApiError(400, "invalid_content_length", "Content-Length não pode ser negativo")
+        max_allowed = MAX_RESEARCH_BODY if path in LARGE_BODY_PATHS else MAX_BODY
+        if length > max_allowed:
+            raise ApiError(413, "payload_too_large", f"Corpo excede o limite permitido ({max_allowed} bytes)")
+        raw_bytes = self.rfile.read(length) if length > 0 else b"{}"
+        return json.loads(raw_bytes.decode("utf-8")) if raw_bytes.strip() else {}
 
     def do_PUT(self) -> None:  # noqa: N802
         try:
             path = self._guard()
             if path is None:
                 return
-            cl_header = self.headers.get("Content-Length")
-            if cl_header is None:
-                length = 0
-            else:
-                try:
-                    length = int(cl_header.strip())
-                except ValueError as exc:
-                    raise ApiError(400, "invalid_content_length", "Content-Length inválido") from exc
-                if length < 0:
-                    raise ApiError(400, "invalid_content_length", "Content-Length não pode ser negativo")
-            raw_bytes = self.rfile.read(length) if length > 0 else b"{}"
-            raw = json.loads(raw_bytes.decode("utf-8")) if raw_bytes.strip() else {}
+            _ensure_runtime_initialized()
+            raw = self._read_json_body(path)
             if path == "/api/v1/policy/risk":
                 saved = set_policy(raw)
                 self._send(200, {"approved": True, "policy": saved, "risk_limits": saved, "orders_enabled": False})
@@ -260,22 +307,16 @@ class Handler(BaseHTTPRequestHandler):
             path = self._guard()
             if path is None:
                 return
-            cl_header = self.headers.get("Content-Length")
-            if cl_header is None:
-                length = 0
-            else:
-                try:
-                    length = int(cl_header.strip())
-                except ValueError as exc:
-                    raise ApiError(400, "invalid_content_length", "Content-Length inválido") from exc
-                if length < 0:
-                    raise ApiError(400, "invalid_content_length", "Content-Length não pode ser negativo")
-            raw_bytes = self.rfile.read(length) if length > 0 else b"{}"
-            raw = json.loads(raw_bytes.decode("utf-8")) if raw_bytes.strip() else {}
+            _ensure_runtime_initialized()
+            raw = self._read_json_body(path)
             if path == "/api/v1/intelligence/calendar/refresh":
                 result = refresh_bcb_calendar()
                 record_event("intelligence_calendar_sync", {"ok": result.get("ok"), "source": result.get("source")})
                 self._send(200 if result.get("ok") else 502, result)
+            elif path == "/api/v1/intelligence/news/refresh":
+                started = refresh_in_background(CONFIG_DIR, force=True)
+                record_event("intelligence_news_refresh_requested", {"started": started})
+                self._send(202, {"started": started, "refreshing": is_refreshing(), "orders_enabled": False})
             elif path == "/api/v1/risk/kill-switch":
                 self._send(200, {"active": set_kill_switch(raw.get("active"))})
             elif path == "/api/v1/ai/review":
@@ -318,6 +359,7 @@ class Handler(BaseHTTPRequestHandler):
                     cpcv_test_groups=raw.get("cpcv_test_groups", 2),
                     purge=raw.get("purge", 1),
                     embargo=raw.get("embargo", 1),
+                    trial_sr_std=raw.get("trial_sr_std"),
                 )
                 self._send(200, result)
             elif path in {"/api/v1/journal/decisions", "/api/v1/journal/decisions/"}:
@@ -426,7 +468,7 @@ class Handler(BaseHTTPRequestHandler):
                     use_ai_audit=bool(raw.get("use_ai_audit", False)),
                 )
                 self._send(200, result)
-            else:
+            elif path in {"/api/v1/decision/evaluate", "/api/v1/decision/evaluate/"}:
                 result = evaluate_gate(raw, server_kill_switch=kill_switch_active())
                 if not PARAMETER_INTEGRITY.get("ok"):
                     result["decision"] = "AGUARDAR"
@@ -435,6 +477,8 @@ class Handler(BaseHTTPRequestHandler):
                 record_decision(result)
                 record_event("decision_evaluated", result)
                 self._send(200, result)
+            else:
+                raise ApiError(404, "not_found", f"Rota não encontrada: {path}")
         except Exception as exc:  # noqa: BLE001
             self._fail(exc)
 
@@ -510,6 +554,7 @@ def main() -> None:
     args = parser.parse_args()
     if os.getenv("PRUMO_EXIT_ON_STDIN_EOF") == "1":
         _watch_parent_pipe()
+    _ensure_runtime_initialized()
     _write_token_atomically(TOKEN)
     if os.getenv("PRUMO_NEWS_AUTOREFRESH", "1") != "0":
         start_autorefresh(CONFIG_DIR)

@@ -27,7 +27,7 @@ CHECKPOINT_KEY = "batch_research_checkpoint_v1"
 
 
 def _parse_bar_sort_key(ts_raw: str) -> tuple[int, Any]:
-    """Gera chave cronol?gica compar?vel para ordena??o est?vel de barras."""
+    """Gera chave cronológica comparável para ordenação estável de barras."""
     ts = (ts_raw or "").strip()
     if not ts:
         return (2, "")
@@ -45,7 +45,7 @@ def _parse_bar_sort_key(ts_raw: str) -> tuple[int, Any]:
 def load_ohlcv_csv(csv_path: Path) -> list[dict[str, Any]]:
     """Carrega CSV OHLCV (colunas: timestamp/datetime/date, open, high, low, close, volume?)."""
     if not csv_path.is_file():
-        raise FileNotFoundError(f"CSV hist?rico n?o encontrado: {csv_path}")
+        raise FileNotFoundError(f"CSV histórico não encontrado: {csv_path}")
     bars: list[dict[str, Any]] = []
     with open(csv_path, "r", encoding="utf-8-sig", newline="") as fh:
         sample = fh.read(2048)
@@ -97,7 +97,7 @@ def load_ohlcv_csv(csv_path: Path) -> list[dict[str, Any]]:
         deduped.append(bar)
 
     if len(deduped) < 30:
-        raise ValueError(f"CSV possui apenas {len(deduped)} barras v?lidas (m?nimo 30)")
+        raise ValueError(f"CSV possui apenas {len(deduped)} barras válidas (mínimo 30)")
     return deduped
 
 
@@ -133,7 +133,7 @@ BASELINE_CANDIDATE_GRID: tuple[tuple[str, float, float], ...] = (
 
 
 def _build_returns_matrix(candidate_series: dict[str, list[float]], max_rows: int = 2000) -> list[list[float]]:
-    """Monta matriz T x M alinhada das s?ries de retornos dos candidatos testados."""
+    """Monta matriz T x M alinhada das séries de retornos dos candidatos testados."""
     keys = [k for k, vals in candidate_series.items() if vals]
     if len(keys) < 2:
         return []
@@ -153,9 +153,12 @@ def run_research_cycle(
     max_windows: int | None = None,
     use_ai_audit: bool = False,
 ) -> dict[str, Any]:
-    """Executa ciclo de pesquisa por janelas deslizantes com calibra??o sem vazamento."""
+    """Executa ciclo de pesquisa por janelas deslizantes com calibração sem vazamento."""
     specs = load_contract_specs(config_dir)
-    spec = specs[symbol.upper()]
+    sym_key = symbol.upper()
+    if sym_key not in specs:
+        raise ValueError(f"Contrato não suportado: {symbol}")
+    spec = specs[sym_key]
     with batch_db_session():
         ckpt = get_state(CHECKPOINT_KEY) or {
             "next_offset": 0,
@@ -227,6 +230,11 @@ def run_research_cycle(
                 n_trials=effective_trials,
                 returns_matrix=returns_matrix if returns_matrix else None,
             )
+            if not spec.validated:
+                validation_report["approved"] = False
+                blocker = f"Custos específicos do contrato {spec.symbol} não validados (fail-closed)"
+                if blocker not in validation_report["blockers"]:
+                    validation_report["blockers"].append(blocker)
 
         ai_review: dict[str, Any] | None = None
         if use_ai_audit and ai_status()["enabled"] and validation_report is not None:
@@ -239,12 +247,14 @@ def run_research_cycle(
                 "recent_windows": window_summaries[-5:],
             })
 
+        overlapping_windows = step_bars < window_bars
         report = {
             "symbol": spec.symbol,
             "costs_validated": spec.validated,
             "completed_windows_total": completed,
             "windows_processed_now": processed_now,
             "effective_trials": effective_trials,
+            "overlapping_windows": overlapping_windows,
             "returns_matrix_shape": [len(returns_matrix), len(returns_matrix[0])] if returns_matrix else [0, 0],
             "next_offset": offset,
             "total_bars": len(bars),
@@ -297,7 +307,15 @@ def main() -> None:
                 # Reinicia varredura a partir do início após backup consistente (limitado por intervalo em lote)
                 flush_batch_db()
                 backup_database(min_interval_sec=30.0)
-                set_state(CHECKPOINT_KEY, {"next_offset": 0, "completed_windows": last_report["completed_windows_total"], "all_returns": []})
+                set_state(
+                    CHECKPOINT_KEY,
+                    {
+                        "next_offset": 0,
+                        "completed_windows": last_report["completed_windows_total"],
+                        "all_returns": [],
+                        "candidate_returns": {},
+                    },
+                )
             if cycle_count % 50 == 0:
                 flush_batch_db()
                 backup_database(min_interval_sec=30.0)
@@ -322,9 +340,6 @@ def main() -> None:
     report_path.write_text(json.dumps(last_report, ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"Relatório gravado em: {report_path}")
 
-
-if __name__ == "__main__":
-    main()
 
 # === WIN INTRADAY VALIDATED STRATEGY ===
 def _ema_series(values: list[float], period: int) -> list[float]:
@@ -717,3 +732,7 @@ def generate_orb15_vwap_signals(
             trades_today += 1
 
     return signals
+
+
+if __name__ == "__main__":
+    main()

@@ -325,12 +325,59 @@ def _record_sync(source: dict[str, Any], now: datetime, ok: bool, item_count: in
 
 
 # --------------------------------------------------------------------------- rede
+class _ValidatingRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Valida o destino de um redirect ANTES de segui-lo.
+
+    A âncora (URL da fonte RSS / do GDELT) é guardada no Request como
+    `_prumo_anchor_url` por `_http_get`. Sem âncora — outro código do
+    mesmo processo usando `urlopen` sem passar por aqui — o comportamento
+    é o padrão da stdlib (permite o redirect).
+    """
+    _prumo_validating_redirect = True
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        anchor = getattr(req, "_prumo_anchor_url", None)
+        if anchor is not None and not _host_allowed(newurl, anchor):
+            host = urllib.parse.urlparse(newurl).hostname
+            try:
+                fp.close()  # não deixa a conexão do redirect pendurada
+            except Exception:
+                pass
+            raise urllib.error.HTTPError(
+                req.full_url, code,
+                f"Redirecionamento para host não permitido: {host}",
+                headers, fp)
+        new = super().redirect_request(req, fp, code, msg, headers, newurl)
+        if new is not None and anchor is not None:
+            new._prumo_anchor_url = anchor  # propaga a âncora p/ redirects em cadeia
+        return new
+
+
+def _install_redirect_guard() -> None:
+    """Instala UMA VEZ um opener global com `_ValidatingRedirectHandler` (idempotente)."""
+    existing = getattr(urllib.request, "_opener", None)
+    if existing is not None:
+        if any(getattr(h, "_prumo_validating_redirect", False)
+               for h in getattr(existing, "handlers", [])):
+            return
+        kept = [h for h in existing.handlers
+                if not isinstance(h, urllib.request.HTTPRedirectHandler)]
+        urllib.request.install_opener(
+            urllib.request.build_opener(*kept, _ValidatingRedirectHandler()))
+    else:
+        urllib.request.install_opener(
+            urllib.request.build_opener(_ValidatingRedirectHandler()))
+
+
+_install_redirect_guard()
+
+
 def _http_get(url: str, anchor_url: str, timeout: float = FETCH_TIMEOUT_S) -> bytes:
     request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": "application/rss+xml, application/atom+xml, application/xml, application/json, */*"})
-    # Usa urllib.request.urlopen (e não build_opener(...).open()): os testes
-    # simulam a rede trocando urlopen, e opener.open() ignoraria esse mock e
-    # iria para a rede real. A allowlist continua valendo: o URL final é
-    # verificado abaixo e o conteúdo é descartado se o host não for permitido.
+    request._prumo_anchor_url = anchor_url  # type: ignore[attr-defined]
+    # Usa urllib.request.urlopen (mantém compatibilidade com mocks de teste);
+    # o redirect é bloqueado ANTES de contatar host estrangeiro pelo handler acima,
+    # e a checagem pós-resposta permanece como 2ª linha de defesa.
     with urllib.request.urlopen(request, timeout=timeout) as response:
         final_url = getattr(response, "geturl", lambda: url)()
         if not _host_allowed(final_url, anchor_url):  # a allowlist vale também após redirecionamentos

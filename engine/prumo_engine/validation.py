@@ -279,7 +279,13 @@ def full_validation_suite(
     """Executa PSR, DSR, MinTRL, CPCV e (se matriz fornecida) PBO em uma única chamada."""
     psr = probabilistic_sharpe_ratio(returns, benchmark_sr=benchmark_sr)
     eff_trial_std = trial_sr_std
-    if eff_trial_std is None and returns_matrix and len(returns_matrix) >= 2 and len(returns_matrix[0]) >= 2:
+    if (
+        eff_trial_std is None
+        and returns_matrix
+        and len(returns_matrix) >= 3
+        and len(returns_matrix[0]) >= 2
+        and all(len(row) == len(returns_matrix[0]) for row in returns_matrix)
+    ):
         n_cols = len(returns_matrix[0])
         col_srs = [return_moments([row[c] for row in returns_matrix])["sharpe"] for c in range(n_cols)]
         mean_sr = sum(col_srs) / len(col_srs)

@@ -262,15 +262,82 @@ def save_events(events: list[dict[str, Any]], reconcile: bool = False) -> int:
     return len(events)
 
 
+# --------------------------------------------------------------------------- rede
+_COMPOUND_SUFFIXES = frozenset({
+    "com.br", "gov.br", "org.br", "net.br", "edu.br",
+    "co.uk", "org.uk", "gov.uk", "ac.uk",
+    "com.au", "gov.au", "org.au", "co.jp", "ne.jp", "or.jp", "com.cn", "com.hk",
+})
+
+
+def _base_domain(host: str) -> str:
+    labels = [p for p in host.lower().strip(".").split(".") if p]
+    if len(labels) <= 2:
+        return ".".join(labels)
+    if ".".join(labels[-2:]) in _COMPOUND_SUFFIXES:
+        return ".".join(labels[-3:])
+    return ".".join(labels[-2:])
+
+
+def _host_allowed(final_url: str, source_url: str) -> bool:
+    final = urlparse(final_url)
+    if final.scheme not in {"https", "http"} or not final.hostname:
+        return False
+    base = _base_domain(urlparse(source_url).hostname or "")
+    host = final.hostname.lower()
+    return host == base or host.endswith("." + base)
+
+
+class _ValidatingRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Valida o destino de um redirect ANTES de segui-lo (proteção pré-conexão)."""
+    _prumo_validating_redirect = True
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        anchor = getattr(req, "_prumo_anchor_url", None)
+        if anchor is not None and not _host_allowed(newurl, anchor):
+            host = urlparse(newurl).hostname
+            try:
+                fp.close()
+            except Exception:
+                pass
+            raise urllib.error.HTTPError(
+                req.full_url, code,
+                f"Redirecionamento para host não permitido: {host}",
+                headers, fp)
+        new = super().redirect_request(req, fp, code, msg, headers, newurl)
+        if new is not None and anchor is not None:
+            new._prumo_anchor_url = anchor
+        return new
+
+
+def _install_redirect_guard() -> None:
+    """Instala UMA VEZ um opener global com `_ValidatingRedirectHandler` (idempotente)."""
+    existing = getattr(urllib.request, "_opener", None)
+    if existing is not None:
+        if any(getattr(h, "_prumo_validating_redirect", False)
+               for h in getattr(existing, "handlers", [])):
+            return
+        kept = [h for h in existing.handlers
+                if not isinstance(h, urllib.request.HTTPRedirectHandler)]
+        urllib.request.install_opener(
+            urllib.request.build_opener(*kept, _ValidatingRedirectHandler()))
+    else:
+        urllib.request.install_opener(
+            urllib.request.build_opener(_ValidatingRedirectHandler()))
+
+
+_install_redirect_guard()
+
+
 def refresh_bcb_calendar(timeout: float = 12.0) -> dict[str, Any]:
     initialize_calendar_storage()
     now = datetime.now(timezone.utc).isoformat()
     try:
         request = urllib.request.Request(BCB_ICS_URL, headers={"User-Agent": "PrumoQuant/0.3 (private desktop calendar sync)"})
-        # Usa urllib.request.urlopen (e não build_opener(...).open()): os testes
-        # simulam a rede trocando urlopen, e opener.open() ignoraria esse mock e
-        # iria para a rede real. A allowlist continua valendo: o URL final é
-        # verificado abaixo e o conteúdo é descartado se o host não for o BCB.
+        request._prumo_anchor_url = BCB_ICS_URL  # type: ignore[attr-defined]
+        # Usa urllib.request.urlopen (mantém compatibilidade com mocks de teste);
+        # o handler acima bloqueia redirects estrangeiros ANTES da conexão,
+        # e a checagem exata de BCB_HOST abaixo atua como 2ª linha de defesa.
         with urllib.request.urlopen(request, timeout=timeout) as response:
             content_type = response.headers.get("Content-Type", "")
             final_url = getattr(response, "geturl", lambda: BCB_ICS_URL)()

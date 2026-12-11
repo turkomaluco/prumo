@@ -9,6 +9,11 @@ on:
 jobs:
   engine-tests:
     runs-on: ubuntu-latest
+    env:
+      PRUMO_SEED: "42"
+      PYTHONHASHSEED: "42"
+      PRUMO_FAIL_CLOSED: "true"
+      PRUMO_ORDERS_ENABLED: "false"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

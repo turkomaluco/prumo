@@ -171,10 +171,23 @@ def run_unified_backtest(
     """
     loaded_specs = load_contract_specs()
     base_loaded = loaded_specs.get(symbol.upper())
-    merged_overrides = dict(spec_overrides or {})
+    explicit_overrides = dict(spec_overrides or {})
+    merged_overrides = dict(explicit_overrides)
     if base_loaded is not None:
-        for f in ('tick_size', 'point_value', 'per_contract_fee', 'margin_per_contract', 'validated'):
+        financial_fields = ('tick_size', 'point_value', 'per_contract_fee', 'margin_per_contract')
+        financial_changed = any(
+            f in explicit_overrides
+            and explicit_overrides[f] is not None
+            and float(explicit_overrides[f]) != float(getattr(base_loaded, f))
+            for f in financial_fields
+            if isinstance(explicit_overrides.get(f), (int, float)) and not isinstance(explicit_overrides.get(f), bool)
+        )
+        for f in financial_fields:
             merged_overrides.setdefault(f, getattr(base_loaded, f))
+        # Fail-closed: se qualquer parâmetro financeiro foi alterado sem confirmação explícita de `validated`,
+        # não herda `validated=True` do perfil padrão.
+        if 'validated' not in explicit_overrides or explicit_overrides.get('validated') is None:
+            merged_overrides['validated'] = False if financial_changed else base_loaded.validated
     spec = get_contract_spec(symbol, merged_overrides)
     if not bars or len(bars) < 3:
         raise ValueError("São necessárias pelo menos 3 barras")
