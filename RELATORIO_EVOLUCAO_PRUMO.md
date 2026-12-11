@@ -797,3 +797,29 @@
 
 ### Confirmação das Travas de Segurança
 - `PRUMO_SEED=42`, `PYTHONHASHSEED=42`, `fail_closed=true`, `orders_enabled=false`, `entry_permitted=false`, decisão `AGUARDAR`, `WDO` bloqueado (`costs_validated=false`), `MANIFESTO_PRUMO_QUANT.md` e `config/original-parameters.json` íntegros, e branch `main` intocada em `e863f46`.
+
+
+---
+
+## Ciclo 20 — Hardening do Supervisor Rust Tauri (`src-tauri/src/lib.rs`) com Travas Ambientais do Manifesto
+
+- **Data e horário:** 2026-12-11 10:59 (America/Sao_Paulo, UTC-03:00)
+- **Branch de desenvolvimento:** `dev/quant-autonomo-v081`
+- **Commit de origem:** `7f7f985` (`main` permanece intocada em `e863f46`)
+- **Commit resultante:** *(registrado no commit deste ciclo em `dev/quant-autonomo-v081`)*
+
+### Arquivos Criados, Modificados e Excluídos
+- **Criados:** Nenhum.
+- **Modificados:**
+  - `src-tauri/src/lib.rs`: definida a constante `MANIFESTO_ENV_LOCKS` injetando explicitamente `PRUMO_SEED=42`, `PYTHONHASHSEED=42`, `PRUMO_FAIL_CLOSED=true`, `PRUMO_ORDERS_ENABLED=false` e `PRUMO_EXIT_ON_STDIN_EOF=1` ao inicializar o sidecar `prumo-engine` (evitando dependência de variáveis pré-configuradas no sistema operacional); adicionados 2 testes unitários Rust (`manifesto_env_locks_are_permanently_enforced` e `token_path_resolves_inside_data_root`).
+  - `RELATORIO_EVOLUCAO_PRUMO.md`.
+- **Excluídos:** Nenhum.
+
+### Testes Executados e Resultados
+- **Rust Tauri (`cargo check --manifest-path src-tauri/Cargo.toml --all-targets`):** **APROVADO** (0 erros, 0 warnings, 8,74 s — compila lib, bin e testes unitários). *(Observação: `link.exe` do MSVC Build Tools não está no PATH do shell atual para linkar binário de `cargo test`, validado via `--all-targets` e pronto para execução em CI/Build Tools).*
+
+### Dependências Adicionadas
+- Nenhuma.
+
+### Confirmação das Travas de Segurança
+- `PRUMO_SEED=42`, `PYTHONHASHSEED=42`, `fail_closed=true`, `orders_enabled=false`, `entry_permitted=false`, decisão `AGUARDAR` e `main` intocada em `e863f46`.

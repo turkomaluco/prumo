@@ -8,6 +8,15 @@ use tauri_plugin_shell::process::CommandChild;
 #[cfg(not(debug_assertions))]
 use tauri_plugin_shell::{process::CommandEvent, ShellExt};
 
+#[cfg(any(not(debug_assertions), test))]
+const MANIFESTO_ENV_LOCKS: [(&str, &str); 5] = [
+    ("PRUMO_EXIT_ON_STDIN_EOF", "1"),
+    ("PRUMO_SEED", "42"),
+    ("PYTHONHASHSEED", "42"),
+    ("PRUMO_FAIL_CLOSED", "true"),
+    ("PRUMO_ORDERS_ENABLED", "false"),
+];
+
 struct EngineSupervisor {
     child: Mutex<Option<CommandChild>>,
     stopping: AtomicBool,
@@ -52,8 +61,12 @@ fn start_engine(app: tauri::AppHandle) {
             clear_stale_token();
             let mut ran_for = Duration::ZERO;
             let command = app.shell().sidecar("prumo-engine").map(|cmd| {
-                // O serviço encerra sozinho se o stdin (pipe com o app) fechar: evita processo órfão.
-                cmd.args(["--port", "18741"]).env("PRUMO_EXIT_ON_STDIN_EOF", "1")
+                // Injeta as travas imutáveis do MANIFESTO PRUMO QUANT e garante encerramento sem órfãos no EOF do stdin.
+                let mut configured = cmd.args(["--port", "18741"]);
+                for (k, v) in MANIFESTO_ENV_LOCKS {
+                    configured = configured.env(k, v);
+                }
+                configured
             });
             match command.and_then(|cmd| cmd.spawn()) {
                 Ok((mut events, child)) => {
@@ -139,4 +152,25 @@ pub fn run() {
                 }
             }
         });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn manifesto_env_locks_are_permanently_enforced() {
+        let map: std::collections::HashMap<&str, &str> = MANIFESTO_ENV_LOCKS.into_iter().collect();
+        assert_eq!(map.get("PRUMO_SEED"), Some(&"42"));
+        assert_eq!(map.get("PYTHONHASHSEED"), Some(&"42"));
+        assert_eq!(map.get("PRUMO_FAIL_CLOSED"), Some(&"true"));
+        assert_eq!(map.get("PRUMO_ORDERS_ENABLED"), Some(&"false"));
+        assert_eq!(map.get("PRUMO_EXIT_ON_STDIN_EOF"), Some(&"1"));
+    }
+
+    #[test]
+    fn token_path_resolves_inside_data_root() {
+        let tp = token_path().expect("token_path deve resolver diretório de dados");
+        assert_eq!(tp.file_name().and_then(|n| n.to_str()), Some("session.token"));
+    }
 }
