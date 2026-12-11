@@ -597,3 +597,33 @@
 
 ### Confirmação das Travas de Segurança
 - `PRUMO_SEED=42`, `PYTHONHASHSEED=42`, `fail_closed=true`, `orders_enabled=false`, `entry_permitted=false`, decisão `AGUARDAR`, `MANIFESTO_PRUMO_QUANT.md` intacto (SHA-256 `1c0ce1a82c090310649a79c82501adf506dcd1100e5909e42cba4fbfef65904f`) e branch `main` intocada em `e863f46`.
+
+
+---
+
+## Ciclo 13 — Hash Encadeado SHA-256 no Pré-Registro & Trial Ledger + Manifesto de Reprodutibilidade Integral (Seções 1 e 3)
+
+- **Data e horário:** 2026-12-11 10:28 (America/Sao_Paulo, UTC-03:00)
+- **Branch de desenvolvimento:** `dev/quant-autonomo-v081`
+- **Commit de origem:** `03b87ec` (`main` permanece intocada em `e863f46`)
+- **Commit resultante:** *(registrado no commit deste ciclo em `dev/quant-autonomo-v081`)*
+
+### Arquivos Criados, Modificados e Excluídos
+- **Criados:** Nenhum.
+- **Modificados:**
+  - `engine/prumo_engine/research_ledger.py`: implementado encadeamento criptográfico `SHA-256` (`prev_chain_hash` -> `chain_hash`) em `research_hypotheses` e `research_trial_ledger` (com migração `ALTER TABLE` retrocompatível), função de auditoria `verify_ledger_chain()` (detecta adulteração direta no SQLite mesmo se triggers forem removidos externamente) e `build_reproducibility_manifest()` (registra `seed=42`, commit Git, versões Python/Engine/DuckDB e `SHA-256` de `MANIFESTO_PRUMO_QUANT.md` e de todos os JSONs de configuração B3).
+  - `engine/prumo_engine/server.py`: expostos `GET /api/v1/research/ledger/verify` e `GET /api/v1/reproducibility` (somente leitura) e integrados `reproducibility` e `ledger_chain_valid` em `GET /api/v1/governance/summary`.
+  - `engine/tests/test_research_ledger_and_regimes.py`: teste de encadeamento criptográfico contínuo, detecção de quebra de cadeia por adulteração SQL e validação do manifesto de reprodutibilidade.
+  - `engine/tests/test_stage4_5_server_integration.py`: verificação HTTP de `/api/v1/research/ledger/verify`, `/api/v1/reproducibility` e rejeição `404` em `POST`/`PUT`.
+  - `RELATORIO_EVOLUCAO_PRUMO.md`.
+- **Excluídos:** Nenhum.
+
+### Testes Executados e Resultados
+- **Unitários Ledger/Regimes (`test_research_ledger_and_regimes.py -k "not http"`):** **5 / 5 APROVADOS** (1,87 s).
+- **Integração HTTP (`test_stage4_5_server_integration.py` + `test_research_ledger_and_regimes.py -k http`):** **2 / 2 APROVADOS** (1,55 s).
+
+### Dependências Adicionadas
+- Nenhuma.
+
+### Confirmação das Travas de Segurança
+- `PRUMO_SEED=42`, `PYTHONHASHSEED=42`, `fail_closed=true`, `orders_enabled=false`, `entry_permitted=false`, decisão `AGUARDAR` e `main` intocada em `e863f46`.

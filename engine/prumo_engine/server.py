@@ -34,12 +34,14 @@ from .news import initialize_news_storage, is_refreshing, list_news, news_status
 from .order_lifecycle import OrderStateMachine
 from .parameter_guard import verify_snapshot
 from .research_ledger import (
+    build_reproducibility_manifest,
     cumulative_trial_count,
     initialize_research_ledger_storage,
     list_hypotheses,
     list_trials,
     record_trial,
     register_hypothesis,
+    verify_ledger_chain,
 )
 from .risk_controls import evaluate_operational_risk
 from .safety import evaluate_gate
@@ -152,6 +154,8 @@ def _governance_summary() -> dict:
     hyps = list_hypotheses(limit=500)
     trials = list_trials(limit=500)
     approved_for_paper = sum(1 for t in trials.get("items", []) if t.get("approved_for_paper") is True)
+    chain_audit = verify_ledger_chain()
+    repro = build_reproducibility_manifest(ROOT, CONFIG_DIR)
     feed = feed_status()
     watchdog = FEED_WATCHDOG.check(now_ms)
     return {
@@ -164,7 +168,9 @@ def _governance_summary() -> dict:
             "default_decision": "AGUARDAR",
             "kill_switch_active": kill_switch_active(),
             "parameter_integrity_ok": bool(PARAMETER_INTEGRITY.get("ok")),
+            "ledger_chain_valid": bool(chain_audit["valid"]),
         },
+        "reproducibility": repro,
         "b3_cost_audit": cost_audit,
         "data_quality": quality,
         "research_ledger": {
@@ -174,6 +180,9 @@ def _governance_summary() -> dict:
             "cumulative_n_trials_wdo": cumulative_trial_count("WDO"),
             "approved_for_paper_count": approved_for_paper,
             "approved_for_live_count": 0,
+            "chain_valid": bool(chain_audit["valid"]),
+            "head_hypothesis_chain_hash": chain_audit["head_hypothesis_chain_hash"],
+            "head_trial_chain_hash": chain_audit["head_trial_chain_hash"],
         },
         "drift_latch": {
             **drift,
@@ -319,6 +328,10 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(200, _microstructure_status())
             elif path in {"/api/v1/governance/summary", "/api/v1/governance/summary/"}:
                 self._send(200, _governance_summary())
+            elif path in {"/api/v1/research/ledger/verify", "/api/v1/research/ledger/verify/"}:
+                self._send(200, verify_ledger_chain())
+            elif path in {"/api/v1/reproducibility", "/api/v1/reproducibility/"}:
+                self._send(200, build_reproducibility_manifest(ROOT, CONFIG_DIR))
             elif path == "/api/v1/system/status":
                 ai = ai_status()
                 ai_state = "enabled" if ai["enabled"] else ("configured" if ai["configured"] else "not_configured")

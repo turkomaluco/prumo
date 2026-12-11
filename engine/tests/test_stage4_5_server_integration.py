@@ -146,10 +146,22 @@ def test_http_drift_latch_blocks_gate_and_audit_endpoints_fail_closed(
         assert gov["entry_permitted"] is False
 
         # 8. Rotas de governança e microestrutura são somente leitura (POST/PUT rejeitados com 404)
-        for ro_path in ("/api/v1/governance/summary", "/api/v1/microstructure/status"):
+        for ro_path in (
+            "/api/v1/governance/summary",
+            "/api/v1/microstructure/status",
+            "/api/v1/research/ledger/verify",
+            "/api/v1/reproducibility",
+        ):
             st_post, _ = _req(f"{base}{ro_path}", token, method="POST", payload={"orders_enabled": True})
             st_put, _ = _req(f"{base}{ro_path}", token, method="PUT", payload={"entry_permitted": True})
             assert st_post == 404 and st_put == 404
+
+        # 9. Verificação criptográfica do Trial Ledger e Manifesto de Reprodutibilidade via HTTP
+        st_ver, ver = _req(f"{base}/api/v1/research/ledger/verify", token)
+        assert st_ver == 200 and ver["valid"] is True and ver["orders_enabled"] is False
+        st_rep, rep = _req(f"{base}/api/v1/reproducibility", token)
+        assert st_rep == 200 and rep["seed"] == 42 and rep["orders_enabled"] is False
+        assert len(rep["config_sha256"]["manifesto_md"]) == 64
     finally:
         httpd.shutdown()
         httpd.server_close()

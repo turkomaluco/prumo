@@ -16,18 +16,23 @@ import csv
 import hashlib
 import json
 import math
+import os
 import sqlite3
 import statistics
+import subprocess
+import sys
 import threading
 import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
+from . import __version__ as ENGINE_VERSION
 from .storage import connect, data_dir
 
 BRT = timezone(timedelta(hours=-3))
 PRUMO_SEED_REQUIRED = 42
+CHAIN_GENESIS = "GENESIS_PRUMO_QUANT_SEED42"
 
 _schema_ready: set[str] = set()
 _schema_lock = threading.Lock()
@@ -54,7 +59,9 @@ def initialize_research_ledger_storage() -> None:
               cost_profile_broker TEXT NOT NULL,
               dataset_sha256 TEXT NOT NULL,
               seed INTEGER NOT NULL,
-              parameter_bounds_json TEXT NOT NULL
+              parameter_bounds_json TEXT NOT NULL,
+              prev_chain_hash TEXT NOT NULL DEFAULT 'GENESIS_PRUMO_QUANT_SEED42',
+              chain_hash TEXT NOT NULL DEFAULT ''
             );
 
             CREATE TRIGGER IF NOT EXISTS trg_hypotheses_no_update
@@ -100,6 +107,8 @@ def initialize_research_ledger_storage() -> None:
               params_json TEXT NOT NULL,
               regime_breakdown_json TEXT NOT NULL,
               blockers_json TEXT NOT NULL,
+              prev_chain_hash TEXT NOT NULL DEFAULT 'GENESIS_PRUMO_QUANT_SEED42',
+              chain_hash TEXT NOT NULL DEFAULT '',
               FOREIGN KEY(hypothesis_id) REFERENCES research_hypotheses(hypothesis_id)
             );
 
@@ -119,6 +128,17 @@ def initialize_research_ledger_storage() -> None:
             END;
             """
         )
+        # Migração segura de bancos existentes sem as colunas de hash encadeado
+        hyp_cols = {r["name"] for r in db.execute("PRAGMA table_info(research_hypotheses)").fetchall()}
+        if "prev_chain_hash" not in hyp_cols:
+            db.execute("ALTER TABLE research_hypotheses ADD COLUMN prev_chain_hash TEXT NOT NULL DEFAULT 'GENESIS_PRUMO_QUANT_SEED42'")
+        if "chain_hash" not in hyp_cols:
+            db.execute("ALTER TABLE research_hypotheses ADD COLUMN chain_hash TEXT NOT NULL DEFAULT ''")
+        trl_cols = {r["name"] for r in db.execute("PRAGMA table_info(research_trial_ledger)").fetchall()}
+        if "prev_chain_hash" not in trl_cols:
+            db.execute("ALTER TABLE research_trial_ledger ADD COLUMN prev_chain_hash TEXT NOT NULL DEFAULT 'GENESIS_PRUMO_QUANT_SEED42'")
+        if "chain_hash" not in trl_cols:
+            db.execute("ALTER TABLE research_trial_ledger ADD COLUMN chain_hash TEXT NOT NULL DEFAULT ''")
     with _schema_lock:
         _schema_ready.add(key)
 
@@ -136,6 +156,32 @@ def sha256_file(path: Path) -> str:
 def _canonical_hash(payload: dict[str, Any]) -> str:
     raw = json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
     return hashlib.sha256(raw).hexdigest()
+
+
+def _hypothesis_chain_hash(prev_hash: str, hypothesis_hash: str, created_at: str) -> str:
+    return _canonical_hash({"prev": prev_hash, "hypothesis_hash": hypothesis_hash, "created_at": created_at})
+
+
+def _trial_chain_hash(
+    prev_hash: str,
+    trial_id: str,
+    hypothesis_hash: str,
+    symbol: str,
+    cumulative_n_trials: int,
+    net_pnl_brl: float,
+    verdict: str,
+    created_at: str,
+) -> str:
+    return _canonical_hash({
+        "prev": prev_hash,
+        "trial_id": trial_id,
+        "hypothesis_hash": hypothesis_hash,
+        "symbol": symbol,
+        "cumulative_n_trials": int(cumulative_n_trials),
+        "net_pnl_brl": round(float(net_pnl_brl), 4),
+        "verdict": verdict,
+        "created_at": created_at,
+    })
 
 
 def register_hypothesis(payload: dict[str, Any]) -> dict[str, Any]:
@@ -202,14 +248,20 @@ def register_hypothesis(payload: dict[str, Any]) -> dict[str, Any]:
     now = datetime.now(timezone.utc).isoformat()
 
     with connect() as db:
+        last_h = db.execute(
+            "SELECT chain_hash FROM research_hypotheses ORDER BY rowid DESC LIMIT 1"
+        ).fetchone()
+        prev_chain = (last_h["chain_hash"] if (last_h and last_h["chain_hash"]) else CHAIN_GENESIS)
+        c_hash = _hypothesis_chain_hash(prev_chain, h_hash, now)
         try:
             db.execute(
                 """
                 INSERT INTO research_hypotheses(
                   hypothesis_id, hypothesis_hash, created_at, symbol, signal_family, timeframe,
                   economic_rationale, expected_horizon_bars, pre_cost_edge_claim,
-                  cost_profile_broker, dataset_sha256, seed, parameter_bounds_json
-                ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
+                  cost_profile_broker, dataset_sha256, seed, parameter_bounds_json,
+                  prev_chain_hash, chain_hash
+                ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                 """,
                 (
                     hypothesis_id,
@@ -225,6 +277,8 @@ def register_hypothesis(payload: dict[str, Any]) -> dict[str, Any]:
                     dataset_sha,
                     seed,
                     json.dumps(bounds, ensure_ascii=False, sort_keys=True),
+                    prev_chain,
+                    c_hash,
                 ),
             )
         except sqlite3.IntegrityError as exc:
@@ -233,6 +287,8 @@ def register_hypothesis(payload: dict[str, Any]) -> dict[str, Any]:
     return {
         **canonical,
         "hypothesis_hash": h_hash,
+        "prev_chain_hash": prev_chain,
+        "chain_hash": c_hash,
         "created_at": now,
         "orders_enabled": False,
     }
@@ -265,6 +321,8 @@ def _row_to_hypothesis(row: sqlite3.Row) -> dict[str, Any]:
         "dataset_sha256": row["dataset_sha256"],
         "seed": row["seed"],
         "parameter_bounds": json.loads(row["parameter_bounds_json"]),
+        "prev_chain_hash": row["prev_chain_hash"],
+        "chain_hash": row["chain_hash"],
         "orders_enabled": False,
     }
 
@@ -459,6 +517,13 @@ def record_trial(payload: dict[str, Any]) -> dict[str, Any]:
         ).fetchone()
         prev_count = max(int(prev_row["cnt"]), int(prev_row["max_cum"]))
         cum_n = max(prev_count + 1, int(payload.get("cumulative_n_trials") or (prev_count + 1)))
+        last_t = db.execute(
+            "SELECT chain_hash FROM research_trial_ledger ORDER BY seq_id DESC LIMIT 1"
+        ).fetchone()
+        prev_t_chain = (last_t["chain_hash"] if (last_t and last_t["chain_hash"]) else CHAIN_GENESIS)
+        t_chain = _trial_chain_hash(
+            prev_t_chain, trial_id, hyp["hypothesis_hash"], symbol, cum_n, round(net_pnl, 4), gate["verdict"], now
+        )
         try:
             db.execute(
                 """
@@ -468,8 +533,8 @@ def record_trial(payload: dict[str, Any]) -> dict[str, Any]:
                   gross_pnl_brl, total_fees_brl, net_pnl_brl, stress_2x_net_pnl_brl,
                   trades_count, oos_sample_n, sharpe, psr, dsr, min_trl, min_trl_sufficient,
                   cpcv_positive_rate, pbo, edge_decay_detected, verdict, orders_enabled,
-                  params_json, regime_breakdown_json, blockers_json
-                ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,?,?,?)
+                  params_json, regime_breakdown_json, blockers_json, prev_chain_hash, chain_hash
+                ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,?,?,?,?,?)
                 """,
                 (
                     trial_id,
@@ -500,6 +565,8 @@ def record_trial(payload: dict[str, Any]) -> dict[str, Any]:
                     json.dumps(params, ensure_ascii=False, sort_keys=True),
                     json.dumps(regime_breakdown, ensure_ascii=False, sort_keys=True),
                     json.dumps(gate["blockers"], ensure_ascii=False),
+                    prev_t_chain,
+                    t_chain,
                 ),
             )
         except sqlite3.IntegrityError as exc:
@@ -509,6 +576,8 @@ def record_trial(payload: dict[str, Any]) -> dict[str, Any]:
         "trial_id": trial_id,
         "hypothesis_id": hyp_id,
         "hypothesis_hash": hyp["hypothesis_hash"],
+        "prev_chain_hash": prev_t_chain,
+        "chain_hash": t_chain,
         "created_at": now,
         "symbol": symbol,
         "cumulative_n_trials": cum_n,
@@ -568,6 +637,8 @@ def list_trials(symbol: str | None = None, hypothesis_id: str | None = None, lim
             "params": json.loads(r["params_json"]),
             "regime_breakdown": json.loads(r["regime_breakdown_json"]),
             "blockers": json.loads(r["blockers_json"]),
+            "prev_chain_hash": r["prev_chain_hash"],
+            "chain_hash": r["chain_hash"],
             "orders_enabled": False,
         }
         for r in rows
@@ -577,6 +648,98 @@ def list_trials(symbol: str | None = None, hypothesis_id: str | None = None, lim
         "count": len(items),
         "total_trials": total,
         "orders_enabled": False,
+    }
+
+
+def verify_ledger_chain() -> dict[str, Any]:
+    """Audita integralmente o encadeamento criptográfico SHA-256 de hipóteses e trials (Seção 3 Manifesto)."""
+    initialize_research_ledger_storage()
+    errors: list[str] = []
+    with connect() as db:
+        hyp_rows = db.execute("SELECT rowid, * FROM research_hypotheses ORDER BY rowid ASC").fetchall()
+        trl_rows = db.execute("SELECT * FROM research_trial_ledger ORDER BY seq_id ASC").fetchall()
+
+    expected_prev = CHAIN_GENESIS
+    for r in hyp_rows:
+        if r["prev_chain_hash"] != expected_prev:
+            errors.append(f"Quebra de cadeia em hipótese {r['hypothesis_id']}: prev_chain_hash divergente")
+        recomputed = _hypothesis_chain_hash(r["prev_chain_hash"], r["hypothesis_hash"], r["created_at"])
+        if r["chain_hash"] != recomputed:
+            errors.append(f"Hash encadeado adulterado em hipótese {r['hypothesis_id']}")
+        expected_prev = r["chain_hash"]
+
+    expected_t_prev = CHAIN_GENESIS
+    for r in trl_rows:
+        if r["prev_chain_hash"] != expected_t_prev:
+            errors.append(f"Quebra de cadeia em trial {r['trial_id']}: prev_chain_hash divergente")
+        recomputed = _trial_chain_hash(
+            r["prev_chain_hash"],
+            r["trial_id"],
+            r["hypothesis_hash"],
+            r["symbol"],
+            int(r["cumulative_n_trials"]),
+            float(r["net_pnl_brl"]),
+            r["verdict"],
+            r["created_at"],
+        )
+        if r["chain_hash"] != recomputed:
+            errors.append(f"Hash encadeado adulterado em trial {r['trial_id']}")
+        expected_t_prev = r["chain_hash"]
+
+    return {
+        "valid": not errors,
+        "hypotheses_checked": len(hyp_rows),
+        "trials_checked": len(trl_rows),
+        "head_hypothesis_chain_hash": expected_prev,
+        "head_trial_chain_hash": expected_t_prev,
+        "errors": errors,
+        "orders_enabled": False,
+        "fail_closed": True,
+    }
+
+
+def build_reproducibility_manifest(root_dir: Path, config_dir: Path | None = None) -> dict[str, Any]:
+    """Gera manifesto de reprodutibilidade integral (Seção 1 do Manifesto): seed, Git, versões e SHA-256."""
+    cfg_dir = config_dir or (root_dir / "config")
+    try:
+        git_commit = subprocess.check_output(
+            ["git", "-c", f"safe.directory={root_dir.as_posix()}", "rev-parse", "--short", "HEAD"],
+            cwd=str(root_dir),
+            stderr=subprocess.DEVNULL,
+            text=True,
+        ).strip()
+    except Exception:
+        git_commit = "unknown"
+
+    try:
+        import duckdb  # type: ignore[import-not-found]
+        duckdb_ver: str | None = getattr(duckdb, "__version__", "installed")
+    except Exception:
+        duckdb_ver = None
+
+    tracked_files = {
+        "manifesto_md": root_dir / "MANIFESTO_PRUMO_QUANT.md",
+        "original_parameters_json": cfg_dir / "original-parameters.json",
+        "contract_specs_json": cfg_dir / "contract-specs.json",
+        "broker_cost_profiles_json": cfg_dir / "broker-cost-profiles.json",
+    }
+    hashes: dict[str, str | None] = {}
+    for key, p in tracked_files.items():
+        hashes[key] = sha256_file(p) if p.is_file() else None
+
+    return {
+        "seed": PRUMO_SEED_REQUIRED,
+        "prumo_seed_env": os.getenv("PRUMO_SEED"),
+        "pythonhashseed_env": os.getenv("PYTHONHASHSEED"),
+        "git_commit": git_commit,
+        "versions": {
+            "prumo_engine": ENGINE_VERSION,
+            "python": sys.version.split()[0],
+            "duckdb": duckdb_ver,
+        },
+        "config_sha256": hashes,
+        "orders_enabled": False,
+        "fail_closed": True,
     }
 
 

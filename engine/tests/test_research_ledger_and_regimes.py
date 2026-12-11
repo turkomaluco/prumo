@@ -186,6 +186,37 @@ def test_trial_ledger_enforces_preregistration_cumulative_trials_and_fail_closed
         with pytest.raises(sqlite3.IntegrityError, match="append-only"):
             db.execute("DELETE FROM research_trial_ledger WHERE trial_id=?", (t1["trial_id"],))
 
+    # Hash encadeado SHA-256 (Seção 3) e Manifesto de Reprodutibilidade (Seção 1)
+    hyp2 = research_ledger.register_hypothesis({**_sample_hypothesis(), "hypothesis_id": "hyp-chain-2", "timeframe": "15m"})
+    assert hyp["prev_chain_hash"] == research_ledger.CHAIN_GENESIS
+    assert hyp2["prev_chain_hash"] == hyp["chain_hash"]
+    assert t1["prev_chain_hash"] == research_ledger.CHAIN_GENESIS
+    assert t2["prev_chain_hash"] == t1["chain_hash"]
+    assert t3["prev_chain_hash"] == t2["chain_hash"]
+    chain_ok = research_ledger.verify_ledger_chain()
+    assert chain_ok["valid"] is True
+    assert chain_ok["hypotheses_checked"] == 2
+    assert chain_ok["trials_checked"] == 3
+    assert chain_ok["orders_enabled"] is False
+
+    # Se um agente externo derrubar o trigger e adulterar um registro diretamente no SQLite,
+    # verify_ledger_chain detecta a quebra criptográfica imediatamente (fail-closed)
+    with storage.connect() as db:
+        db.execute("DROP TRIGGER trg_trial_ledger_no_update")
+        db.execute("UPDATE research_trial_ledger SET net_pnl_brl = 999999.0 WHERE trial_id = ?", (t1["trial_id"],))
+    chain_broken = research_ledger.verify_ledger_chain()
+    assert chain_broken["valid"] is False
+    assert any(t1["trial_id"] in e for e in chain_broken["errors"])
+
+    repo_root = Path(__file__).resolve().parents[2]
+    repro = research_ledger.build_reproducibility_manifest(repo_root)
+    assert repro["seed"] == 42
+    assert repro["orders_enabled"] is False
+    assert repro["fail_closed"] is True
+    assert len(repro["config_sha256"]["manifesto_md"]) == 64
+    assert len(repro["config_sha256"]["original_parameters_json"]) == 64
+    assert len(repro["config_sha256"]["broker_cost_profiles_json"]) == 64
+
 
 def test_regime_classification_is_strictly_causal_and_decomposes_trades() -> None:
     bars_a = [
