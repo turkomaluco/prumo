@@ -1,0 +1,154 @@
+{
+  "generated_at": "2026-12-11T09:59:47.820048+00:00",
+  "manifesto_sha256": "1c0ce1a82c090310649a79c82501adf506dcd1100e5909e42cba4fbfef65904f",
+  "config_broker_profiles_sha256": "b920ffa478844c8d25f560ead956dabfae16a2ece0fbb5ae4e99c97e2e5d7309",
+  "config_contract_specs_sha256": "c2ef81140f4504f5d19239c30c07bce646ad45fdb281e38c0403553ef2b08ab4",
+  "all_contract_specs_match_official_b3": true,
+  "wdo_audit_pending": true,
+  "contract_checks": {
+    "WIN": {
+      "official_b3": {
+        "tick_size": 5.0,
+        "point_value": 0.2,
+        "tick_value_brl": 1.0,
+        "regular_session_brt": "09:00-18:25"
+      },
+      "configured": {
+        "tick_size": 5.0,
+        "point_value": 0.2,
+        "tick_value_brl": 1.0,
+        "per_contract_fee": 0.3,
+        "margin_per_contract": 150.0,
+        "validated": true
+      },
+      "matches_official_b3": true,
+      "fail_closed_if_unvalidated": false
+    },
+    "WDO": {
+      "official_b3": {
+        "tick_size": 0.5,
+        "point_value": 10.0,
+        "tick_value_brl": 5.0,
+        "regular_session_brt": "09:00-18:30"
+      },
+      "configured": {
+        "tick_size": 0.5,
+        "point_value": 10.0,
+        "tick_value_brl": 5.0,
+        "per_contract_fee": 1.2,
+        "margin_per_contract": 150.0,
+        "validated": false
+      },
+      "matches_official_b3": true,
+      "fail_closed_if_unvalidated": true
+    }
+  },
+  "broker_matrix": [
+    {
+      "broker": "btg",
+      "symbol": "WIN",
+      "validated": false,
+      "fail_closed": true,
+      "orders_enabled_allowed": false,
+      "per_side_fee_brl": 0.75,
+      "round_turn_fee_brl": 1.5,
+      "default_slippage_pts": 5.0,
+      "min_round_turn_friction_1tick_each_side_brl": 3.5,
+      "breakeven_points_per_trade": 17.5,
+      "margin_per_contract_brl": 150.0
+    },
+    {
+      "broker": "btg",
+      "symbol": "WDO",
+      "validated": false,
+      "fail_closed": true,
+      "orders_enabled_allowed": false,
+      "per_side_fee_brl": 1.75,
+      "round_turn_fee_brl": 3.5,
+      "default_slippage_pts": 0.5,
+      "min_round_turn_friction_1tick_each_side_brl": 13.5,
+      "breakeven_points_per_trade": 1.35,
+      "margin_per_contract_brl": 150.0
+    },
+    {
+      "broker": "clear",
+      "symbol": "WIN",
+      "validated": false,
+      "fail_closed": true,
+      "orders_enabled_allowed": false,
+      "per_side_fee_brl": 0.3,
+      "round_turn_fee_brl": 0.6,
+      "default_slippage_pts": 5.0,
+      "min_round_turn_friction_1tick_each_side_brl": 2.6,
+      "breakeven_points_per_trade": 13.0,
+      "margin_per_contract_brl": 150.0
+    },
+    {
+      "broker": "clear",
+      "symbol": "WDO",
+      "validated": false,
+      "fail_closed": true,
+      "orders_enabled_allowed": false,
+      "per_side_fee_brl": 1.15,
+      "round_turn_fee_brl": 2.3,
+      "default_slippage_pts": 0.5,
+      "min_round_turn_friction_1tick_each_side_brl": 12.3,
+      "breakeven_points_per_trade": 1.23,
+      "margin_per_contract_brl": 150.0
+    },
+    {
+      "broker": "inter",
+      "symbol": "WIN",
+      "validated": true,
+      "fail_closed": false,
+      "orders_enabled_allowed": true,
+      "per_side_fee_brl": 0.3,
+      "round_turn_fee_brl": 0.6,
+      "default_slippage_pts": 5.0,
+      "min_round_turn_friction_1tick_each_side_brl": 2.6,
+      "breakeven_points_per_trade": 13.0,
+      "margin_per_contract_brl": 150.0
+    },
+    {
+      "broker": "inter",
+      "symbol": "WDO",
+      "validated": false,
+      "fail_closed": true,
+      "orders_enabled_allowed": false,
+      "per_side_fee_brl": 1.15,
+      "round_turn_fee_brl": 2.3,
+      "default_slippage_pts": 0.5,
+      "min_round_turn_friction_1tick_each_side_brl": 12.3,
+      "breakeven_points_per_trade": 1.23,
+      "margin_per_contract_brl": 150.0
+    },
+    {
+      "broker": "xp",
+      "symbol": "WIN",
+      "validated": false,
+      "fail_closed": true,
+      "orders_enabled_allowed": false,
+      "per_side_fee_brl": 0.8,
+      "round_turn_fee_brl": 1.6,
+      "default_slippage_pts": 5.0,
+      "min_round_turn_friction_1tick_each_side_brl": 3.6,
+      "breakeven_points_per_trade": 18.0,
+      "margin_per_contract_brl": 150.0
+    },
+    {
+      "broker": "xp",
+      "symbol": "WDO",
+      "validated": false,
+      "fail_closed": true,
+      "orders_enabled_allowed": false,
+      "per_side_fee_brl": 1.8,
+      "round_turn_fee_brl": 3.6,
+      "default_slippage_pts": 0.5,
+      "min_round_turn_friction_1tick_each_side_brl": 13.6,
+      "breakeven_points_per_trade": 1.36,
+      "margin_per_contract_brl": 150.0
+    }
+  ],
+  "orders_enabled": false,
+  "fail_closed": true
+}

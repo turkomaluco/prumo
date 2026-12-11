@@ -249,3 +249,69 @@
 
 ### Confirmação das Travas de Segurança
 - `PRUMO_SEED=42`, `PYTHONHASHSEED=42`, `fail_closed=true`, `orders_enabled=false`, `entry_permitted=false`, `MANIFESTO_PRUMO_QUANT.md` intacto e `main` intocada em `e863f46`.
+
+
+---
+
+## Ciclo 5 — Sinais Informativos Causais (WIN×WDO, Absorção, Leilão), Auditoria Tarifária B3 e Critério Formal de Desistência
+
+- **Data e horário:** 2026-12-11 07:06 (America/Sao_Paulo, UTC-03:00)
+- **Branch de desenvolvimento:** `dev/quant-autonomo-v081`
+- **Commit de origem:** `8a71a35` (`main` permanece intocada em `e863f46`)
+- **Commit resultante:** *(registrado no commit deste ciclo em `dev/quant-autonomo-v081`)*
+- **Manifesto SHA-256 confirmado:** `1c0ce1a82c090310649a79c82501adf506dcd1100e5909e42cba4fbfef65904f`
+
+### Arquivos Criados, Modificados e Excluídos
+- **Criados:**
+  - `engine/prumo_engine/informative_signals.py` (3 famílias de sinais informativos causais com justificativa econômica explícita: `CROSS_ASSET_WDO_LEAD_WIN`, `VOLUME_ABSORPTION_CLIMAX`, `OPENING_AUCTION_GAP` com filtro de vencimento B3)
+  - `engine/tests/test_informative_signals.py` (3 testes de causalidade anti-look-ahead e filtro de vencimento B3)
+  - `scripts/run_informative_signals_campaign_seed42.py` (campanha completa de 5 estágios sobre Parquet particionado/DuckDB com filtro bruto 1/5/15/60m, zeragem compulsória B3, daily stop e Trial Ledger cumulativo partindo de `PRIOR_WIN_TRIALS = 12`)
+  - `scripts/audit_b3_costs.py` (auditoria tarifária e contratual oficial WIN/WDO vs. Manifesto)
+  - `data/b3_cost_audit_20261211_seed42.json` (matriz auditada de custos e breakeven em pontos por corretora)
+  - `data/campaign_20261211_informative_parquet_seed42_report.json` (evidência completa dos 5 estágios)
+- **Modificados:**
+  - `engine/prumo_engine/market_store.py` (otimização para Celeron 6305 / 8 GB RAM: troca de `executemany` por carga em lote `read_csv_auto` -> `COPY TO PARQUET (ZSTD)` no DuckDB)
+  - `RELATORIO_EVOLUCAO_PRUMO.md`
+- **Excluídos:** Nenhum.
+
+### Auditoria Tarifária B3 (`data/b3_cost_audit_20261211_seed42.json`)
+- **Especificações B3:** 100% aderentes ao Manifesto (`WIN`: `R$ 0,20/pt`, tick `5 pts = R$ 1,00`, `09:00-18:25`; `WDO`: `R$ 10,00/pt`, tick `0,5 pt = R$ 5,00`, `09:00-18:30`).
+- **Fricção mínima round-turn (taxa + 1 tick por lado):**
+  - `WIN` (Banco Inter — `validated=true`): `R$ 0,60` taxa + `R$ 2,00` slippage = **`R$ 2,60` (`13,0` pontos breakeven/trade)**.
+  - `WDO` (Banco Inter — `validated=false`, **bloqueado fail-closed**): `R$ 2,30` taxa + `R$ 10,00` slippage = **`R$ 12,30` (`1,23` pontos breakeven/trade)**.
+
+### Ingestão Parquet Particionado & Qualidade por Pregão (`data/parquet_store/`)
+- **`WIN` (10 partições ZSTD, ~2,18 MB vs. 6,03 MB CSV):** `100.000` barras válidas, `173` pregões limpos e **`5` pregões defeituosos bloqueados** automaticamente.
+- **`WDO` (10 partições ZSTD, ~1,6 MB vs. 6,70 MB CSV):** `100.000` barras válidas, `175` pregões limpos e **`1` pregão defeituoso bloqueado** automaticamente.
+
+### Experimentos Pré-Registrados — Sinais Informativos Causais (Estágios 1 a 5, `seed=42`, Trial Ledger Cumulativo)
+| Hipótese Pré-Registrada | `n_trials` Cumul. | Estágio 1 Bruto (5m / 15m / 60m) | Trades OOS | Líquido OOS 1x | Estresse 2x | DSR | CPCV+ | PBO | Edge Decay | Veredito |
+|---|---:|---|---:|---:|---:|---:|---:|---:|---|---|
+| `hyp-win-wdo-lead-1m` | 16 | 1m:+1,85 · 5m:-5,90 · 15m:-24,75 · 60m:-13,78 pts | 64 | **-R$ 991,40** | -R$ 1.119,40 | 0,0000 | 0,2000 | 0,5286 | **SIM** | **AGUARDAR** |
+| `hyp-win-wdo-lead-5m` | 20 | 5m:+24,61 (`t=1,57`) · 15m:+10,38 · 60m:-34,16 pts | 56 | **-R$ 1.729,60** | -R$ 1.785,40 | 0,0000 | 0,0000 | 0,6571 | **SIM** | **AGUARDAR** |
+| `hyp-win-volume-absorption-5m` | 24 | 5m:+10,57 · 15m:+109,39 (`t=1,14`, n=23) · 60m:-1,96 pts | 5 | **-R$ 233,00** | -R$ 243,00 | 0,0006 | 0,2667 | 0,4571 | Não | **AGUARDAR** |
+| `hyp-win-opening-auction-gap-5m` | 28 | 5m:-51,33 · 15m:-59,43 · 60m:-90,93 pts | 20 | **-R$ 1.230,00** | -R$ 1.270,00 | 0,0000 | 0,0000 | 0,0000 | **SIM** | **AGUARDAR** |
+
+### Aplicação do Critério Formal de Desistência (Seção 5 do Manifesto)
+- Após **28 tentativas cumulativas pré-registradas no WIN** (7 famílias distintas) e **4 controles fail-closed no WDO** sobre dados OHLCV reais (173/175 pregões limpos), **0 estratégias** atingiram vantagem líquida estatística fora da amostra.
+- **Conclusão científica honesta:** Barras OHLCV agregadas de 1m/5m/15m sem livro de ofertas (L2) e sem fluxo agressor/passivo real (times & trades) não demonstraram edge líquido sustentável após fricção real B3 (`13,0` pts/trade no WIN). Em obediência à **Seção 5 do Manifesto**, esta linha baseada exclusivamente em OHLCV agregado é **encerrada/redefinida em `AGUARDAR`**, sem forçar otimizações artificiais.
+
+### Testes Executados e Resultados
+- **Python `pytest -q engine/tests`:** **130 / 130 APROVADOS** (21,85 s) + `compileall` OK.
+- **TypeScript `npm run typecheck` + `npm run test:quant` + `npm run build`:** **44 / 44 APROVADOS**, 0 erros TS, build Vite OK (10,86 s).
+- **Rust `cargo check --manifest-path src-tauri/Cargo.toml`:** **APROVADO** (0 erros, 0 warnings).
+- **Total automatizado:** **174 / 174 testes aprovados**.
+
+### Dependências Adicionadas
+- Nenhuma.
+
+### Riscos Ainda Pendentes e Próxima Fronteira Real
+1. **Dados microestruturais reais (ProfitDLL somente leitura):** Próxima linha de pesquisa cientificamente justificada exige captura de fluxo agressor vs. passivo, book L2 e leilões em tempo real/replay fiel (atualmente bloqueado por ausência de licença/DLL instalada no ambiente).
+2. **Auditoria tarifária do `WDO`:** Confirmar notas de corretagem reais do WDO na corretora antes de alterar `validated: false`.
+3. **Homologação desktop Windows:** Recompilar sidecar (`scripts/build-sidecar.ps1`) e executar teste de resiliência 24h/72h (`scripts/validate-resilience.ps1`) em ambiente operacional.
+
+### Confirmação das Travas de Segurança
+- `PRUMO_SEED=42`, `PYTHONHASHSEED=42`, `fail_closed=true`, `orders_enabled=false`, `entry_permitted=false`.
+- `MANIFESTO_PRUMO_QUANT.md` intacto (SHA-256 `1c0ce1a82c090310649a79c82501adf506dcd1100e5909e42cba4fbfef65904f`).
+- `config/original-parameters.json` intacto (SHA-256 validado).
+- Branch `main` intocada em `e863f46` (zero merge na `main`).

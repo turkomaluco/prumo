@@ -1,0 +1,339 @@
+"""Fontes de Sinal Informativas Causais (Seção 3 do MANIFESTO PRUMO QUANT).
+
+Implementa 3 famílias de sinais baseadas em mecanismos econômicos e microestruturais reais da B3
+(zero look-ahead; todos os cálculos usam exclusivamente informações até o fechamento da barra `i`,
+com entrada simulada apenas na abertura da barra `i+1`):
+1. `CROSS_ASSET_WDO_LEAD_WIN`: choque de fluxo cambial no mini-dólar (WDO) liderando ajuste inverso no WIN.
+2. `VOLUME_ABSORPTION_CLIMAX`: clímax de volume financeiro absorvido por liquidez passiva (rejeição de pavio).
+3. `OPENING_AUCTION_GAP`: reação a desequilíbrios do leilão de abertura B3 com filtro explícito de vencimento/rolagem.
+"""
+from __future__ import annotations
+
+import math
+from typing import Any
+
+from .research_ledger import is_near_b3_expiry
+
+
+def _causal_trs(bars: list[dict[str, Any]]) -> list[float]:
+    if not bars:
+        return []
+    out = [max(0.0, float(bars[0]["high"]) - float(bars[0]["low"]))]
+    for i in range(1, len(bars)):
+        hi, lo, prev_c = float(bars[i]["high"]), float(bars[i]["low"]), float(bars[i - 1]["close"])
+        out.append(max(hi - lo, abs(hi - prev_c), abs(lo - prev_c)))
+    return out
+
+
+def _hhmm(ts: str) -> str:
+    return ts[11:16] if len(ts) >= 16 else ""
+
+
+def _day(ts: str) -> str:
+    return ts[:10] if len(ts) >= 10 else ""
+
+
+def generate_wdo_lead_win_signals(
+    win_bars: list[dict[str, Any]],
+    wdo_bars: list[dict[str, Any]],
+    *,
+    lookback: int = 3,
+    vol_window: int = 20,
+    z_thresh: float = 2.0,
+    max_win_moved_z: float = 1.0,
+    vol_mult: float = 1.2,
+    stop_atr: float = 1.5,
+    payoff_r: float = 1.8,
+    stop_cap_pts: float = 250.0,
+    start_hhmm: str = "09:20",
+    end_hhmm: str = "17:00",
+    cooldown_bars: int = 6,
+) -> list[dict[str, Any]]:
+    """Família A: Choque direcional de WDO (câmbio) com volume liderando ajuste inverso defasado no WIN."""
+    if len(win_bars) < vol_window + lookback + 2 or len(wdo_bars) < vol_window + lookback + 2:
+        return []
+
+    # Indexa séries do WDO estritamente pelo timestamp exato (sincronização causal sem forward-fill futuro)
+    wdo_idx_by_ts: dict[str, int] = {}
+    for idx, b in enumerate(wdo_bars):
+        ts = str(b.get("timestamp", ""))
+        if ts:
+            wdo_idx_by_ts[ts] = idx
+
+    win_trs = _causal_trs(win_bars)
+    win_closes = [float(b["close"]) for b in win_bars]
+    wdo_closes = [float(b["close"]) for b in wdo_bars]
+    wdo_vols = [float(b.get("volume", 0.0) or 0.0) for b in wdo_bars]
+
+    # Retornos log/relativos 1-barra causais do WDO e WIN
+    wdo_ret1 = [0.0] + [
+        (wdo_closes[k] - wdo_closes[k - 1]) / max(1e-9, wdo_closes[k - 1])
+        for k in range(1, len(wdo_bars))
+    ]
+    win_ret1 = [0.0] + [
+        (win_closes[k] - win_closes[k - 1]) / max(1e-9, win_closes[k - 1])
+        for k in range(1, len(win_bars))
+    ]
+
+    signals: list[dict[str, Any]] = []
+    last_sig_idx = -cooldown_bars - 1
+
+    for i in range(max(vol_window, lookback) + 1, len(win_bars) - 1):
+        if i - last_sig_idx < cooldown_bars:
+            continue
+        ts = str(win_bars[i].get("timestamp", ""))
+        hh = _hhmm(ts)
+        cur_day = _day(ts)
+        if not (start_hhmm <= hh <= end_hhmm):
+            continue
+        if _day(str(win_bars[i - lookback].get("timestamp", ""))) != cur_day:
+            continue
+
+        j = wdo_idx_by_ts.get(ts)
+        if j is None or j < max(vol_window, lookback) + 1:
+            continue
+        if _day(str(wdo_bars[j - lookback].get("timestamp", ""))) != cur_day:
+            continue
+
+        # Volatilidade causal do WDO nas `vol_window` barras ANTERIORES (j - vol_window .. j - 1)
+        wdo_hist = wdo_ret1[j - vol_window : j]
+        wdo_mean = sum(wdo_hist) / len(wdo_hist)
+        wdo_var = sum((x - wdo_mean) ** 2 for x in wdo_hist) / max(1, len(wdo_hist) - 1)
+        wdo_std = math.sqrt(max(0.0, wdo_var))
+        if wdo_std <= 1e-9:
+            continue
+
+        # Retorno acumulado de `lookback` barras no WDO até `j`
+        wdo_cum_ret = (wdo_closes[j] - wdo_closes[j - lookback]) / max(1e-9, wdo_closes[j - lookback])
+        wdo_z = wdo_cum_ret / (wdo_std * math.sqrt(lookback))
+
+        # Confirmação de volume financeiro no WDO (barra `j` vs média causal anterior)
+        avg_wdo_vol = sum(wdo_vols[j - vol_window : j]) / vol_window
+        if avg_wdo_vol > 0.0 and wdo_vols[j] < avg_wdo_vol * vol_mult:
+            continue
+
+        # Verifica se WIN ainda não absorveu integralmente o choque
+        win_hist = win_ret1[i - vol_window : i]
+        win_mean = sum(win_hist) / len(win_hist)
+        win_var = sum((x - win_mean) ** 2 for x in win_hist) / max(1, len(win_hist) - 1)
+        win_std = math.sqrt(max(0.0, win_var))
+        if win_std <= 1e-9:
+            continue
+        win_cum_ret = (win_closes[i] - win_closes[i - lookback]) / max(1e-9, win_closes[i - lookback])
+        win_z = win_cum_ret / (win_std * math.sqrt(lookback))
+
+        atr = max(5.0, sum(win_trs[i - 14 + 1 : i + 1]) / 14.0)
+        risk_pts = min(stop_cap_pts, max(25.0, stop_atr * atr))
+        reward_pts = risk_pts * payoff_r
+        c = win_closes[i]
+
+        # WDO dispara (+z) e WIN ainda não caiu proporcionalmente -> venda WIN
+        if wdo_z >= z_thresh and win_z > -max_win_moved_z:
+            signals.append({
+                "bar_index": i,
+                "timestamp": ts,
+                "side": "venda",
+                "stop_price": c + risk_pts,
+                "target_price": c - reward_pts,
+                "source": "cross_asset_wdo_lead_win",
+            })
+            last_sig_idx = i
+        # WDO cai forte (-z) e WIN ainda não subiu proporcionalmente -> compra WIN
+        elif wdo_z <= -z_thresh and win_z < max_win_moved_z:
+            signals.append({
+                "bar_index": i,
+                "timestamp": ts,
+                "side": "compra",
+                "stop_price": c - risk_pts,
+                "target_price": c + reward_pts,
+                "source": "cross_asset_wdo_lead_win",
+            })
+            last_sig_idx = i
+
+    return signals
+
+
+def generate_volume_absorption_signals(
+    bars: list[dict[str, Any]],
+    *,
+    vol_window: int = 20,
+    vol_mult: float = 2.2,
+    min_wick_ratio: float = 0.55,
+    min_atr_mult: float = 1.0,
+    payoff_r: float = 1.8,
+    stop_cap_pts: float = 250.0,
+    start_hhmm: str = "09:25",
+    end_hhmm: str = "16:30",
+    cooldown_bars: int = 5,
+) -> list[dict[str, Any]]:
+    """Família B: Clímax de volume financeiro com rejeição de pavio (absorção passiva de lotes)."""
+    if len(bars) < vol_window + 2:
+        return []
+
+    trs = _causal_trs(bars)
+    vols = [float(b.get("volume", 0.0) or 0.0) for b in bars]
+    signals: list[dict[str, Any]] = []
+    last_sig_idx = -cooldown_bars - 1
+
+    for i in range(vol_window, len(bars) - 1):
+        if i - last_sig_idx < cooldown_bars:
+            continue
+        ts = str(bars[i].get("timestamp", ""))
+        hh = _hhmm(ts)
+        if not (start_hhmm <= hh <= end_hhmm):
+            continue
+        if _day(ts) != _day(str(bars[i - 1].get("timestamp", ""))):
+            continue
+
+        avg_vol = sum(vols[i - vol_window : i]) / vol_window
+        if avg_vol <= 0.0 or vols[i] < avg_vol * vol_mult:
+            continue
+
+        o = float(bars[i]["open"])
+        h = float(bars[i]["high"])
+        lo = float(bars[i]["low"])
+        c = float(bars[i]["close"])
+        rng = h - lo
+        if rng <= 1e-9:
+            continue
+
+        atr = max(1e-6, sum(trs[max(0, i - 13) : i + 1]) / min(14, i + 1))
+        if rng < atr * min_atr_mult:
+            continue
+
+        lower_wick = min(o, c) - lo
+        upper_wick = h - max(o, c)
+        close_pos = (c - lo) / rng
+
+        # Absorção compradora: grande pavio inferior + fechamento no terço superior
+        if (lower_wick / rng) >= min_wick_ratio and close_pos >= 0.65:
+            risk_pts = min(stop_cap_pts, max(25.0, (c - lo) + 0.25 * atr))
+            signals.append({
+                "bar_index": i,
+                "timestamp": ts,
+                "side": "compra",
+                "stop_price": c - risk_pts,
+                "target_price": c + risk_pts * payoff_r,
+                "source": "volume_absorption_climax",
+            })
+            last_sig_idx = i
+        # Absorção vendedora: grande pavio superior + fechamento no terço inferior
+        elif (upper_wick / rng) >= min_wick_ratio and close_pos <= 0.35:
+            risk_pts = min(stop_cap_pts, max(25.0, (h - c) + 0.25 * atr))
+            signals.append({
+                "bar_index": i,
+                "timestamp": ts,
+                "side": "venda",
+                "stop_price": c + risk_pts,
+                "target_price": c - risk_pts * payoff_r,
+                "source": "volume_absorption_climax",
+            })
+            last_sig_idx = i
+
+    return signals
+
+
+def generate_opening_auction_gap_signals(
+    bars: list[dict[str, Any]],
+    *,
+    symbol: str = "WIN",
+    mode: str = "fade",
+    min_gap_pct: float = 0.0025,
+    max_gap_pct: float = 0.0150,
+    stop_atr: float = 1.5,
+    payoff_r: float = 1.8,
+    stop_cap_pts: float = 250.0,
+    exclude_near_expiry: bool = True,
+) -> list[dict[str, Any]]:
+    """Família C: Desequilíbrio do leilão de abertura B3 (fade ou continuação) com filtro de vencimento/rolagem."""
+    if mode not in {"fade", "continuation"}:
+        raise ValueError("mode deve ser 'fade' ou 'continuation'")
+    if len(bars) < 30:
+        return []
+
+    trs = _causal_trs(bars)
+    signals: list[dict[str, Any]] = []
+
+    prev_day = _day(str(bars[0].get("timestamp", "")))
+    prev_day_close: float | None = None
+    day_open_px: float | None = None
+    first_bar_high = 0.0
+    first_bar_low = 0.0
+    first_bar_seen = False
+    gap_pct = 0.0
+    skip_day = False
+    traded_today = False
+
+    for i in range(1, len(bars) - 1):
+        ts = str(bars[i].get("timestamp", ""))
+        cur_day = _day(ts)
+        hh = _hhmm(ts)
+
+        if cur_day != prev_day:
+            prev_day_close = float(bars[i - 1]["close"])
+            prev_day = cur_day
+            day_open_px = float(bars[i]["open"])
+            first_bar_high = float(bars[i]["high"])
+            first_bar_low = float(bars[i]["low"])
+            first_bar_seen = True
+            traded_today = False
+            gap_pct = ((day_open_px - prev_day_close) / max(1e-9, prev_day_close)) if prev_day_close > 0 else 0.0
+            near_exp = is_near_b3_expiry(ts, symbol=symbol) == "NEAR_EXPIRY"
+            skip_day = (exclude_near_expiry and near_exp) or not (min_gap_pct <= abs(gap_pct) <= max_gap_pct)
+            continue
+
+        if skip_day or traded_today or not first_bar_seen or i < 15:
+            continue
+        if not ("09:05" <= hh <= "10:00"):
+            continue
+
+        o = float(bars[i]["open"])
+        c = float(bars[i]["close"])
+        atr = max(5.0, sum(trs[i - 14 + 1 : i + 1]) / 14.0)
+        risk_pts = min(stop_cap_pts, max(30.0, stop_atr * atr))
+        reward_pts = risk_pts * payoff_r
+
+        if mode == "fade":
+            if gap_pct > 0 and c < first_bar_low and c < o:
+                signals.append({
+                    "bar_index": i,
+                    "timestamp": ts,
+                    "side": "venda",
+                    "stop_price": c + risk_pts,
+                    "target_price": c - reward_pts,
+                    "source": "opening_auction_gap_fade",
+                })
+                traded_today = True
+            elif gap_pct < 0 and c > first_bar_high and c > o:
+                signals.append({
+                    "bar_index": i,
+                    "timestamp": ts,
+                    "side": "compra",
+                    "stop_price": c - risk_pts,
+                    "target_price": c + reward_pts,
+                    "source": "opening_auction_gap_fade",
+                })
+                traded_today = True
+        else:
+            if gap_pct > 0 and c > first_bar_high and c > o:
+                signals.append({
+                    "bar_index": i,
+                    "timestamp": ts,
+                    "side": "compra",
+                    "stop_price": c - risk_pts,
+                    "target_price": c + reward_pts,
+                    "source": "opening_auction_gap_continuation",
+                })
+                traded_today = True
+            elif gap_pct < 0 and c < first_bar_low and c < o:
+                signals.append({
+                    "bar_index": i,
+                    "timestamp": ts,
+                    "side": "venda",
+                    "stop_price": c + risk_pts,
+                    "target_price": c - reward_pts,
+                    "source": "opening_auction_gap_continuation",
+                })
+                traded_today = True
+
+    return signals
