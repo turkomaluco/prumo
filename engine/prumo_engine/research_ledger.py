@@ -782,31 +782,16 @@ def _wdo_expiry_day(year: int, month: int) -> datetime:
 
 
 def is_near_b3_expiry(ts: str, symbol: str = "WIN", window_days: int = 2) -> str:
-    """Classifica se a data está na janela de vencimento/rolagem B3 (<= window_days do vencimento)."""
+    """Classifica se a data está na janela de vencimento/rolagem B3 (com calendário oficial de feriados)."""
+    from .b3_calendar import is_near_expiry as _b3_near_expiry
+
     if len(ts) < 10:
         return "REGULAR_DAY"
     try:
-        dt = datetime.fromisoformat(ts[:10]).replace(tzinfo=BRT)
+        d = datetime.fromisoformat(ts[:10]).date()
     except ValueError:
         return "REGULAR_DAY"
-    sym = symbol.upper()
-    candidates: list[datetime] = []
-    if sym == "WIN":
-        for m_off in (-1, 0, 1):
-            y = dt.year + ((dt.month - 1 + m_off) // 12)
-            m = ((dt.month - 1 + m_off) % 12) + 1
-            exp = _win_expiry_day(y, m)
-            if exp is not None:
-                candidates.append(exp)
-    else:
-        for m_off in (0, 1):
-            y = dt.year + ((dt.month - 1 + m_off) // 12)
-            m = ((dt.month - 1 + m_off) % 12) + 1
-            candidates.append(_wdo_expiry_day(y, m))
-    for exp in candidates:
-        if abs((dt - exp).days) <= window_days:
-            return "NEAR_EXPIRY"
-    return "REGULAR_DAY"
+    return "NEAR_EXPIRY" if _b3_near_expiry(d, symbol=symbol, window_days=window_days) else "REGULAR_DAY"
 
 
 def classify_bar_regimes(

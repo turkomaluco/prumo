@@ -11,6 +11,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 from .ai import ai_status, run_read_only_review
+from .b3_calendar import active_b3_contract
 from .batch_research import run_research_cycle
 from .controls import effective_limits, get_policy, kill_switch_active, set_kill_switch, set_policy
 from .drift_monitor import evaluate_execution_drift, evaluate_paper_vs_theoretical
@@ -332,6 +333,18 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(200, verify_ledger_chain())
             elif path in {"/api/v1/reproducibility", "/api/v1/reproducibility/"}:
                 self._send(200, build_reproducibility_manifest(ROOT, CONFIG_DIR))
+            elif path in {"/api/v1/calendar/b3-contracts", "/api/v1/calendar/b3-contracts/"}:
+                from datetime import date as _date
+
+                query = parse_qs(urlparse(self.path).query)
+                raw_date = query.get("date", [None])[0]
+                ref_d = _date.fromisoformat(raw_date) if raw_date else None
+                self._send(200, {
+                    "WIN": active_b3_contract("WIN", ref_d),
+                    "WDO": active_b3_contract("WDO", ref_d),
+                    "orders_enabled": False,
+                    "fail_closed": True,
+                })
             elif path == "/api/v1/system/status":
                 ai = ai_status()
                 ai_state = "enabled" if ai["enabled"] else ("configured" if ai["configured"] else "not_configured")

@@ -656,3 +656,32 @@
 
 ### Confirmação das Travas de Segurança
 - `PRUMO_SEED=42`, `PYTHONHASHSEED=42`, `fail_closed=true`, `orders_enabled=false`, `entry_permitted=false`, decisão `AGUARDAR` e `main` intocada em `e863f46`.
+
+
+---
+
+## Ciclo 15 — Calendário Oficial B3 de Feriados, Vencimentos e Contratos Vigentes (`b3_calendar.py` — Seção 2)
+
+- **Data e horário:** 2026-12-11 10:36 (America/Sao_Paulo, UTC-03:00)
+- **Branch de desenvolvimento:** `dev/quant-autonomo-v081`
+- **Commit de origem:** `8eb47c6` (`main` permanece intocada em `e863f46`)
+- **Commit resultante:** *(registrado no commit deste ciclo em `dev/quant-autonomo-v081`)*
+
+### Arquivos Criados, Modificados e Excluídos
+- **Criados:**
+  - `engine/prumo_engine/b3_calendar.py`: calendário oficial B3 sem dependências externas (feriados nacionais fixos + móveis de Páscoa/Carnaval/Sexta-Feira Santa/Corpus Christi + Consciência Negra a partir de 2024), `is_b3_business_day`, `win_expiry_date` (quarta mais próxima do dia 15 nos meses pares `G/J/M/Q/V/Z` ajustada para próximo dia útil), `wdo_expiry_date` (1º dia útil B3 de cada mês `F-Z`) e `active_b3_contract` (código da série vigente, horários `09:00-18:25` / `09:00-18:30`, zeragem compulsória `18:10` / `18:15`).
+  - `engine/tests/test_b3_calendar.py`: 3 suítes de testes validando feriados 2026/2027, deslocamento de vencimento em 01/05/2026 (`2026-05-04`) e 01/01/2027 (`2027-01-04`), códigos `WINZ26`/`WDOF27` e integração com `research_ledger.is_near_b3_expiry`.
+- **Modificados:**
+  - `engine/prumo_engine/research_ledger.py`: `is_near_b3_expiry` delegado diretamente ao `b3_calendar.py` com feriados oficiais da B3.
+  - `engine/prumo_engine/server.py`: exposto `GET /api/v1/calendar/b3-contracts` (somente leitura).
+  - `RELATORIO_EVOLUCAO_PRUMO.md`.
+- **Excluídos:** Nenhum.
+
+### Testes Executados e Resultados
+- **Calendário B3, Sinais e Regimes (`test_b3_calendar.py` + `test_informative_signals.py` + `test_research_ledger_and_regimes.py`):** **12 / 12 APROVADOS** (1,89 s).
+
+### Dependências Adicionadas
+- Nenhuma.
+
+### Confirmação das Travas de Segurança
+- `PRUMO_SEED=42`, `PYTHONHASHSEED=42`, `fail_closed=true`, `orders_enabled=false`, `entry_permitted=false`, decisão `AGUARDAR` e `main` intocada em `e863f46`.
