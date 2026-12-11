@@ -1,4 +1,4 @@
-param([switch]$WithAI)  # IA (langgraph/litellm) vem desligada por padrão: reduz tamanho e superfície de ataque.
+﻿param([switch]$WithAI)  # IA (langgraph/litellm) vem desligada por padrão: reduz tamanho e superfície de ataque.
 $ErrorActionPreference = 'Stop'
 $Root = Split-Path -Parent $PSScriptRoot
 Set-Location $Root
@@ -9,7 +9,7 @@ $extras = if ($WithAI) { 'ai,analytics,package' } else { 'analytics,package' }
 & $Python -m pip install pyinstaller tzdata
 New-Item -ItemType Directory -Force -Path 'src-tauri/binaries' | Out-Null
 $args = @('--noconfirm','--clean','--onefile','--name','prumo-engine','--paths','engine',
-  '--add-data','config/original-parameters.json;config','--add-data','config/original-parameters.sha256;config','--add-data','config/news-sources.json;config','--add-data','config/contract-specs.json;config',
+  '--add-data','config/original-parameters.json;config','--add-data','config/original-parameters.sha256;config','--add-data','config/news-sources.json;config','--add-data','config/contract-specs.json;config','--add-data','config/broker-cost-profiles.json;config',
   '--hidden-import','tzdata','--collect-data','tzdata')   # sem tzdata o zoneinfo falha no Windows
 if ($WithAI) { $args += @('--collect-all','langgraph','--collect-all','litellm') }
 & $Python -m PyInstaller @args engine/run_engine.py

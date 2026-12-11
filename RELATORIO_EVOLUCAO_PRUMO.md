@@ -148,7 +148,6 @@
 ### Confirmação das Travas de Segurança
 - `PRUMO_SEED=42`, `PYTHONHASHSEED=42`, `fail_closed=true`, `orders_enabled=false`, `entry_permitted=false` e `main` intocada em `e863f46`.
 
-
 ---
 
 ## Ciclo 3 — Campanha Científica Pré-Registrada em OHLCV Real Completo (WIN e WDO, `seed=42`)
@@ -345,7 +344,6 @@
 ### Confirmação das Travas de Segurança
 - `PRUMO_SEED=42`, `PYTHONHASHSEED=42`, `fail_closed=true`, `orders_enabled=false`, `entry_permitted=false` e `main` intocada em `e863f46`.
 
-
 ---
 
 ## Ciclo 7 — Motor Causal de Microestrutura L2 & Fluxo Agressor/Passivo (`microstructure.py`)
@@ -371,3 +369,54 @@
 
 ### Confirmação das Travas de Segurança
 - `PRUMO_SEED=42`, `PYTHONHASHSEED=42`, `fail_closed=true`, `orders_enabled=false`, `entry_permitted=false` e `main` intocada em `e863f46`.
+
+---
+
+## Ciclo 8 — Auditoria de Segurança Estática, Empacotamento Sidecar (`broker-cost-profiles.json`) e Verificação Integral Full-Stack
+
+- **Data e horário:** 2026-12-11 07:15 (America/Sao_Paulo, UTC-03:00)
+- **Branch de desenvolvimento:** `dev/quant-autonomo-v081`
+- **Commit de origem:** `16820d1` (`main` permanece intocada em `e863f46`)
+- **Commit resultante:** *(registrado no commit deste ciclo em `dev/quant-autonomo-v081`)*
+
+### Arquivos Criados, Modificados e Excluídos
+- **Criados:** Nenhum.
+- **Modificados:**
+  - `scripts/build-sidecar.ps1`: incluído `--add-data config/broker-cost-profiles.json;config` no empacotamento PyInstaller (sem ele, `/api/v1/costs/resolve` e `/api/v1/costs/audit` falhariam no sidecar empacotado `.exe`).
+  - `prumo-engine.spec`: sincronizado `datas` com `('config/broker-cost-profiles.json', 'config')` para consistência entre build por script e build por spec.
+  - `RELATORIO_EVOLUCAO_PRUMO.md`: registro completo do Ciclo 8 e consolidação dos ciclos 6–8 antes do push.
+- **Excluídos:** Nenhum.
+
+### Problemas Encontrados e Corrigidos
+1. **Omissão de `config/broker-cost-profiles.json` no empacotamento PyInstaller:** detectada tanto em `scripts/build-sidecar.ps1` quanto em `prumo-engine.spec`. Corrigida em ambos os arquivos mantendo a política fail-closed intacta.
+2. **Varredura estática de segurança e integridade:**
+   - 0 ocorrências de `orders_enabled=True` ou `entry_permitted=True` em `engine/prumo_engine/*.py`.
+   - 0 credenciais, tokens ou chaves embutidos no repositório.
+   - SHA-256 validados: `MANIFESTO_PRUMO_QUANT.md` = `1c0ce1a82c090310649a79c82501adf506dcd1100e5909e42cba4fbfef65904f`; `config/original-parameters.json` = `cefa05f0642ab996f7d63be6ad1e133434126abeb197a189f7fd990a326e07fe`.
+
+### Testes Executados e Resultados
+- **Python (`pytest -q engine/tests`):** **134 / 134 APROVADOS** (23,56 s) + revalidação de `test_market_store_and_guardians.py` (**3 / 3 APROVADOS**, 0,86 s).
+- **Compilação Python (`compileall engine/prumo_engine engine/tests scripts`):** **APROVADO** (exit 0).
+- **TypeScript (`npm run typecheck`):** **APROVADO** (0 erros).
+- **Quant TypeScript (`npm run test:quant`):** **44 / 44 APROVADOS** (20,46 s).
+- **Frontend Vite (`npm run build`):** **APROVADO** (dist gerado em 11,96 s / 13,10 s).
+- **Rust Tauri (`cargo check`):** **APROVADO** (0 warnings, 2,22 s / 3,32 s).
+- **Total consolidado de testes automatizados:** **178 / 178 APROVADOS** (134 Python + 44 TypeScript).
+
+### Dependências Adicionadas
+- Nenhuma.
+
+### Experimentos Realizados e Resultados Líquidos
+- Nenhum novo experimento neste ciclo (auditoria de empacotamento e integridade). Decisão operacional permanece **`AGUARDAR`** (`approved=false`, `entry_permitted=false`) para `WIN` e `WDO`.
+
+### Riscos Ainda Pendentes
+1. Auditoria tarifária formal do `WDO` (`costs_validated = false` em `config/broker-cost-profiles.json`) — permanece bloqueado em `fail_closed = true`.
+2. Ausência de feed L2 / Times & Trades real (`ProfitDLL` não conectada/licenciada nesta máquina) — motor causal `microstructure.py` está pronto e testado, aguardando dados reais.
+3. Painel de Governança/Operações na interface Tauri ainda não exibe os novos endpoints somente leitura de auditoria de custos B3, qualidade Parquet, Trial Ledger e drift latch.
+
+### Próximas Tarefas
+- **Ciclo 9:** Integrar visualização **estritamente somente leitura** na interface React/Tauri (`ProductionOpsPanel.tsx` / componentes auxiliares) e endpoint `GET /api/v1/microstructure/status` no núcleo Python para exibir auditoria de custos B3 (`WIN`/`WDO`), integridade Parquet, Trial Ledger, status do drift latch e prontidão de microestrutura — com testes Python + TypeScript verificando que a UI não tem nenhum caminho de aprovação/bypass.
+- **Ciclo 10:** Pesquisa quantitativa estrutural adicional (pré-registrada no Trial Ledger com contagem cumulativa >= 28) sobre janelas de fechamento/leilão (`16:30-17:55` BRT) e efeito de rolagem/vencimento B3 (`NEAR_EXPIRY` vs `REGULAR_DAY`) sobre o Parquet limpo de 1 min, respeitando rigorosamente o Estágio 1 de horizontes brutos (`1/5/15/60m`) antes de qualquer backtest.
+
+### Confirmação das Travas de Segurança
+- `PRUMO_SEED=42`, `PYTHONHASHSEED=42`, `fail_closed=true`, `orders_enabled=false`, `entry_permitted=false`, estado operacional `AGUARDAR` e branch `main` intocada em `e863f46`.
