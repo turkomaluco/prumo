@@ -1,0 +1,45 @@
+{
+  "benchmark_id": "hardware_benchmark_8gb_seed42",
+  "executed_at_utc": "2026-12-11T13:42:58.184235+00:00",
+  "seed": 42,
+  "git_commit": "873f1b5",
+  "platform": "Windows-11-10.0.26300-SP0",
+  "python_version": "3.15.2",
+  "within_8gb_ram_budget": true,
+  "memory": {
+    "python_tracemalloc_peak_mb": 107.44,
+    "parquet_query_tracemalloc_peak_mb": 107.44,
+    "os_peak_working_set_mb": null,
+    "budget_ceiling_mb": 1024.0
+  },
+  "workloads": {
+    "parquet_duckdb_query": {
+      "win_clean_bars": 97204,
+      "wdo_clean_bars": 99447,
+      "total_bars": 196651,
+      "elapsed_seconds": 6.5123
+    },
+    "microstructure_replay_25k": {
+      "events_processed": 25000,
+      "elapsed_seconds": 4.2594,
+      "events_per_second": 5869.4,
+      "decision": "AGUARDAR",
+      "orders_enabled": false
+    },
+    "stage2_validation_120x6": {
+      "elapsed_seconds": 0.0723,
+      "approved": false,
+      "orders_enabled": false
+    },
+    "hotpath_1000x": {
+      "count": 1000,
+      "mean_us": 245.15,
+      "p50_us": 223.3,
+      "p95_us": 340.9,
+      "p99_us": 506.1,
+      "max_us": 1541.8
+    }
+  },
+  "orders_enabled": false,
+  "fail_closed": true
+}

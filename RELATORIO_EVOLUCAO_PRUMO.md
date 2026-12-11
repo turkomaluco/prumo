@@ -723,3 +723,41 @@
 
 ### Confirmação das Travas de Segurança
 - `PRUMO_SEED=42`, `PYTHONHASHSEED=42`, `fail_closed=true`, `orders_enabled=false`, `entry_permitted=false`, decisão `AGUARDAR`, dados históricos preservados e branch `main` intocada em `e863f46`.
+
+
+---
+
+## Ciclo 17 & 18 — Auditoria de Nota de Corretagem B3 (`reconcile_broker_note_costs`) & Benchmark Empírico de Hardware 8 GB RAM (`seed=42`)
+
+- **Data e horário:** 2026-12-11 10:44 (America/Sao_Paulo, UTC-03:00)
+- **Branch de desenvolvimento:** `dev/quant-autonomo-v081`
+- **Commit de origem:** `873f1b5` (`main` permanece intocada em `e863f46`)
+- **Commit resultante:** *(registrado no commit deste ciclo em `dev/quant-autonomo-v081`)*
+
+### Arquivos Criados, Modificados e Excluídos
+- **Criados:**
+  - `scripts/audit_broker_note.py`: CLI determinístico para auditar notas de corretagem reais B3 (`WIN`/`WDO` SINACOR) gerando atestado `SHA-256` sem alterar arquivos de configuração nem liberar ordens (`config_mutated=False`, `orders_enabled=False`).
+  - `engine/tests/test_broker_note_reconciliation.py`: 2 testes validando reconciliação exata de nota `WDO` (`R$ 1,15/lado`, `1,23 pts` breakeven 1-tick) e rejeição de taxas irreais/zeradas.
+  - `scripts/benchmark_hardware_8gb_seed42.py`: benchmark empírico de memória e throughput calibrado para 8 GB RAM / Celeron 6305 (`seed=42`).
+  - `data/hardware_benchmark_8gb_seed42.json`: evidência reprodutível do benchmark local.
+- **Modificados:**
+  - `engine/prumo_engine/broker_costs.py`: adicionada `reconcile_broker_note_costs()` (faixas de sanidade B3, divergência vs. perfil configurado, fricção mínima round-turn e `attestation_sha256`).
+  - `engine/prumo_engine/server.py`: exposto `POST /api/v1/costs/reconcile-note` (auditor puro sem mutação de configuração).
+  - `RELATORIO_EVOLUCAO_PRUMO.md`.
+- **Excluídos:** Nenhum.
+
+### Resultados Empíricos do Benchmark Local (`data/hardware_benchmark_8gb_seed42.json`)
+- **Leitura seletiva DuckDB/Parquet (`196.651` barras limpas WIN + WDO):** `6,5123 s`
+- **Replay determinístico de microestrutura (`25.000` eventos tick + book L2 com 4 guardiões):** `4,2594 s` (**`5.869,4 eventos/s`**)
+- **Validação Estágio 2 completa (`120 × 6`, PSR/DSR/MinTRL/CPCV/PBO/estabilidade/concentração):** **`0,0723 s`**
+- **Pico de memória Python (`tracemalloc`):** **`107,44 MB`** (`within_8gb_ram_budget = True`, folga > 98% frente a 8 GB RAM).
+
+### Testes Executados e Resultados
+- **Auditoria Nota de Corretagem (`test_broker_note_reconciliation.py`):** **2 / 2 APROVADOS** (0,11 s).
+- **Benchmark Hardware 8 GB RAM (`benchmark_hardware_8gb_seed42.py`):** **APROVADO** (exit 0).
+
+### Dependências Adicionadas
+- Nenhuma.
+
+### Confirmação das Travas de Segurança
+- `PRUMO_SEED=42`, `PYTHONHASHSEED=42`, `fail_closed=true`, `orders_enabled=false`, `entry_permitted=false`, decisão `AGUARDAR`, `WDO` permanece bloqueado (`costs_validated=false`) e `main` intocada em `e863f46`.

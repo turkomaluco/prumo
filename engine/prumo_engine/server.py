@@ -48,7 +48,7 @@ from .risk_controls import evaluate_operational_risk
 from .safety import evaluate_gate
 from .sentiment import classify_sentiment, sentiment_status
 from .simulation import PaperSimulator
-from .broker_costs import audit_b3_cost_catalog, resolve_broker_costs
+from .broker_costs import audit_b3_cost_catalog, reconcile_broker_note_costs, resolve_broker_costs
 from .storage import counts, data_dir, get_state, record_decision, record_event, set_state
 from .telemetry import TELEMETRY, run_hotpath_benchmark
 from .validation import full_validation_suite
@@ -684,6 +684,10 @@ class Handler(BaseHTTPRequestHandler):
                 result = record_trial(raw)
                 record_event("research_trial_recorded", {"trial_id": result["trial_id"], "verdict": result["verdict"]})
                 self._send(201, result)
+            elif path in {"/api/v1/costs/reconcile-note", "/api/v1/costs/reconcile-note/"}:
+                result = reconcile_broker_note_costs(CONFIG_DIR, raw)
+                record_event("broker_note_reconciled", {"symbol": result["symbol"], "note_id": result["note_id"], "attestation_sha256": result["attestation_sha256"]})
+                self._send(200, result)
             elif path in {"/api/v1/decision/evaluate", "/api/v1/decision/evaluate/"}:
                 drift_active = _drift_alert_state()["active"]
                 result = evaluate_gate(

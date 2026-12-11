@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 from pathlib import Path
@@ -164,6 +165,106 @@ def audit_b3_cost_catalog(config_dir: Path) -> dict[str, Any]:
         "wdo_audit_pending": not contract_checks["WDO"]["configured"]["validated"],
         "contract_checks": contract_checks,
         "broker_matrix": broker_matrix,
+        "orders_enabled": False,
+        "fail_closed": True,
+    }
+
+
+B3_PER_SIDE_FEE_SANITY_BOUNDS: dict[str, tuple[float, float]] = {
+    "WIN": (0.10, 5.00),
+    "WDO": (0.50, 15.00),
+}
+
+
+def reconcile_broker_note_costs(config_dir: Path, payload: dict[str, Any]) -> dict[str, Any]:
+    """Audita uma nota de corretagem real B3 (SINACOR) contra o perfil de custos configurado.
+
+    Nunca altera arquivos de configuração automaticamente (`config_mutated = False`) e nunca
+    habilita ordens reais (`orders_enabled = False`). Gera atestado determinístico `SHA-256`
+    para rastreabilidade da auditoria tarifária exigida na Seção 1 do Manifesto.
+    """
+    if not isinstance(payload, dict):
+        raise ValueError("Payload da nota de corretagem deve ser objeto JSON")
+    sym = str(payload.get("symbol", "")).strip().upper()
+    if sym not in OFFICIAL_B3_CONTRACT_SPECS:
+        raise ValueError("symbol deve ser WIN ou WDO")
+    broker = str(payload.get("broker", "inter")).strip().lower()
+    if not broker:
+        raise ValueError("broker obrigatório")
+    note_id = str(payload.get("note_id", "")).strip()
+    note_date = str(payload.get("note_date", "")).strip()
+    if not note_id or len(note_date) < 10:
+        raise ValueError("note_id e note_date (YYYY-MM-DD) são obrigatórios")
+
+    sides = payload.get("contracts_side_count")
+    if not isinstance(sides, int) or isinstance(sides, bool) or sides < 2:
+        raise ValueError("contracts_side_count deve ser inteiro >= 2 (ao menos 1 round-turn)")
+
+    fields = ("emolumentos_brl", "taxa_registro_brl", "corretagem_brl", "iss_outros_brl")
+    costs: dict[str, float] = {}
+    for f in fields:
+        val = payload.get(f, 0.0)
+        if not _is_valid_pos_num(val):
+            raise ValueError(f"{f} deve ser número finito >= 0")
+        costs[f] = float(val)
+
+    total_fees = sum(costs.values())
+    obs_per_side = total_fees / sides
+    obs_rt = obs_per_side * 2.0
+
+    low_b, high_b = B3_PER_SIDE_FEE_SANITY_BOUNDS[sym]
+    sanity_ok = (low_b <= obs_per_side <= high_b) and (costs["emolumentos_brl"] + costs["taxa_registro_brl"] > 0.0)
+
+    resolved = resolve_broker_costs(config_dir, symbol=sym, broker_id=broker)
+    cfg_per_side = float(resolved["per_contract_fee"])
+    delta_per_side = obs_per_side - cfg_per_side
+    pct_diff = ((delta_per_side / cfg_per_side) * 100.0) if cfg_per_side > 1e-9 else None
+
+    official = OFFICIAL_B3_CONTRACT_SPECS[sym]
+    min_slip_2sides = 2.0 * float(official["tick_value_brl"])
+    min_total_friction = obs_rt + min_slip_2sides
+    breakeven_pts = min_total_friction / float(official["point_value"])
+
+    warnings: list[str] = []
+    if not sanity_ok:
+        warnings.append(
+            f"Custo unitário observado (R$ {obs_per_side:.4f}/lado) fora da faixa realista B3 "
+            f"[R$ {low_b:.2f}, R$ {high_b:.2f}] ou sem emolumentos/taxa de registro B3"
+        )
+    if pct_diff is not None and abs(pct_diff) > 15.0:
+        warnings.append(
+            f"Divergência de {pct_diff:+.1f}% frente ao perfil configurado (R$ {cfg_per_side:.4f}/lado)"
+        )
+
+    canonical = {
+        "symbol": sym,
+        "broker": broker,
+        "note_id": note_id,
+        "note_date": note_date,
+        "contracts_side_count": sides,
+        "costs_brl": {k: round(v, 4) for k, v in costs.items()},
+        "total_fees_brl": round(total_fees, 4),
+        "observed_per_side_fee_brl": round(obs_per_side, 4),
+        "observed_round_turn_fee_brl": round(obs_rt, 4),
+        "configured_per_side_fee_brl": round(cfg_per_side, 4),
+        "delta_per_side_brl": round(delta_per_side, 4),
+        "pct_diff_vs_configured": round(pct_diff, 2) if pct_diff is not None else None,
+        "min_round_turn_friction_1tick_each_side_brl": round(min_total_friction, 4),
+        "breakeven_points_per_trade": round(breakeven_pts, 4),
+        "b3_sanity_ok": sanity_ok,
+        "profile_currently_validated": bool(resolved["validated"]),
+        "eligible_for_manual_profile_update": sanity_ok,
+    }
+    attestation_sha = hashlib.sha256(
+        json.dumps(canonical, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    ).hexdigest()
+
+    return {
+        **canonical,
+        "warnings": warnings,
+        "attestation_sha256": attestation_sha,
+        "config_mutated": False,
+        "entry_permitted": False,
         "orders_enabled": False,
         "fail_closed": True,
     }
