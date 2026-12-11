@@ -1217,3 +1217,37 @@
 
 ### Confirmação das Travas de Segurança
 - `PRUMO_SEED=42`, `PYTHONHASHSEED=42`, `fail_closed=true`, `orders_enabled=false`, `entry_permitted=false`, decisão `AGUARDAR` e `main` intocada em `e863f46`.
+
+
+---
+
+## Ciclo 35 — Rebuild Final Sincronizado do Sidecar Windows (`11,27 MB`) & Dossiê Executivo de Auditoria para Supervisão (17:30)
+
+- **Data e horário:** 2026-12-11 13:05 (America/Sao_Paulo, UTC-03:00)
+- **Branch de desenvolvimento:** `dev/quant-autonomo-v081`
+- **Commit de origem:** `2ac3eb8` (`main` permanece intocada em `e863f46`)
+- **Commit resultante:** *(registrado no commit deste ciclo em `dev/quant-autonomo-v081`)*
+
+### Arquivos Criados, Modificados e Excluídos
+- **Criados:**
+  - `docs/DOSSIE_AUDITORIA_EXECUTIVA_2026-12-11.md`: dossiê executivo consolidando todos os **35 ciclos**, correções de segurança/bugs reais, veredito científico honesto (`42` trials WIN + `8` WDO = `0` aprovações -> `AGUARDAR`), evidências técnicas (`208 / 208` testes + sidecar `11 / 11`) e checklist de decisões/aprovações para a revisão das 17:30.
+- **Modificados:**
+  - `docs/AUDITORIA_CONFORMIDADE_MANIFESTO_2026-12-11.md`: atualizado com o SHA-256 final do sidecar sincronizado com os Ciclos 30–34.
+  - `RELATORIO_EVOLUCAO_PRUMO.md`.
+- **Artefato binário local atualizado (não versionado no Git via `.gitignore`, backup preservado em `scratch/backup_sidecar_20261211/`):**
+  - `src-tauri/binaries/prumo-engine-x86_64-pc-windows-msvc.exe`: **`11.820.608` bytes (`11,27 MB`)**
+  - SHA-256: `1ba104d98b7bb164711040ab9d5bf72de3d4203a1aecda93dfe9bdf30cc5d461`
+- **Excluídos:** Nenhum.
+
+### Verificação Final Full-Stack
+- **Smoke test do sidecar compilado (`scripts/smoke_test_sidecar_manifesto.py`):** **11 / 11 rotas do Manifesto APROVADAS** (14 s), **0** processos órfãos.
+- **Python (`pytest -q engine/tests`):** **159 / 159 APROVADOS** + `compileall` OK.
+- **TypeScript (`npm run typecheck` + `npm run test:quant` + `npm run build`):** **49 / 49 APROVADOS**, 0 erros TS, build Vite OK.
+- **Rust Tauri (`cargo check --all-targets`):** **APROVADO** (0 erros, 0 warnings).
+- **Total consolidado de testes automatizados:** **208 / 208 APROVADOS** (159 Python + 49 TypeScript).
+
+### Dependências Adicionadas
+- Nenhuma.
+
+### Confirmação das Travas de Segurança
+- `PRUMO_SEED=42`, `PYTHONHASHSEED=42`, `fail_closed=true`, `orders_enabled=false`, `entry_permitted=false`, decisão `AGUARDAR`, `WDO` bloqueado (`costs_validated=false`), `MANIFESTO_PRUMO_QUANT.md` e `config/original-parameters.json` íntegros, dados históricos preservados e branch `main` intocada em `e863f46`.
