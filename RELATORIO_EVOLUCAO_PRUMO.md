@@ -344,3 +344,30 @@
 
 ### Confirmação das Travas de Segurança
 - `PRUMO_SEED=42`, `PYTHONHASHSEED=42`, `fail_closed=true`, `orders_enabled=false`, `entry_permitted=false` e `main` intocada em `e863f46`.
+
+
+---
+
+## Ciclo 7 — Motor Causal de Microestrutura L2 & Fluxo Agressor/Passivo (`microstructure.py`)
+
+- **Data e horário:** 2026-12-11 07:13 (America/Sao_Paulo, UTC-03:00)
+- **Branch de desenvolvimento:** `dev/quant-autonomo-v081`
+- **Commit de origem:** `cb36452` (`main` permanece intocada em `e863f46`)
+- **Commit resultante:** *(registrado no commit deste ciclo em `dev/quant-autonomo-v081`)*
+
+### Arquivos Criados, Modificados e Excluídos
+- **Criados:**
+  - `engine/prumo_engine/microstructure.py` (cálculo causal de `OBI_L1` e `OBI_depth`, classificação de agressão Lee-Ready sobre `TickEvent`/`BookSnapshot`, `RollingMicrostructureEngine` com memória constante $O(\text{window})$ para 8 GB RAM, detecção de absorção passiva e portão fail-closed contra book vencido/cruzado/spread aberto via `StaleDataDetector`)
+  - `engine/tests/test_microstructure.py` (3 testes cobrindo OBI/OFI/absorção, bloqueio fail-closed em 4 cenários de falha de book e teste negativo de ruído nulo `seed=42` garantindo 100% `AGUARDAR`)
+- **Modificados:**
+  - `RELATORIO_EVOLUCAO_PRUMO.md`
+- **Excluídos:** Nenhum.
+
+### Testes Executados e Resultados
+- **Microestrutura (`test_microstructure.py`):** **3 / 3 APROVADOS** (0,22 s).
+
+### Dependências Adicionadas
+- Nenhuma (100% stdlib Python, pronto para integração direta com ProfitDLL somente leitura assim que o feed L2/times&trades estiver licenciado e conectado).
+
+### Confirmação das Travas de Segurança
+- `PRUMO_SEED=42`, `PYTHONHASHSEED=42`, `fail_closed=true`, `orders_enabled=false`, `entry_permitted=false` e `main` intocada em `e863f46`.
