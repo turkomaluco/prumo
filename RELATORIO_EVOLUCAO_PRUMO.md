@@ -1095,3 +1095,35 @@
 
 ### Confirmação das Travas de Segurança
 - `PRUMO_SEED=42`, `PYTHONHASHSEED=42`, `fail_closed=true`, `orders_enabled=false`, `entry_permitted=false`, decisão `AGUARDAR`, `WDO` bloqueado (`costs_validated=false`), dados históricos preservados e branch `main` intocada em `e863f46`.
+
+
+---
+
+## Ciclo 31 — Correção de 4 Bugs Reais de Integridade Temporal, Financeira e Atômica em `forward_journal.py`
+
+- **Data e horário:** 2026-12-11 12:47 (America/Sao_Paulo, UTC-03:00)
+- **Branch de desenvolvimento:** `dev/quant-autonomo-v081`
+- **Commit de origem:** `c7d5080` (`main` permanece intocada em `e863f46`)
+- **Commit resultante:** *(registrado no commit deste ciclo em `dev/quant-autonomo-v081`)*
+
+### Arquivos Criados, Modificados e Excluídos
+- **Criados:**
+  - `engine/tests/test_forward_journal_integrity.py`: 3 testes cobrindo comparação UTC vs. BRT sem look-ahead, gap-through-stop + slippage em `auto_resolve_from_bars()`, bloqueio de vazamento overnight em `capture_event_reactions_from_bars()`, e backup SQLite atômico com `SHA-256`.
+- **Modificados:**
+  - `engine/prumo_engine/forward_journal.py`:
+    1. Corrigida comparação lexicográfica incorreta entre timestamps `BRT (-03:00)` e `created_at` em `UTC (+00:00)` em `auto_resolve_from_bars()` usando conversão real via `_parse_dt_utc()`.
+    2. Adicionados preenchimento conservador de `stop_gap` na abertura da barra e dedução adversa de `expected_slippage_pts` (entrada e saída) no cálculo de `realized_net_pnl`.
+    3. Corrigido vazamento overnight em `capture_event_reactions_from_bars()`: restringe a captura de 5/15/60 min ao mesmo dia de pregão BRT dentro de tolerância de 15 minutos, impedindo que a abertura do pregão seguinte seja rotulada como reação de 60 minutos.
+    4. Tornado `backup_database()` verdadeiramente atômico (`*.tmp` + `os.replace` + geração de arquivo `.sqlite3.sha256`) com `orders_enabled=False`.
+  - `RELATORIO_EVOLUCAO_PRUMO.md`.
+- **Excluídos:** Nenhum.
+
+### Testes Executados e Resultados
+- **Python (`pytest -q engine/tests`):** **157 / 157 APROVADOS** (22,82 s).
+- **Total consolidado de testes automatizados:** **206 / 206 APROVADOS** (157 Python + 49 TypeScript).
+
+### Dependências Adicionadas
+- Nenhuma.
+
+### Confirmação das Travas de Segurança
+- `PRUMO_SEED=42`, `PYTHONHASHSEED=42`, `fail_closed=true`, `orders_enabled=false`, `entry_permitted=false`, decisão `AGUARDAR` e `main` intocada em `e863f46`.

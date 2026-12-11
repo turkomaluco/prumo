@@ -5,19 +5,35 @@ como WIN/WDO reagem após eventos macro/notícias nos horizontes de 5, 15 e 60 m
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import math
+import os
 import sqlite3
 import statistics
 import threading
 import time
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
 from .intelligence_calendar import initialize_calendar_storage
 from .storage import connect, data_dir
+
+BRT = timezone(timedelta(hours=-3))
+
+
+def _parse_dt_utc(raw: str) -> datetime | None:
+    if not raw or not isinstance(raw, str):
+        return None
+    try:
+        dt = datetime.fromisoformat(raw.strip().replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if dt.tzinfo is None or dt.utcoffset() is None:
+        return dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(timezone.utc)
 
 _schema_ready: set[str] = set()
 _schema_lock = threading.Lock()
@@ -157,7 +173,13 @@ def resolve_forward_decision(
             """,
             (status, now, realized_entry, realized_exit, realized_net_pnl, str(outcome)[:120], decision_id),
         )
-    return {"decision_id": decision_id, "status": status, "resolved_at": now, "outcome": outcome}
+    return {
+        "decision_id": decision_id,
+        "status": status,
+        "resolved_at": now,
+        "outcome": outcome,
+        "orders_enabled": False,
+    }
 
 
 def list_forward_decisions(symbol: str | None = None, status: str | None = None, limit: int = 100) -> dict[str, Any]:
@@ -338,7 +360,11 @@ def summarize_conditional_reactions(instrument: str, category: str | None = None
 
 
 def auto_resolve_from_bars(bars: list[dict[str, Any]], symbol: str) -> dict[str, Any]:
-    """Resolve automaticamente decisões PENDING do forward_journal usando barras reais/replay."""
+    """Resolve automaticamente decisões PENDING do forward_journal usando barras reais/replay.
+
+    Compara timestamps em UTC real (nunca string lexicográfica entre BRT e UTC), aplica
+    gap-through-stop conservador na abertura e desconta slippage esperado + custo operacional.
+    """
     initialize_journal_storage()
     sym = symbol.upper()
     if sym not in {"WIN", "WDO"}:
@@ -359,33 +385,48 @@ def auto_resolve_from_bars(bars: list[dict[str, Any]], symbol: str) -> dict[str,
         entry_ref = row["entry_price_ref"]
         if stop_p is None or target_p is None or entry_ref is None:
             continue
-        created_at = row["created_at"]
+        created_utc = _parse_dt_utc(str(row["created_at"]))
+        exp_slip = max(0.0, float(row["expected_slippage_pts"] or 0.0))
+        direction = 1.0 if side == "compra" else -1.0
+        eff_entry = float(entry_ref) + direction * exp_slip
+
         for b in bars:
-            ts = str(b.get("timestamp", ""))
-            if ts and ts < created_at:
+            bar_utc = _parse_dt_utc(str(b.get("timestamp", "")))
+            if bar_utc is not None and created_utc is not None and bar_utc < created_utc:
                 continue
+            op = float(b.get("open", b["close"]))
             hi, lo = float(b["high"]), float(b["low"])
             hit_price: float | None = None
             outcome: str | None = None
             if side == "compra":
-                if lo <= float(stop_p):
+                if op <= float(stop_p):
+                    hit_price, outcome = op, "stop_gap"
+                elif lo <= float(stop_p):
                     hit_price, outcome = float(stop_p), "stop"
                 elif hi >= float(target_p):
                     hit_price, outcome = float(target_p), "target"
             else:
-                if hi >= float(stop_p):
+                if op >= float(stop_p):
+                    hit_price, outcome = op, "stop_gap"
+                elif hi >= float(stop_p):
                     hit_price, outcome = float(stop_p), "stop"
                 elif lo <= float(target_p):
                     hit_price, outcome = float(target_p), "target"
             if hit_price is not None and outcome is not None:
-                direction = 1.0 if side == "compra" else -1.0
+                eff_exit = hit_price - direction * exp_slip
                 mult = 0.20 if sym == "WIN" else 10.0
-                net_pnl = round((hit_price - float(entry_ref)) * direction * mult - float(row["expected_cost"]), 4)
-                res = resolve_forward_decision(row["decision_id"], float(entry_ref), hit_price, net_pnl, outcome)
+                net_pnl = round((eff_exit - eff_entry) * direction * mult - float(row["expected_cost"]), 4)
+                res = resolve_forward_decision(row["decision_id"], eff_entry, eff_exit, net_pnl, outcome)
                 resolved_count += 1
                 details.append(res)
                 break
-    return {"symbol": sym, "checked": len(pending), "resolved": resolved_count, "details": details}
+    return {
+        "symbol": sym,
+        "checked": len(pending),
+        "resolved": resolved_count,
+        "details": details,
+        "orders_enabled": False,
+    }
 
 
 def capture_event_reactions_from_bars(
@@ -394,14 +435,17 @@ def capture_event_reactions_from_bars(
     scheduled_at: str,
     bars: list[dict[str, Any]],
     data_source: str = "historical_bars",
+    max_horizon_tolerance_minutes: int = 15,
 ) -> dict[str, Any]:
-    """Calcula e grava automaticamente as reações em 5, 15 e 60 minutos a partir de uma série de barras."""
+    """Calcula e grava automaticamente as reações em 5, 15 e 60 minutos no mesmo pregão B3 (sem vazamento overnight)."""
     inst = instrument.upper()
     if inst not in {"WIN", "WDO"}:
         raise ValueError("instrument deve ser WIN ou WDO")
     sched_dt = datetime.fromisoformat(scheduled_at.replace("Z", "+00:00"))
     if sched_dt.tzinfo is None:
         sched_dt = sched_dt.replace(tzinfo=timezone.utc)
+    sched_brt_day = sched_dt.astimezone(BRT).date()
+
     parsed: list[tuple[datetime, dict[str, Any]]] = []
     for b in bars:
         ts = b.get("timestamp")
@@ -413,14 +457,25 @@ def capture_event_reactions_from_bars(
         parsed.append((dt, b))
     parsed.sort(key=lambda x: x[0])
 
-    baseline_bar = next((b for dt, b in reversed(parsed) if dt <= sched_dt), None)
+    baseline_bar = next(
+        (b for dt, b in reversed(parsed) if dt <= sched_dt and dt.astimezone(BRT).date() == sched_brt_day),
+        None,
+    )
     if baseline_bar is None:
-        return {"event_uid": event_uid, "instrument": inst, "recorded": 0, "reason": "no_baseline_bar"}
+        return {"event_uid": event_uid, "instrument": inst, "recorded": 0, "reason": "no_baseline_bar", "orders_enabled": False}
     base_price = float(baseline_bar["close"])
     recorded: list[dict[str, Any]] = []
+    tol_sec = max(60, int(max_horizon_tolerance_minutes) * 60)
     for horizon in (5, 15, 60):
-        target_dt = sched_dt.timestamp() + horizon * 60
-        obs = next(((dt, b) for dt, b in parsed if dt.timestamp() >= target_dt), None)
+        target_ts = sched_dt.timestamp() + horizon * 60
+        obs = next(
+            (
+                (dt, b)
+                for dt, b in parsed
+                if dt.astimezone(BRT).date() == sched_brt_day and target_ts <= dt.timestamp() <= target_ts + tol_sec
+            ),
+            None,
+        )
         if obs is None:
             continue
         obs_dt, obs_bar = obs
@@ -441,27 +496,49 @@ def capture_event_reactions_from_bars(
                 "quality_status": "ok",
             })
         )
-    return {"event_uid": event_uid, "instrument": inst, "recorded": len(recorded), "horizons": recorded}
+    return {
+        "event_uid": event_uid,
+        "instrument": inst,
+        "recorded": len(recorded),
+        "horizons": recorded,
+        "orders_enabled": False,
+    }
 
 
 _LAST_BACKUP_MONO: float | None = None
 
 
 def backup_database(destination_dir: Path | None = None, min_interval_sec: float = 0.0) -> dict[str, Any]:
-    """Cria backup consistente (atômico) do banco SQLite em disco."""
+    """Cria backup consistente e atômico (tmp + os.replace + SHA-256) do banco SQLite em disco."""
     global _LAST_BACKUP_MONO
     if min_interval_sec > 0.0 and _LAST_BACKUP_MONO is not None:
         if time.monotonic() - _LAST_BACKUP_MONO < min_interval_sec:
-            return {"ok": True, "skipped": True, "reason": "min_interval_not_elapsed"}
+            return {"ok": True, "skipped": True, "reason": "min_interval_not_elapsed", "orders_enabled": False}
     target_dir = destination_dir or (data_dir() / "backups")
     target_dir.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     dest = target_dir / f"prumo-backup-{stamp}.sqlite3"
+    tmp_dest = dest.with_suffix(".sqlite3.tmp")
     with connect() as src:
-        dst = sqlite3.connect(dest)
+        dst = sqlite3.connect(tmp_dest)
         try:
             src.backup(dst)
         finally:
             dst.close()
+    os.replace(tmp_dest, dest)
+    h = hashlib.sha256()
+    with dest.open("rb") as fh:
+        for chunk in iter(lambda: fh.read(65536), b""):
+            h.update(chunk)
+    digest = h.hexdigest()
+    dest.with_suffix(".sqlite3.sha256").write_text(f"{digest}  {dest.name}\n", encoding="ascii")
     _LAST_BACKUP_MONO = time.monotonic()
-    return {"ok": True, "path": str(dest), "size_bytes": dest.stat().st_size, "created_at": stamp, "skipped": False}
+    return {
+        "ok": True,
+        "path": str(dest),
+        "size_bytes": dest.stat().st_size,
+        "sha256": digest,
+        "created_at": stamp,
+        "skipped": False,
+        "orders_enabled": False,
+    }
