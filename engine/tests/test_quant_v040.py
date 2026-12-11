@@ -95,8 +95,23 @@ def test_macro_10y_window_split_and_surprises(tmp_path, monkeypatch) -> None:
         s = macro_bcb.record_macro_surprise("IPCA", f"2026-0{i+1}-01", act, foc)
     assert s["surprise"] == 0.3
     assert s["surprise_zscore"] is not None
+    assert s["orders_enabled"] is False
     listed = macro_bcb.list_macro_surprises("IPCA")
     assert listed["count"] == 4
+
+    # Zero look-ahead: regravar uma data antiga não pode usar surpresas futuras no z-score
+    old_rec = macro_bcb.record_macro_surprise("IPCA", "2026-01-01", 0.50, 0.45)
+    assert old_rec["surprise_zscore"] is None
+
+    # Segurança SSRF/HTTPS: bloqueia HTTP em texto claro, credenciais na URL e hosts fora da allowlist BCB
+    import pytest
+    for bad_url in (
+        "http://api.bcb.gov.br/dados/serie/bcdata.sgs.433/dados",
+        "https://user:pass@api.bcb.gov.br/dados",
+        "https://evil.example.com/dados",
+    ):
+        with pytest.raises(ValueError):
+            macro_bcb._validate_bcb_url(bad_url)
 
 
 def test_feed_adapter_and_sentiment() -> None:

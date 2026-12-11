@@ -1064,3 +1064,34 @@
 
 ### Confirmação das Travas de Segurança
 - `PRUMO_SEED=42`, `PYTHONHASHSEED=42`, `fail_closed=true`, `orders_enabled=false`, `entry_permitted=false`, decisão `AGUARDAR` e `main` intocada em `e863f46`.
+
+
+---
+
+## Ciclo 30 — Correção de Causalidade Anti-Look-Ahead e Hardening HTTPS/SSRF em `macro_bcb.py`
+
+- **Data e horário:** 2026-12-11 11:49 (America/Sao_Paulo, UTC-03:00)
+- **Branch de desenvolvimento:** `dev/quant-autonomo-v081`
+- **Commit de origem:** `a523619` (`main` permanece intocada em `e863f46`)
+- **Commit resultante:** *(registrado no commit deste ciclo em `dev/quant-autonomo-v081`)*
+
+### Arquivos Criados, Modificados e Excluídos
+- **Criados:** Nenhum.
+- **Modificados:**
+  - `engine/prumo_engine/macro_bcb.py`:
+    1. Corrigido vazamento temporal (*look-ahead*) no cálculo de `surprise_zscore` em `record_macro_surprise()`: substituído `reference_date != ?` por `reference_date < ?` para usar exclusivamente divulgações macroeconômicas estritamente anteriores à data de referência.
+    2. Adicionado `_validate_bcb_url()` exigindo `scheme == "https"`, ausência de credenciais na URL e `host in ALLOWED_BCB_HOSTS` tanto em `_bcb_get_json()` quanto em `_BCBRedirectHandler.redirect_request()`.
+    3. Garantido `"orders_enabled": False` no retorno de `record_macro_surprise()`.
+  - `engine/tests/test_quant_v040.py`: adicionados testes de regressão anti-look-ahead (regravar data antiga não usa divulgações futuras no z-score) e bloqueio SSRF/HTTPS (`http://`, credenciais na URL, host fora da allowlist BCB).
+  - `RELATORIO_EVOLUCAO_PRUMO.md`.
+- **Excluídos:** Nenhum.
+
+### Testes Executados e Resultados
+- **Python (`pytest -q engine/tests`):** **154 / 154 APROVADOS** + `compileall` OK.
+- **Total consolidado de testes automatizados:** **203 / 203 APROVADOS** (154 Python + 49 TypeScript).
+
+### Dependências Adicionadas
+- Nenhuma.
+
+### Confirmação das Travas de Segurança
+- `PRUMO_SEED=42`, `PYTHONHASHSEED=42`, `fail_closed=true`, `orders_enabled=false`, `entry_permitted=false`, decisão `AGUARDAR`, `WDO` bloqueado (`costs_validated=false`), dados históricos preservados e branch `main` intocada em `e863f46`.

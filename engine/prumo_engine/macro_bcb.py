@@ -28,11 +28,20 @@ _schema_ready: set[str] = set()
 _schema_lock = threading.Lock()
 
 
+def _validate_bcb_url(url: str) -> None:
+    parsed = urllib.parse.urlparse(url)
+    host = (parsed.hostname or "").lower()
+    if parsed.scheme.lower() != "https":
+        raise ValueError(f"Esquema não permitido para API do BCB (exige HTTPS): {parsed.scheme}")
+    if parsed.username or parsed.password:
+        raise ValueError("Credenciais embutidas na URL não são permitidas")
+    if host not in ALLOWED_BCB_HOSTS:
+        raise ValueError(f"Host não permitido (fora da allowlist oficial BCB): {host}")
+
+
 class _BCBRedirectHandler(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
-        host = (urllib.parse.urlparse(newurl).hostname or "").lower()
-        if host not in ALLOWED_BCB_HOSTS:
-            raise ValueError(f"Redirecionamento fora dos domínios oficiais do BCB: {host}")
+        _validate_bcb_url(newurl)
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
@@ -76,9 +85,7 @@ def initialize_macro_storage() -> None:
 
 
 def _bcb_get_json(url: str, timeout: float = 12.0) -> Any:
-    host = (urllib.parse.urlparse(url).hostname or "").lower()
-    if host not in ALLOWED_BCB_HOSTS:
-        raise ValueError(f"Host não permitido: {host}")
+    _validate_bcb_url(url)
     req = urllib.request.Request(url, headers={"User-Agent": "PrumoQuant/0.4 (private desktop macro)", "Accept": "application/json"})
     opener = urllib.request.build_opener(_BCBRedirectHandler)
     with opener.open(req, timeout=timeout) as resp:
@@ -188,10 +195,11 @@ def record_macro_surprise(
     now = released_at or datetime.now(timezone.utc).isoformat()
 
     with connect() as db:
+        # Estritamente causal (zero look-ahead): usa somente divulgações ANTERIORES a reference_date
         prev = [
             float(r["surprise"])
             for r in db.execute(
-                "SELECT surprise FROM macro_surprises WHERE indicator = ? AND reference_date != ?",
+                "SELECT surprise FROM macro_surprises WHERE indicator = ? AND reference_date < ?",
                 (ind, reference_date),
             ).fetchall()
         ]
@@ -222,6 +230,7 @@ def record_macro_surprise(
         "surprise": surprise,
         "surprise_zscore": zscore,
         "event_uid": event_uid,
+        "orders_enabled": False,
     }
 
 
