@@ -970,3 +970,34 @@
 
 ### Confirmação das Travas de Segurança
 - `PRUMO_SEED=42`, `PYTHONHASHSEED=42`, `fail_closed=true`, `orders_enabled=false`, `entry_permitted=false`, decisão `AGUARDAR` e `main` intocada em `e863f46`.
+
+
+---
+
+## Ciclo 27 — Armazenamento Imutável de Microestrutura L2 & Ticks em Parquet Particionado (`l2_store.py` — Seção 3)
+
+- **Data e horário:** 2026-12-11 11:36 (America/Sao_Paulo, UTC-03:00)
+- **Branch de desenvolvimento:** `dev/quant-autonomo-v081`
+- **Commit de origem:** `5de2aa7` (`main` permanece intocada em `e863f46`)
+- **Commit resultante:** *(registrado no commit deste ciclo em `dev/quant-autonomo-v081`)*
+
+### Arquivos Criados, Modificados e Excluídos
+- **Criados:**
+  - `engine/prumo_engine/l2_store.py`: pipeline completo imutável de microestrutura L2/Tick pronto para o primeiro dia de captura real via `ProfitDLL` (ou dump histórico):
+    - `L2SessionRecorder`: acoplável a `ProfitDLLCallbackRegistry` (gravação bruta append-only `events.jsonl` por pregão + checksum `SHA-256`);
+    - `audit_l2_session_quality()`: gate de qualidade por pregão bloqueando automaticamente dias com book cruzado/vazio, lacuna de book (`> max_book_gap_seconds`), regressão de timestamps ou duplicação excessiva;
+    - `compact_l2_sessions_to_parquet()`: compactação em **Parquet particionado ZSTD (`year/month`)** via DuckDB (`memory_limit='1GB'`, `threads=2`) com fallback sem DuckDB para CI mínimo;
+    - `load_clean_l2_replay_events()`: leitura seletiva exclusiva de pregões limpos no formato pronto para `run_deterministic_microstructure_replay()`.
+  - `engine/tests/test_l2_store_pipeline.py`: teste ponta-a-ponta `ProfitDLLCallbackRegistry -> L2SessionRecorder -> compact_l2_sessions_to_parquet -> load_clean_l2_replay_events -> run_deterministic_microstructure_replay` verificando bloqueio de pregão com book cruzado/lacuna e manutenção integral de `AGUARDAR` / `orders_enabled=False`.
+- **Modificados:**
+  - `RELATORIO_EVOLUCAO_PRUMO.md`.
+- **Excluídos:** Nenhum.
+
+### Testes Executados e Resultados
+- **Pipeline L2 Parquet & Replay (`test_l2_store_pipeline.py`):** **1 / 1 APROVADO** (0,76 s).
+
+### Dependências Adicionadas
+- Nenhuma.
+
+### Confirmação das Travas de Segurança
+- `PRUMO_SEED=42`, `PYTHONHASHSEED=42`, `fail_closed=true`, `orders_enabled=false`, `entry_permitted=false`, decisão `AGUARDAR` e `main` intocada em `e863f46`.
