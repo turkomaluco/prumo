@@ -281,9 +281,14 @@ def _base_domain(host: str) -> str:
 
 def _host_allowed(final_url: str, source_url: str) -> bool:
     final = urlparse(final_url)
+    src = urlparse(source_url)
     if final.scheme not in {"https", "http"} or not final.hostname:
         return False
-    base = _base_domain(urlparse(source_url).hostname or "")
+    if final.username or final.password:
+        return False
+    if src.scheme == "https" and final.scheme != "https":
+        return False
+    base = _base_domain(src.hostname or "")
     host = final.hostname.lower()
     return host == base or host.endswith("." + base)
 

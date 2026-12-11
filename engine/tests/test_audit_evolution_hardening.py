@@ -287,10 +287,13 @@ def test_cycle33_sqlite_foreign_keys_https_downgrade_and_sentiment_fallback(
                 """
             )
 
-    # 2. news._host_allowed bloqueia downgrade HTTPS -> HTTP e credenciais embutidas na URL
+    # 2. news._host_allowed e intelligence_calendar._host_allowed bloqueiam downgrade HTTPS -> HTTP e credenciais
     assert news._host_allowed("https://feeds.reuters.com/r", "https://reuters.com/rss") is True
     assert news._host_allowed("http://feeds.reuters.com/r", "https://reuters.com/rss") is False
     assert news._host_allowed("https://user:pass@reuters.com/r", "https://reuters.com/rss") is False
+    assert intelligence_calendar._host_allowed("https://www.bcb.gov.br/ics", intelligence_calendar.BCB_ICS_URL) is True
+    assert intelligence_calendar._host_allowed("http://www.bcb.gov.br/ics", intelligence_calendar.BCB_ICS_URL) is False
+    assert intelligence_calendar._host_allowed("https://u:p@www.bcb.gov.br/ics", intelligence_calendar.BCB_ICS_URL) is False
 
     # 3. sentiment.classify_sentiment faz fallback seguro para léxico se FinBERT falhar (OOM/runtime)
     monkeypatch.setenv("PRUMO_FINBERT_ENABLED", "true")

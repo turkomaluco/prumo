@@ -1187,3 +1187,33 @@
 
 ### Confirmação das Travas de Segurança
 - `PRUMO_SEED=42`, `PYTHONHASHSEED=42`, `fail_closed=true`, `orders_enabled=false`, `entry_permitted=false`, decisão `AGUARDAR`, `WDO` bloqueado (`costs_validated=false`), dados históricos preservados e `main` intocada em `e863f46`.
+
+
+---
+
+## Ciclo 34 — Anti-Downgrade HTTPS em `intelligence_calendar.py` & Travas Ambientais do Manifesto nos Launchers (`dev.ps1`, `cloud-run.sh`)
+
+- **Data e horário:** 2026-12-11 13:01 (America/Sao_Paulo, UTC-03:00)
+- **Branch de desenvolvimento:** `dev/quant-autonomo-v081`
+- **Commit de origem:** `ce9d698` (`main` permanece intocada em `e863f46`)
+- **Commit resultante:** *(registrado no commit deste ciclo em `dev/quant-autonomo-v081`)*
+
+### Arquivos Criados, Modificados e Excluídos
+- **Criados:** Nenhum.
+- **Modificados:**
+  - `engine/prumo_engine/intelligence_calendar.py`: endurecido `_host_allowed()` para bloquear downgrade `HTTPS -> HTTP` em redirecionamentos e URLs com credenciais embutidas (`user:pass@host`).
+  - `scripts/dev.ps1`: congeladas explicitamente as travas ambientais `PRUMO_SEED=42`, `PYTHONHASHSEED=42`, `PRUMO_FAIL_CLOSED=true` e `PRUMO_ORDERS_ENABLED=false` antes de iniciar o motor Python em modo dev local.
+  - `scripts/cloud-run.sh`: exportadas explicitamente as mesmas 4 travas ambientais antes de iniciar `prumo_engine.batch_research`.
+  - `engine/tests/test_audit_evolution_hardening.py`: ampliada asserção de bloqueio de downgrade HTTPS e credenciais em `intelligence_calendar._host_allowed()`.
+  - `RELATORIO_EVOLUCAO_PRUMO.md`.
+- **Excluídos:** Nenhum.
+
+### Testes Executados e Resultados
+- **Validação sintática `scripts/dev.ps1`:** **APROVADO** (0 erros).
+- **Calendário & Hardening (`test_intelligence_calendar.py` + `test_audit_evolution_hardening.py -k "not http"`):** **12 / 12 APROVADOS** (1,38 s).
+
+### Dependências Adicionadas
+- Nenhuma.
+
+### Confirmação das Travas de Segurança
+- `PRUMO_SEED=42`, `PYTHONHASHSEED=42`, `fail_closed=true`, `orders_enabled=false`, `entry_permitted=false`, decisão `AGUARDAR` e `main` intocada em `e863f46`.
