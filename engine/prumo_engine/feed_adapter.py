@@ -273,3 +273,98 @@ def feed_status() -> dict[str, Any]:
 
 def serialize_tick(tick: TickEvent) -> dict[str, Any]:
     return asdict(tick)
+
+
+# ---------------------------------------------------------------------------
+# Guardiões de Feed Ao Vivo (Estágio 4 do MANIFESTO PRUMO QUANT)
+# ---------------------------------------------------------------------------
+class FeedWatchdog:
+    """Detecta silêncio/interrupção de feed acima de `max_silence_ms` (fail-closed)."""
+
+    def __init__(self, max_silence_ms: int = 5_000) -> None:
+        if max_silence_ms <= 0:
+            raise ValueError("max_silence_ms deve ser positivo")
+        self._max_silence_ms = int(max_silence_ms)
+        self._last_heartbeat_ms: int | None = None
+
+    def record_heartbeat(self, now_ms: int) -> None:
+        if not isinstance(now_ms, int) or isinstance(now_ms, bool) or now_ms < 0:
+            raise ValueError("now_ms deve ser inteiro não negativo")
+        self._last_heartbeat_ms = now_ms
+
+    def check(self, now_ms: int) -> dict[str, Any]:
+        if self._last_heartbeat_ms is None:
+            return {"healthy": False, "silence_ms": None, "reason": "no_heartbeat_received", "orders_enabled": False}
+        silence = now_ms - self._last_heartbeat_ms
+        if silence < 0:
+            return {"healthy": False, "silence_ms": silence, "reason": "clock_skew_negative", "orders_enabled": False}
+        healthy = silence <= self._max_silence_ms
+        return {
+            "healthy": healthy,
+            "silence_ms": silence,
+            "max_silence_ms": self._max_silence_ms,
+            "reason": "ok" if healthy else "feed_timeout_exceeded",
+            "orders_enabled": False,
+        }
+
+
+class StaleDataDetector:
+    """Bloqueia sinais com cotações antigas ou desvio de relógio (clock skew)."""
+
+    def __init__(self, max_age_ms: int = 2_000, max_future_skew_ms: int = 500) -> None:
+        if max_age_ms <= 0 or max_future_skew_ms < 0:
+            raise ValueError("Parâmetros de stale detector inválidos")
+        self._max_age_ms = int(max_age_ms)
+        self._max_future_skew_ms = int(max_future_skew_ms)
+
+    def evaluate(self, quote_timestamp: str, reference_now: datetime) -> dict[str, Any]:
+        try:
+            q_dt = datetime.fromisoformat(quote_timestamp.strip().replace("Z", "+00:00"))
+        except (ValueError, AttributeError):
+            return {"fresh": False, "age_ms": None, "reason": "invalid_timestamp", "orders_enabled": False}
+        if q_dt.tzinfo is None or reference_now.tzinfo is None:
+            return {"fresh": False, "age_ms": None, "reason": "missing_timezone", "orders_enabled": False}
+        delta_ms = int(round((reference_now.astimezone(timezone.utc) - q_dt.astimezone(timezone.utc)).total_seconds() * 1000.0))
+        if delta_ms < -self._max_future_skew_ms:
+            return {"fresh": False, "age_ms": delta_ms, "reason": "clock_skew_future", "orders_enabled": False}
+        if delta_ms > self._max_age_ms:
+            return {"fresh": False, "age_ms": delta_ms, "reason": "stale_quote", "orders_enabled": False}
+        return {"fresh": True, "age_ms": max(0, delta_ms), "reason": "ok", "orders_enabled": False}
+
+
+class ReconnectManager:
+    """Gerencia reconexões com backoff exponencial e deduplicação estrita de eventos (sem eventos duplicados)."""
+
+    def __init__(self, base_backoff_s: float = 1.0, max_backoff_s: float = 30.0, dedup_window: int = 10_000) -> None:
+        self._base = float(base_backoff_s)
+        self._max = float(max_backoff_s)
+        self._attempts = 0
+        self._seen_order: deque[str] = deque()
+        self._seen_set: set[str] = set()
+        self._dedup_window = max(100, int(dedup_window))
+
+    def next_backoff_seconds(self) -> float:
+        wait = min(self._max, self._base * (2 ** self._attempts))
+        self._attempts += 1
+        return round(wait, 3)
+
+    def mark_connected(self) -> None:
+        self._attempts = 0
+
+    def accept_event(self, event_key: str) -> bool:
+        """Retorna True se evento é inédito; False se duplicado após reconexão."""
+        if not event_key or event_key in self._seen_set:
+            return False
+        self._seen_set.add(event_key)
+        self._seen_order.append(event_key)
+        while len(self._seen_order) > self._dedup_window:
+            oldest = self._seen_order.popleft()
+            self._seen_set.discard(oldest)
+        return True
+
+    def status(self) -> dict[str, Any]:
+        return {
+            "reconnect_attempts": self._attempts,
+            "dedup_cache_size": len(self._seen_set),
+            "orders_enabled": False,
+        }

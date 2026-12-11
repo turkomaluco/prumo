@@ -162,6 +162,10 @@ def run_unified_backtest(
     max_hold_bars: int = 20,
     initial_capital: float = 10_000.0,
     require_validated_costs: bool = False,
+    force_intraday_flat: bool = False,
+    flat_hhmm: str | None = None,
+    daily_max_loss_brl: float | None = None,
+    max_consecutive_losses_per_day: int | None = None,
 ) -> dict[str, Any]:
     """Backtest determinístico usando a MESMA matemática de custos/slippage do motor ao vivo.
 
@@ -210,6 +214,9 @@ def run_unified_backtest(
     max_dd = 0.0
     i = 0
     n = len(bars)
+    eff_flat_hhmm = flat_hhmm or ("18:10" if spec.symbol == "WIN" else "18:15")
+    daily_pnl_map: dict[str, float] = {}
+    daily_loss_streak: dict[str, int] = {}
 
     while i < n - 1:
         sig = sig_by_idx.get(i)
@@ -223,6 +230,22 @@ def run_unified_backtest(
 
         entry_idx = i + 1
         entry_bar = bars[entry_idx]
+        entry_ts = str(entry_bar.get("timestamp") or "")
+        entry_day = entry_ts[:10] if len(entry_ts) >= 10 else ""
+        entry_hhmm = entry_ts[11:16] if len(entry_ts) >= 16 else ""
+
+        # Proteção intradiária B3: não abrir posição após horário de zeragem compulsória,
+        # nem após daily stop ou trava de sequência de perdas no pregão.
+        if force_intraday_flat and entry_hhmm and entry_hhmm >= eff_flat_hhmm:
+            i += 1
+            continue
+        if daily_max_loss_brl is not None and entry_day and daily_pnl_map.get(entry_day, 0.0) <= -abs(daily_max_loss_brl):
+            i += 1
+            continue
+        if max_consecutive_losses_per_day is not None and entry_day and daily_loss_streak.get(entry_day, 0) >= max_consecutive_losses_per_day:
+            i += 1
+            continue
+
         ref_open = float(entry_bar["open"])
         vol_pct = float(entry_bar.get("volatility_pct", 0.05))
         slip_in = estimate_slippage_points(spread_ticks, vol_pct, spec.tick_size, ref_open)
@@ -238,8 +261,21 @@ def run_unified_backtest(
             continue
 
         exit_idx = min(n - 1, entry_idx + max(1, max_hold_bars) - 1)
+        # Se zeragem compulsória intradiária ativa, limita o horizonte ao próprio pregão e antes de eff_flat_hhmm
+        if force_intraday_flat and entry_day:
+            last_same_day = entry_idx
+            for k in range(entry_idx, exit_idx + 1):
+                kts = str(bars[k].get("timestamp") or "")
+                kday = kts[:10] if len(kts) >= 10 else ""
+                khhmm = kts[11:16] if len(kts) >= 16 else ""
+                if kday and kday != entry_day:
+                    break
+                last_same_day = k
+                if khhmm and khhmm >= eff_flat_hhmm:
+                    break
+            exit_idx = last_same_day
         exit_ref = float(bars[exit_idx]["close"])
-        exit_reason = "timeout"
+        exit_reason = "intraday_flat" if (force_intraday_flat and entry_day and exit_idx < min(n - 1, entry_idx + max(1, max_hold_bars) - 1)) else "timeout"
 
         raw_be_r = sig.get("breakeven_r")
         be_r: float | None = None
@@ -288,6 +324,12 @@ def run_unified_backtest(
         pnl = compute_trade_pnl(spec, side, units, entry_price, exit_price)
 
         equity += pnl["net_pnl"]
+        if entry_day:
+            daily_pnl_map[entry_day] = daily_pnl_map.get(entry_day, 0.0) + pnl["net_pnl"]
+            if pnl["net_pnl"] <= 0.0:
+                daily_loss_streak[entry_day] = daily_loss_streak.get(entry_day, 0) + 1
+            else:
+                daily_loss_streak[entry_day] = 0
         peak = max(peak, equity)
         dd = (peak - equity) / peak if peak > 0 else 0.0
         max_dd = max(max_dd, dd)

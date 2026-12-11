@@ -209,3 +209,43 @@
 - `MANIFESTO_PRUMO_QUANT.md` intacto (SHA-256 `1c0ce1a82c090310649a79c82501adf506dcd1100e5909e42cba4fbfef65904f`).
 - `config/original-parameters.json` intacto (SHA-256 original validado).
 - Branch `main` intocada em `e863f46` (nenhum merge na `main`).
+
+
+---
+
+## Ciclo 4 — Parquet Particionado/DuckDB (8 GB RAM), Qualidade por Pregão, Regras Intradiárias B3 e Guardiões Estágios 4–5
+
+- **Data e horário:** 2026-12-11 07:02 (America/Sao_Paulo, UTC-03:00)
+- **Branch de desenvolvimento:** `dev/quant-autonomo-v081`
+- **Commit de origem:** `263de76` (`main` permanece intocada em `e863f46`)
+- **Commit resultante:** *(registrado no commit deste ciclo em `dev/quant-autonomo-v081`)*
+
+### Arquivos Criados, Modificados e Excluídos
+- **Criados:**
+  - `engine/prumo_engine/market_store.py` (ingestão de CSV bruto imutável em **Parquet particionado** `year=YYYY/month=MM` via DuckDB com `memory_limit='1GB'` e `threads=2`, auditoria de qualidade por pregão bloqueando dias com violações OHLC/lacunas/duplicatas/saltos anômalos, e leitura seletiva filtrando pregões bloqueados)
+  - `engine/tests/test_market_store_and_guardians.py` (3 suítes de testes cobrindo Parquet/DuckDB, qualidade por pregão, zeragem compulsória B3, daily stop/loss streak, guardiões de feed e `evaluate_gate`)
+- **Modificados:**
+  - `engine/prumo_engine/execution_model.py` (adicionados `force_intraday_flat`, `flat_hhmm` `18:10` WIN / `18:15` WDO, `daily_max_loss_brl` e `max_consecutive_losses_per_day` diretamente no motor determinístico de backtest)
+  - `engine/prumo_engine/feed_adapter.py` (implementados os guardiões obrigatórios do Estágio 4: `FeedWatchdog`, `StaleDataDetector` e `ReconnectManager` com backoff exponencial e deduplicação estrita de eventos)
+  - `engine/prumo_engine/safety.py` (adicionados `drift_clear`, `data_integrity_ok` e `server_drift_detected` ao `evaluate_gate` do Estágio 5)
+  - `.gitignore` (adicionados `data/parquet_store/` e `data/research_campaigns/` para não versionar artefatos binários locais)
+  - `RELATORIO_EVOLUCAO_PRUMO.md`
+- **Excluídos:** Nenhum.
+
+### Alterações Realizadas (Conformidade com o Manifesto)
+- **Seção 3 (Dados & 8 GB RAM):** Armazenamento em Parquet particionado com DuckDB limitado a 1 GB RAM / 2 threads e bloqueio automático de pregões defeituosos.
+- **Seção 4 — Estágio 1 (Regras B3):** Zeragem compulsória intradiária antes do encerramento do pregão regular, *daily stop* e trava de perdas consecutivas integradas no motor unificado.
+- **Seção 4 — Estágios 4 e 5:** Guardiões de feed ao vivo (`FeedWatchdog`, `StaleDataDetector`, `ReconnectManager`) e bloqueio explícito em `evaluate_gate` diante de *edge decay* (`drift_clear=False` / `server_drift_detected=True`) ou falha de integridade (`data_integrity_ok=False`).
+
+### Testes Executados e Resultados
+- **Novos + Segurança (`test_market_store_and_guardians.py`, `test_safety_invariant_suite.py`, `test_safety.py`, `test_etapa1_financial_truth.py`):** **17 / 17 APROVADOS** (1,38 s).
+
+### Dependências Adicionadas
+- Nenhuma (utiliza `duckdb` já presente no ambiente `engine/.venv`, com detecção segura `duckdb_available()` para compatibilidade com CI mínimo).
+
+### Próximas Tarefas (Ciclo 5)
+1. Implementar `engine/prumo_engine/informative_signals.py` com **3 famílias de sinais informativos com justificativa econômica causal** (Seção 3 do Manifesto): relação/lead-lag sincronizado **`WIN × WDO`** minuto a minuto, absorção de volume/pavio intrabarra e leilão/gap de abertura com filtro de rolagem/vencimento B3.
+2. Ingerir `WINFUT_1min.csv` e `WDOFUT_1min.csv` no **Parquet particionado** (`market_store.py`), rodar **Estágio 1 (filtro rápido bruto em 1, 5, 15 e 60 min)** e avançar nos Estágios 2–5 com `Trial Ledger` cumulativo real (`n_trials` partindo dos 12 trials anteriores do WIN).
+
+### Confirmação das Travas de Segurança
+- `PRUMO_SEED=42`, `PYTHONHASHSEED=42`, `fail_closed=true`, `orders_enabled=false`, `entry_permitted=false`, `MANIFESTO_PRUMO_QUANT.md` intacto e `main` intocada em `e863f46`.

@@ -18,21 +18,31 @@ class Evidence:
     risk_limits_ok: bool = False
     kill_switch_active: bool = True
     manual_arming_active: bool = False
+    drift_clear: bool = True
+    data_integrity_ok: bool = True
 
 
 FEED_AGE_CEILING_MS = 5_000  # teto do servidor: o chamador não pode declarar uma tolerância maior
 
 
-def evaluate_gate(raw: dict[str, Any], server_kill_switch: bool = False) -> dict[str, Any]:
+def evaluate_gate(
+    raw: dict[str, Any],
+    server_kill_switch: bool = False,
+    server_drift_detected: bool = False,
+) -> dict[str, Any]:
     """Nunca autoriza entrada apenas por score ou saída de IA.
 
     As evidências booleanas ainda são DECLARADAS pelo chamador até existir feed/validação real
-    no servidor; por isso o kill switch persistente e o teto de idade da cotação são do servidor.
+    no servidor; por isso o kill switch persistente, o alerta de drift e o teto de idade são do servidor.
     """
     known = Evidence.__dataclass_fields__
     values = {k: v for k, v in raw.items() if k in known}
     blockers: list[str] = []
-    bool_fields = {"real_market_data", "feed_healthy", "out_of_sample_validated", "calibrated_probability", "positive_net_edge", "costs_validated_for_contract", "risk_limits_ok", "kill_switch_active", "manual_arming_active"}
+    bool_fields = {
+        "real_market_data", "feed_healthy", "out_of_sample_validated", "calibrated_probability",
+        "positive_net_edge", "costs_validated_for_contract", "risk_limits_ok", "kill_switch_active",
+        "manual_arming_active", "drift_clear", "data_integrity_ok",
+    }
     for key in bool_fields:
         if key in values and type(values[key]) is not bool:
             blockers.append(f"Evidência inválida: {key} deve ser booleana")
@@ -68,6 +78,10 @@ def evaluate_gate(raw: dict[str, Any], server_kill_switch: bool = False) -> dict
         blockers.append("Kill switch do servidor ativo")
     if not evidence.manual_arming_active:
         blockers.append("Autorização manual não armada")
+    if not evidence.drift_clear or server_drift_detected:
+        blockers.append("Alerta de edge decay/drift ativo (Page-Hinkley/CUSUM)")
+    if not evidence.data_integrity_ok:
+        blockers.append("Integridade de dados/hash não confirmada")
     return {
         "decision": "AGUARDAR" if blockers else "CANDIDATO_A_ENTRADA",
         "entry_permitted": False,  # O serviço inicial nunca envia ordens.
