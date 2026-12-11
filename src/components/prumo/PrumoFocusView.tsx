@@ -66,7 +66,9 @@ export const PrumoFocusView: React.FC<PrumoFocusProps> = ({
     sessionState === "MONITORING" || sessionState === "IN_POSITION"
   );
 
-  const isLiveExecution = Boolean(ordersEnabled && specValidated);
+  // Trava constitucional do MANIFESTO PRUMO QUANT: a interface NUNCA habilita ordens reais.
+  const isLiveExecution = false;
+  void ordersEnabled;
   const isDailyLocked =
     sessionState === "DAILY_LOCKED" || dailyPnlBrl <= -Math.abs(dailyMaxLossBrl);
 
@@ -121,10 +123,10 @@ export const PrumoFocusView: React.FC<PrumoFocusProps> = ({
           <span className="prumo-pill">{symbol} • 1 Contrato</span>
         </div>
 
-        <div className={`prumo-mode-tag ${isLiveExecution ? "live" : "safe"}`}>
+        <div className="prumo-mode-tag safe">
           {isLiveExecution
-            ? "ORDENS HABILITADAS"
-            : "SIMULAÇÃO / PAPER • ORDERS_ENABLED: FALSE"}
+            ? "SIMULAÇÃO / PAPER • ORDERS_ENABLED: FALSE"
+            : "AGUARDAR • SIMULAÇÃO / PAPER • ORDERS_ENABLED: FALSE"}
         </div>
 
         <div className="prumo-state-chip">{statusBadgeText}</div>

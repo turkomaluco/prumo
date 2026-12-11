@@ -881,3 +881,50 @@
 
 ### Confirmação das Travas de Segurança
 - `PRUMO_SEED=42`, `PYTHONHASHSEED=42`, `fail_closed=true`, `orders_enabled=false`, `entry_permitted=false`, decisão `AGUARDAR` e `main` intocada em `e863f46`.
+
+
+---
+
+## Ciclos 22 & 23 — Barreira Fail-Closed na Rota Principal (`index.tsx`/`PrumoFocusView.tsx`) & Mapa Empírico de Estágio 1 (196.651 Barras Parquet vs. Fricção B3)
+
+- **Data e horário:** 2026-12-11 11:10 (America/Sao_Paulo, UTC-03:00)
+- **Branch de desenvolvimento:** `dev/quant-autonomo-v081`
+- **Commit de origem:** `7643682` (`main` permanece intocada em `e863f46`)
+- **Commit resultante:** *(registrado no commit deste ciclo em `dev/quant-autonomo-v081`)*
+
+### Arquivos Criados, Modificados e Excluídos
+- **Criados:**
+  - `scripts/audit_stage1_signal_landscape_seed42.py`: diagnóstico empírico puro de Estágio 1 (zero p-hacking) medindo autocorrelação `1/5/15/60m`, lead-lag causal `WDO -> WIN`, amplitude por janela intradiária/vencimento e razão `sinal bruto / fricção mínima B3` sobre todas as `196.651` barras limpas no Parquet.
+  - `data/stage1_signal_landscape_20261211_seed42.json`: relatório JSON imutável do diagnóstico.
+- **Modificados:**
+  - `src/routes/index.tsx`: reset fail-closed de `specValidated=false` e `sessionState="IDLE"` quando o motor Python está offline ou `/api/v1/costs/resolve` falha; bloqueio imediato (`OUT_OF_WINDOW`) quando `drift_alert_active === true`.
+  - `src/components/prumo/PrumoFocusView.tsx`: travado `const isLiveExecution = false;` e removida a string `"ORDENS HABILITADAS"`, garantindo constitucionalmente que a UI jamais exiba ou simule liberação de ordens reais.
+  - `src/lib/prumo/governance.test.ts`: adicionado teste automatizado de barreira arquitetural garantindo que `PrumoFocusView.tsx` e `src/routes/index.tsx` nunca habilitam ordens reais.
+  - `RELATORIO_EVOLUCAO_PRUMO.md`.
+- **Excluídos:** Nenhum.
+
+### Mapa Empírico Estágio 1 (`data/stage1_signal_landscape_20261211_seed42.json`)
+| Série / Relação | Horizonte | Correlação `r` | `t-stat` | Viés Dominante | Retorno Bruto Condicional | Razão Bruto / Fricção B3 |
+|---|---:|---:|---:|---|---:|---:|
+| `WIN` (97.204 barras, fricção `13,0 pts`) | `1m` | `-0,01561` | `-4,857` | Mean Reversion (bid-ask bounce) | `+0,552 pts` | `0,042x` |
+| `WIN` | `5m` | `-0,01094` | `-3,379` | Mean Reversion | `+1,083 pts` | `0,083x` |
+| `WIN` | `15m` | `-0,01385` | `-4,201` | Mean Reversion | `+0,480 pts` | `0,037x` |
+| **`WIN`** | **`60m`** | **`+0,04202`** | **`+11,628`** | **Momentum intradiário** | **`+11,559 pts`** | **`0,889x`** |
+| `WDO` (99.447 barras, fricção `1,23 pts`) | `1m` | `-0,05472` | `-17,251` | Mean Reversion (bid-ask bounce) | `+0,124 pts` | `0,101x` |
+| `WDO` | `5m` | `-0,02116` | `-6,614` | Mean Reversion | `+0,097 pts` | `0,079x` |
+| `WDO` | `15m` / `60m` | `+0,0113` / `+0,0071` | `+3,48` / `+1,98` | Momentum fraco | `-0,011` / `+0,093 pts` | `<= 0,076x` |
+| `WDO -> WIN` (Lead-Lag) | `1m / 5m / 15m / 60m` | `-0,0027` a `+0,0144` | `-5,05` a `+4,33` | Sem defasagem líquida útil | `-6,857` a `+0,712 pts` | `<= 0,055x` |
+
+**Conclusão científica objetiva:** Em horizontes `1m`, `5m` e `15m` puramente OHLCV, o retorno bruto condicional fica entre `0,037x` e `0,101x` da fricção mínima B3 (confirmando matematicamente a aplicação do Critério de Desistência da Seção 5 para scalping OHLCV). O único fenômeno estatisticamente expressivo próximo de `1,0x` fricção no dataset atual é o **momentum intradiário de 60 minutos no `WIN`** (`r = +0,04202`, `t = +11,628`, `0,889x` fricção incondicional), que merece um único teste pré-registrado de 5 estágios (Ciclo 24) com `Trial Ledger` cumulativo (`38 -> 42`) para fechar definitivamente a investigação OHLCV com rigor científico.
+
+### Testes Executados e Resultados
+- **TypeScript (`npm run typecheck`):** **APROVADO** (0 erros).
+- **Quant TypeScript (`npm run test:quant`):** **48 / 48 APROVADOS** (38,35 s — inclui novo teste de barreira arquitetural UI).
+- **Frontend Vite (`npm run build`):** **APROVADO** (42,06 s).
+- **Total consolidado de testes automatizados:** **199 / 199 APROVADOS** (151 Python + 48 TypeScript).
+
+### Dependências Adicionadas
+- Nenhuma.
+
+### Confirmação das Travas de Segurança
+- `PRUMO_SEED=42`, `PYTHONHASHSEED=42`, `fail_closed=true`, `orders_enabled=false`, `entry_permitted=false`, decisão `AGUARDAR` e `main` intocada em `e863f46`.

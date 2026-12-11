@@ -134,3 +134,13 @@ test("governança read-only sinaliza drift latch ativo e nunca libera entrada me
   assert.ok(view.blockers.some((b) => b.includes("Seed divergente")));
   assert.ok(view.blockers.some((b) => b.includes("Kill switch ativo")));
 });
+
+test("barreira arquitetural: rota principal e PrumoFocusView nunca habilitam ordens reais", async () => {
+  const { readFileSync } = await import("node:fs");
+  const focusSrc = readFileSync(new URL("../../components/prumo/PrumoFocusView.tsx", import.meta.url), "utf8");
+  const routeSrc = readFileSync(new URL("../../routes/index.tsx", import.meta.url), "utf8");
+  assert.ok(focusSrc.includes("const isLiveExecution = false;"), "PrumoFocusView deve travar isLiveExecution=false");
+  assert.ok(!focusSrc.includes('"ORDENS HABILITADAS"'), "UI nunca deve exibir ORDENS HABILITADAS");
+  assert.ok(routeSrc.includes("ordersEnabled={false}"), "Rota principal deve passar ordersEnabled={false}");
+  assert.ok(routeSrc.includes("st.drift_alert_active === true"), "Rota principal deve reagir ao drift_alert_active");
+});

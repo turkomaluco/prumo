@@ -71,15 +71,19 @@ function Home() {
 
       if (costsRes.status === "fulfilled" && costsRes.value) {
         setSpecValidated(costsRes.value.validated === true);
+      } else {
+        setSpecValidated(false);
       }
 
       if (statusRes.status === "fulfilled" && statusRes.value) {
         const st = statusRes.value as Record<string, unknown>;
-        if (st.kill_switch_active === true) {
+        if (st.kill_switch_active === true || st.drift_alert_active === true) {
           setSessionState("OUT_OF_WINDOW");
         } else if (st.service === "online") {
           setSessionState((prev) => (prev === "IDLE" ? "MONITORING" : prev));
         }
+      } else {
+        setSessionState("IDLE");
       }
 
       if (simRes.status === "fulfilled" && simRes.value) {
@@ -125,6 +129,8 @@ function Home() {
       }
     } catch {
       // Mantém estado seguro e fail-closed caso o motor esteja desligado
+      setSpecValidated(false);
+      setSessionState("IDLE");
     }
   }, []);
 
