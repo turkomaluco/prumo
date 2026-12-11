@@ -214,6 +214,12 @@ export function QuantLab({ capital, riskPct }: Props) {
         </button>
       </div>
 
+      <p className="rounded-xl bg-bg px-3 py-2 text-xs text-muted ring-1 ring-line">
+        Diagnóstico exploratório consultivo na interface: toda validação oficial (5 estágios do Manifesto) e a decisão
+        determinística (<code className="font-mono">evaluate_gate</code>) pertencem exclusivamente ao núcleo Python (
+        <code className="font-mono">AGUARDAR</code> · <code className="font-mono">orders_enabled=false</code>).
+      </p>
+
       {/* Proveniência do Dataset */}
       <div className="flex flex-col gap-2.5 rounded-xl bg-bg p-3 ring-1 ring-line">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -540,7 +546,7 @@ export function QuantLab({ capital, riskPct }: Props) {
               iaEval.passedGate ? "bg-pine-soft text-pine" : "bg-oxide-soft text-oxide"
             }`}
           >
-            {iaEval.passedGate ? "GATE APROVADO" : "GATE REPROVADO"}
+            {iaEval.passedGate ? "DIAGNÓSTICO LOCAL OK (CONSULTIVO)" : "DIAGNÓSTICO REPROVADO"}
           </span>
         </div>
         <dl className="grid grid-cols-2 gap-2 text-xs">
@@ -556,11 +562,11 @@ export function QuantLab({ capital, riskPct }: Props) {
         <dl className="grid grid-cols-2 gap-2 text-xs">
           <MetricBox
             label={`Cabeçote alta (t=${iaEval.up.brierTStat.toFixed(2)})`}
-            value={iaEval.up.passedGate ? "APROVADO" : "reprovado"}
+            value={iaEval.up.passedGate ? "consultivo ok" : "reprovado"}
           />
           <MetricBox
             label={`Cabeçote baixa (t=${iaEval.down.brierTStat.toFixed(2)})`}
-            value={iaEval.down.passedGate ? "APROVADO" : "reprovado"}
+            value={iaEval.down.passedGate ? "consultivo ok" : "reprovado"}
           />
         </dl>
         <p className="text-xs text-pretty text-muted">{iaEval.gateReason}</p>

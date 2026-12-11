@@ -1001,3 +1001,37 @@
 
 ### Confirmação das Travas de Segurança
 - `PRUMO_SEED=42`, `PYTHONHASHSEED=42`, `fail_closed=true`, `orders_enabled=false`, `entry_permitted=false`, decisão `AGUARDAR` e `main` intocada em `e863f46`.
+
+
+---
+
+## Ciclo 28 — Hardening Constitucional da Interface Exploratória (`QuantLab.tsx`) & Verificação Integral Full-Stack (`203 / 203` Testes)
+
+- **Data e horário:** 2026-12-11 11:41 (America/Sao_Paulo, UTC-03:00)
+- **Branch de desenvolvimento:** `dev/quant-autonomo-v081`
+- **Commit de origem:** `c314c0e` (`main` permanece intocada em `e863f46`)
+- **Commit resultante:** *(registrado no commit deste ciclo em `dev/quant-autonomo-v081`)*
+
+### Arquivos Criados, Modificados e Excluídos
+- **Criados:** Nenhum.
+- **Modificados:**
+  - `src/components/prumo/QuantLab.tsx`: adicionado aviso constitucional explícito indicando que o laboratório frontend é exclusivamente diagnóstico exploratório consultivo e que toda validação oficial (5 estágios) e decisão (`evaluate_gate`) pertencem unicamente ao núcleo Python (`AGUARDAR` · `orders_enabled=false`); substituídos os rótulos `"GATE APROVADO"` / `"APROVADO"` da IA local por `"DIAGNÓSTICO LOCAL OK (CONSULTIVO)"` / `"consultivo ok"`.
+  - `src/lib/prumo/governance.test.ts`: ampliado teste de barreira arquitetural exigindo ausência de `"GATE APROVADO"` e presença de `orders_enabled=false` em `QuantLab.tsx`.
+  - `docs/AUDITORIA_CONFORMIDADE_MANIFESTO_2026-12-11.md`: atualizada com `l2_store.py`, `10/10` na `Safety Invariant Suite`, **42 trials WIN + 8 WDO** e **203 / 203** testes aprovados.
+  - `RELATORIO_EVOLUCAO_PRUMO.md`.
+- **Excluídos:** Nenhum.
+
+### Verificação Integral Full-Stack
+- **Python (`pytest -q engine/tests`):** **154 / 154 APROVADOS** (22,95 s) + `compileall` OK.
+- **TypeScript (`npm run typecheck` + `npm run test:quant`):** **49 / 49 APROVADOS** (22,15 s), 0 erros TS.
+- **Frontend Vite (`npm run build`):** **APROVADO**.
+- **Rust Tauri (`cargo check --all-targets`):** **APROVADO** (0 erros, 0 warnings, 3,06 s).
+- **Varredura estática de travas:** `0` ocorrências de `orders_enabled=True` ou `entry_permitted=True` em `engine/prumo_engine/*.py`.
+- **SHA-256 confirmados:** `MANIFESTO_PRUMO_QUANT.md` (`1c0ce1a8...`) e `config/original-parameters.json` (`cefa05f0...`) intactos.
+- **Total consolidado de testes automatizados:** **203 / 203 APROVADOS** (154 Python + 49 TypeScript).
+
+### Dependências Adicionadas
+- Nenhuma.
+
+### Confirmação das Travas de Segurança
+- `PRUMO_SEED=42`, `PYTHONHASHSEED=42`, `fail_closed=true`, `orders_enabled=false`, `entry_permitted=false`, decisão `AGUARDAR`, `WDO` bloqueado (`costs_validated=false`), dados históricos preservados e `main` intocada em `e863f46`.

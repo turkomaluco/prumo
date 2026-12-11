@@ -174,4 +174,7 @@ test("barreira arquitetural: rota principal e PrumoFocusView nunca habilitam ord
   assert.ok(!focusSrc.includes('"ORDENS HABILITADAS"'), "UI nunca deve exibir ORDENS HABILITADAS");
   assert.ok(routeSrc.includes("ordersEnabled={false}"), "Rota principal deve passar ordersEnabled={false}");
   assert.ok(routeSrc.includes("st.drift_alert_active === true"), "Rota principal deve reagir ao drift_alert_active");
+  const quantLabSrc = readFileSync(new URL("../../components/prumo/QuantLab.tsx", import.meta.url), "utf8");
+  assert.ok(!quantLabSrc.includes('"GATE APROVADO"'), "QuantLab nunca deve sugerir aprovação de gate pela UI");
+  assert.ok(quantLabSrc.includes("orders_enabled=false"), "QuantLab deve explicitar orders_enabled=false e autoridade Python");
 });
