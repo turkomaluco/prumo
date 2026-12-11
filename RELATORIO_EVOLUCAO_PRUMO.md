@@ -420,3 +420,50 @@
 
 ### Confirmação das Travas de Segurança
 - `PRUMO_SEED=42`, `PYTHONHASHSEED=42`, `fail_closed=true`, `orders_enabled=false`, `entry_permitted=false`, estado operacional `AGUARDAR` e branch `main` intocada em `e863f46`.
+
+
+---
+
+## Ciclo 9 — Governança Consolidada Somente Leitura (API Python + Painel Tauri + Microestrutura Status + Testes de Não-Bypass)
+
+- **Data e horário:** 2026-12-11 07:18 (America/Sao_Paulo, UTC-03:00)
+- **Branch de desenvolvimento:** `dev/quant-autonomo-v081`
+- **Commit de origem:** `ee0684d` (`main` permanece intocada em `e863f46`)
+- **Commit resultante:** *(registrado no commit deste ciclo em `dev/quant-autonomo-v081`)*
+
+### Arquivos Criados, Modificados e Excluídos
+- **Criados:**
+  - `src/lib/prumo/governance.ts`: função pura `deriveGovernanceViewState` estritamente somente leitura e fail-closed (`decision: "AGUARDAR"`, `entryPermitted: false`, `ordersEnabled: false`), que exibe o estado autoritativo do motor Python e nunca permite aprovação ou contorno pela UI.
+  - `src/lib/prumo/governance.test.ts`: 3 testes automatizados cobrindo motor offline (fail-closed), bloqueio do WDO com fricção B3, e imunidade a payloads adulterados/drift ativo.
+- **Modificados:**
+  - `engine/prumo_engine/server.py`: instanciado `MICROSTRUCTURE = RollingMicrostructureEngine(window_ticks=100)` e expostos os endpoints estritamente somente leitura `GET /api/v1/microstructure/status` e `GET /api/v1/governance/summary` (consolidando travas permanentes, auditoria tarifária B3, qualidade Parquet, Trial Ledger cumulativo, drift latch e guardiões de feed).
+  - `src/lib/engine/client.ts`: adicionados clientes read-only `getMicrostructureStatus()` e `getGovernanceSummary()`.
+  - `src/components/prumo/ProductionOpsPanel.tsx`: integrada a seção **"Governança do Manifesto (Somente Leitura — Autoridade Python)"** exibindo travas `seed=42`, custos B3 (`WIN` vs `WDO BLOQUEADO`), Parquet limpo, Trial Ledger, drift latch e prontidão L2 sem nenhum botão de aprovação ou alteração de risco.
+  - `engine/tests/test_stage4_5_server_integration.py`: adicionadas asserções HTTP para `/api/v1/microstructure/status`, `/api/v1/governance/summary` e rejeição `404` para tentativas `POST`/`PUT` nas rotas somente leitura.
+  - `RELATORIO_EVOLUCAO_PRUMO.md`.
+- **Excluídos:** Nenhum.
+
+### Testes Executados e Resultados
+- **Python (`pytest -q engine/tests`):** **134 / 134 APROVADOS** (21,76 s) + `compileall` OK.
+- **TypeScript (`npm run typecheck`):** **APROVADO** (0 erros).
+- **Quant TypeScript (`npm run test:quant`):** **47 / 47 APROVADOS** (21,65 s — inclui 3 novos testes em `governance.test.ts`).
+- **Frontend Vite (`npm run build`):** **APROVADO** (13,18 s).
+- **Total consolidado de testes automatizados:** **181 / 181 APROVADOS** (134 Python + 47 TypeScript).
+
+### Dependências Adicionadas
+- Nenhuma.
+
+### Experimentos Realizados e Resultados Líquidos
+- Nenhum novo backtest neste ciclo (ciclo de arquitetura/governança somente leitura). Estado operacional permanece **`AGUARDAR`** (`approved=false`, `entry_permitted=false`).
+
+### Riscos Ainda Pendentes
+1. `WDO` permanece bloqueado (`costs_validated = false`) aguardando auditoria tarifária formal.
+2. Ausência de feed L2/Times&Trades real (`ProfitDLL`).
+3. Estágio 2 do Manifesto ainda se beneficia de uma função formal reutilizável de **estabilidade paramétrica (perturbação ±10%/±20%) e concentração de lucro (remoção de outliers)** no núcleo `validation.py`, além da pesquisa pré-registrada sobre fechamento/leilão e efeito de vencimento/rolagem B3.
+
+### Próximas Tarefas (Ciclo 10)
+1. Implementar em `engine/prumo_engine/validation.py` as funções determinísticas do Estágio 2: `evaluate_profit_concentration()` (garante que o lucro líquido não depende de poucos eventos isolados) e `evaluate_parametric_stability()` (garante que perturbações paramétricas não colapsem o resultado líquido), integrando-as à suíte de validação e testes.
+2. Pré-registrar no Trial Ledger (partindo de `n_trials = 28` no WIN e `4` no WDO) e executar pesquisa causal estrutural sobre **fechamento institucional (`16:30-17:55` BRT)** e **efeito de rolagem/vencimento B3 (`NEAR_EXPIRY` vs `REGULAR_DAY`)** usando o Parquet limpo de 1 minuto (173 pregões WIN / 175 WDO), aplicando o filtro rápido do Estágio 1 (`1/5/15/60m`) antes de qualquer backtest.
+
+### Confirmação das Travas de Segurança
+- `PRUMO_SEED=42`, `PYTHONHASHSEED=42`, `fail_closed=true`, `orders_enabled=false`, `entry_permitted=false`, `MANIFESTO_PRUMO_QUANT.md` intacto e branch `main` intocada em `e863f46`.

@@ -1,0 +1,136 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { deriveGovernanceViewState, type GovernanceSummary } from "./governance.ts";
+
+function makeValidSummary(overrides: Partial<GovernanceSummary> = {}): GovernanceSummary {
+  return {
+    authority: "python_only",
+    safety_locks: {
+      seed: 42,
+      fail_closed: true,
+      orders_enabled: false,
+      entry_permitted: false,
+      default_decision: "AGUARDAR",
+      kill_switch_active: false,
+      parameter_integrity_ok: true,
+    },
+    b3_cost_audit: {
+      all_contract_specs_match_official_b3: true,
+      wdo_audit_pending: true,
+      broker_matrix: [
+        {
+          broker: "inter",
+          symbol: "WIN",
+          validated: true,
+          fail_closed: false,
+          orders_enabled_allowed: false,
+          per_side_fee_brl: 0.3,
+          round_turn_fee_brl: 0.6,
+          min_round_turn_friction_1tick_each_side_brl: 2.6,
+          breakeven_points_per_trade: 13.0,
+          margin_per_contract_brl: 100.0,
+        },
+        {
+          broker: "inter",
+          symbol: "WDO",
+          validated: false,
+          fail_closed: true,
+          orders_enabled_allowed: false,
+          per_side_fee_brl: 1.15,
+          round_turn_fee_brl: 2.3,
+          min_round_turn_friction_1tick_each_side_brl: 12.3,
+          breakeven_points_per_trade: 1.23,
+          margin_per_contract_brl: 150.0,
+        },
+      ],
+      orders_enabled: false,
+      fail_closed: true,
+    },
+    data_quality: {
+      manifests: {
+        WIN: { clean_sessions_count: 173, blocked_sessions_count: 5, total_sessions: 178 },
+        WDO: { clean_sessions_count: 175, blocked_sessions_count: 1, total_sessions: 176 },
+      },
+      orders_enabled: false,
+    },
+    research_ledger: {
+      hypotheses_count: 8,
+      trials_recorded_count: 32,
+      cumulative_n_trials_win: 28,
+      cumulative_n_trials_wdo: 4,
+      approved_for_paper_count: 0,
+      approved_for_live_count: 0,
+    },
+    drift_latch: {
+      active: false,
+      drift_clear: true,
+      alerts: [],
+      updated_at: null,
+    },
+    feed_guardians: {
+      active_adapter: "none",
+      watchdog: { healthy: false, reason: "no_heartbeat_received" },
+    },
+    microstructure: {
+      engine_ready: true,
+      window_ticks: 100,
+      active_adapter: "none",
+      live_l2_feed_active: false,
+      default_signal: "AGUARDAR",
+      entry_permitted: false,
+      orders_enabled: false,
+    },
+    orders_enabled: false,
+    entry_permitted: false,
+    ...overrides,
+  };
+}
+
+test("governança read-only falha fechado (AGUARDAR) quando motor Python está offline", () => {
+  const view = deriveGovernanceViewState(null);
+  assert.equal(view.decision, "AGUARDAR");
+  assert.equal(view.entryPermitted, false);
+  assert.equal(view.ordersEnabled, false);
+  assert.equal(view.locksHealthy, false);
+  assert.equal(view.wdoBlocked, true);
+  assert.ok(view.blockers.some((b) => b.includes("fail-closed")));
+});
+
+test("governança read-only destaca WDO bloqueado e fricção mínima B3 mantendo AGUARDAR", () => {
+  const view = deriveGovernanceViewState(makeValidSummary());
+  assert.equal(view.decision, "AGUARDAR");
+  assert.equal(view.entryPermitted, false);
+  assert.equal(view.ordersEnabled, false);
+  assert.equal(view.locksHealthy, true);
+  assert.equal(view.wdoBlocked, true);
+  assert.equal(view.driftAlertActive, false);
+  assert.equal(view.winInterFrictionPts, 13.0);
+  assert.equal(view.wdoInterFrictionPts, 1.23);
+  assert.ok(view.blockers.some((b) => b.includes("WDO bloqueado")));
+});
+
+test("governança read-only sinaliza drift latch ativo e nunca libera entrada mesmo com payload adulterado", () => {
+  const tampered = makeValidSummary({
+    orders_enabled: true,
+    entry_permitted: true,
+    drift_latch: { active: true, drift_clear: false, alerts: ["CUSUM_EDGE_DECAY"], updated_at: "2026-12-11T10:00:00Z" },
+    safety_locks: {
+      seed: 99,
+      fail_closed: false,
+      orders_enabled: true,
+      entry_permitted: true,
+      default_decision: "OPERAR",
+      kill_switch_active: true,
+      parameter_integrity_ok: false,
+    },
+  });
+  const view = deriveGovernanceViewState(tampered);
+  assert.equal(view.decision, "AGUARDAR");
+  assert.equal(view.entryPermitted, false);
+  assert.equal(view.ordersEnabled, false);
+  assert.equal(view.locksHealthy, false);
+  assert.equal(view.driftAlertActive, true);
+  assert.ok(view.blockers.some((b) => b.includes("Edge decay ativo")));
+  assert.ok(view.blockers.some((b) => b.includes("Seed divergente")));
+  assert.ok(view.blockers.some((b) => b.includes("Kill switch ativo")));
+});

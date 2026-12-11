@@ -29,10 +29,12 @@ from .forward_journal import (
 )
 from .intelligence_calendar import calendar_status, initialize_calendar_storage, list_events, refresh_bcb_calendar
 from .macro_bcb import initialize_macro_storage, list_macro_surprises, record_macro_surprise
+from .microstructure import RollingMicrostructureEngine
 from .news import initialize_news_storage, is_refreshing, list_news, news_status, refresh_in_background, start_autorefresh, stop_autorefresh
 from .order_lifecycle import OrderStateMachine
 from .parameter_guard import verify_snapshot
 from .research_ledger import (
+    cumulative_trial_count,
     initialize_research_ledger_storage,
     list_hypotheses,
     list_trials,
@@ -75,6 +77,7 @@ _OPEN_LOCK = threading.Lock()
 ORDERS = OrderStateMachine()
 FEED_WATCHDOG = FeedWatchdog(max_silence_ms=5_000)
 RECONNECT_GUARD = ReconnectManager()
+MICROSTRUCTURE = RollingMicrostructureEngine(window_ticks=100)
 DRIFT_ALERT_KEY = "sequential_drift_alert_v1"
 
 
@@ -117,6 +120,74 @@ def _data_quality_manifests() -> dict:
         else:
             manifests[sym] = {"available": False}
     return {"store_root": str(pq_root), "manifests": manifests, "orders_enabled": False}
+
+
+def _microstructure_status() -> dict:
+    feed = feed_status()
+    active_adapter = str(feed.get("active_adapter", "none"))
+    l2_ready = active_adapter not in {"", "none", "not_configured"}
+    return {
+        "engine_ready": True,
+        "window_ticks": 100,
+        "active_adapter": active_adapter,
+        "live_l2_feed_active": l2_ready,
+        "default_signal": "AGUARDAR",
+        "symbols": {
+            "WIN": MICROSTRUCTURE.flow_snapshot("WIN"),
+            "WDO": MICROSTRUCTURE.flow_snapshot("WDO"),
+        },
+        "entry_permitted": False,
+        "orders_enabled": False,
+        "fail_closed": True,
+    }
+
+
+def _governance_summary() -> dict:
+    import time as _time
+
+    now_ms = int(_time.monotonic() * 1000)
+    cost_audit = audit_b3_cost_catalog(CONFIG_DIR)
+    quality = _data_quality_manifests()
+    drift = _drift_alert_state()
+    hyps = list_hypotheses(limit=500)
+    trials = list_trials(limit=500)
+    approved_for_paper = sum(1 for t in trials.get("items", []) if t.get("approved_for_paper") is True)
+    feed = feed_status()
+    watchdog = FEED_WATCHDOG.check(now_ms)
+    return {
+        "authority": "python_only",
+        "safety_locks": {
+            "seed": 42,
+            "fail_closed": True,
+            "orders_enabled": False,
+            "entry_permitted": False,
+            "default_decision": "AGUARDAR",
+            "kill_switch_active": kill_switch_active(),
+            "parameter_integrity_ok": bool(PARAMETER_INTEGRITY.get("ok")),
+        },
+        "b3_cost_audit": cost_audit,
+        "data_quality": quality,
+        "research_ledger": {
+            "hypotheses_count": int(hyps.get("count", 0)),
+            "trials_recorded_count": int(trials.get("count", 0)),
+            "cumulative_n_trials_win": cumulative_trial_count("WIN"),
+            "cumulative_n_trials_wdo": cumulative_trial_count("WDO"),
+            "approved_for_paper_count": approved_for_paper,
+            "approved_for_live_count": 0,
+        },
+        "drift_latch": {
+            **drift,
+            "drift_clear": not drift["active"],
+        },
+        "feed_guardians": {
+            "active_adapter": feed.get("active_adapter", "none"),
+            "watchdog": watchdog,
+            "reconnect_guard": RECONNECT_GUARD.status(),
+        },
+        "microstructure": _microstructure_status(),
+        "orders_enabled": False,
+        "entry_permitted": False,
+    }
 
 
 def _ensure_runtime_initialized() -> None:
@@ -244,6 +315,10 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(200, _data_quality_manifests())
             elif path in {"/api/v1/monitoring/drift/status", "/api/v1/monitoring/drift/status/"}:
                 self._send(200, {**_drift_alert_state(), "orders_enabled": False})
+            elif path in {"/api/v1/microstructure/status", "/api/v1/microstructure/status/"}:
+                self._send(200, _microstructure_status())
+            elif path in {"/api/v1/governance/summary", "/api/v1/governance/summary/"}:
+                self._send(200, _governance_summary())
             elif path == "/api/v1/system/status":
                 ai = ai_status()
                 ai_state = "enabled" if ai["enabled"] else ("configured" if ai["configured"] else "not_configured")

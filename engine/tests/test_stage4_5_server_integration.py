@@ -120,6 +120,36 @@ def test_http_drift_latch_blocks_gate_and_audit_endpoints_fail_closed(
 
         st_ok_reset, reset_res = _req(f"{base}/api/v1/monitoring/drift/reset", token, method="POST", payload={"confirm": True})
         assert st_ok_reset == 200 and reset_res["active"] is False and reset_res["orders_enabled"] is False
+
+        # 7. Microestrutura L2 e Governança Consolidada (estritamente somente leitura)
+        st_ms, ms = _req(f"{base}/api/v1/microstructure/status", token)
+        assert st_ms == 200
+        assert ms["engine_ready"] is True
+        assert ms["default_signal"] == "AGUARDAR"
+        assert ms["entry_permitted"] is False
+        assert ms["orders_enabled"] is False
+        assert ms["fail_closed"] is True
+        assert "WIN" in ms["symbols"] and "WDO" in ms["symbols"]
+
+        st_gov, gov = _req(f"{base}/api/v1/governance/summary", token)
+        assert st_gov == 200
+        assert gov["authority"] == "python_only"
+        assert gov["safety_locks"]["seed"] == 42
+        assert gov["safety_locks"]["fail_closed"] is True
+        assert gov["safety_locks"]["orders_enabled"] is False
+        assert gov["safety_locks"]["entry_permitted"] is False
+        assert gov["safety_locks"]["default_decision"] == "AGUARDAR"
+        assert gov["b3_cost_audit"]["wdo_audit_pending"] is True
+        assert gov["research_ledger"]["approved_for_live_count"] == 0
+        assert gov["drift_latch"]["drift_clear"] is True
+        assert gov["orders_enabled"] is False
+        assert gov["entry_permitted"] is False
+
+        # 8. Rotas de governança e microestrutura são somente leitura (POST/PUT rejeitados com 404)
+        for ro_path in ("/api/v1/governance/summary", "/api/v1/microstructure/status"):
+            st_post, _ = _req(f"{base}{ro_path}", token, method="POST", payload={"orders_enabled": True})
+            st_put, _ = _req(f"{base}{ro_path}", token, method="PUT", payload={"entry_permitted": True})
+            assert st_post == 404 and st_put == 404
     finally:
         httpd.shutdown()
         httpd.server_close()

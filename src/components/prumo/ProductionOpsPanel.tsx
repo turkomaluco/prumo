@@ -5,11 +5,13 @@ import {
   engineRequest,
   getConditionalReactions,
   getFeedStatus,
+  getGovernanceSummary,
   getLatencyTelemetry,
   getOrderLifecycleStatus,
   runHotpathBenchmark,
   runValidationSuite,
 } from "@/lib/engine/client";
+import { deriveGovernanceViewState, type GovernanceSummary } from "@/lib/prumo/governance";
 
 type LatencyStage = {
   count: number;
@@ -81,24 +83,28 @@ export function ProductionOpsPanel({ oosReturns, nTrials = 4 }: Props) {
   const [reactions, setReactions] = useState<ReactionSummary | null>(null);
   const [reactionInst, setReactionInst] = useState<"WIN" | "WDO">("WIN");
   const [serverVal, setServerVal] = useState<ValidationResult | null>(null);
+  const [governance, setGovernance] = useState<GovernanceSummary | null>(null);
 
   const refreshAll = useCallback(async () => {
     setBusy(true);
     try {
-      const [ord, lat, feed, jr, reac] = await Promise.all([
+      const [ord, lat, feed, jr, reac, gov] = await Promise.all([
         getOrderLifecycleStatus() as Promise<OrderStatus>,
         getLatencyTelemetry() as Promise<{ stages?: Record<string, LatencyStage> }>,
         getFeedStatus() as Promise<{ active_adapter?: string }>,
         engineRequest<{ items: JournalItem[] }>("/api/v1/journal/decisions?limit=8"),
         getConditionalReactions(reactionInst) as Promise<ReactionSummary>,
+        (getGovernanceSummary() as Promise<GovernanceSummary>).catch(() => null),
       ]);
       setOrderStatus(ord);
       setStages(lat.stages ?? {});
       setFeedAdapter(feed.active_adapter ?? "none");
       setJournal(jr.items ?? []);
       setReactions(reac);
+      setGovernance(gov);
       setOffline(false);
     } catch {
+      setGovernance(null);
       setOffline(true);
     } finally {
       setBusy(false);
@@ -157,6 +163,10 @@ export function ProductionOpsPanel({ oosReturns, nTrials = 4 }: Props) {
       setBusy(false);
     }
   };
+
+  const govView = deriveGovernanceViewState(governance);
+  const winManifest = governance?.data_quality?.manifests?.WIN;
+  const wdoManifest = governance?.data_quality?.manifests?.WDO;
 
   return (
     <section aria-label="Governança, Telemetria e Operação do Motor" className="space-y-4 rounded-2xl bg-surface p-4 ring-1 ring-line">
@@ -315,6 +325,75 @@ export function ProductionOpsPanel({ oosReturns, nTrials = 4 }: Props) {
               : "sem amostra"}
           </p>
         </div>
+      </div>
+
+      <div className="rounded-xl bg-bg p-3 ring-1 ring-line/70">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+          <span className="font-medium text-ink">
+            Governança do Manifesto (Somente Leitura — Autoridade Python)
+          </span>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="rounded bg-ink px-2 py-0.5 text-[10px] font-semibold text-bg">
+              DECISÃO: {govView.decision}
+            </span>
+            <span
+              className={`rounded px-2 py-0.5 text-[10px] font-semibold ${
+                govView.locksHealthy ? "bg-pine text-bg" : "bg-oxide text-bg"
+              }`}
+            >
+              {govView.locksHealthy ? "TRAVAS SEED=42 OK" : "FAIL-CLOSED ATIVO"}
+            </span>
+            <span
+              className={`rounded px-2 py-0.5 text-[10px] font-semibold ${
+                govView.driftAlertActive ? "bg-oxide text-bg" : "bg-pine text-bg"
+              }`}
+            >
+              {govView.driftAlertActive ? "DRIFT ALERT" : "DRIFT CLEAR"}
+            </span>
+          </div>
+        </div>
+        <dl className="mt-2 grid grid-cols-2 gap-2 text-xs tabular-nums md:grid-cols-4">
+          <div>
+            <dt className="text-[11px] text-muted">Custos B3 (Inter 1-tick)</dt>
+            <dd className="font-medium text-ink">
+              WIN {govView.winInterFrictionPts != null ? `${govView.winInterFrictionPts} pts` : "—"} · WDO{" "}
+              {govView.wdoBlocked ? "BLOQUEADO" : `${govView.wdoInterFrictionPts ?? "—"} pts`}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-[11px] text-muted">Parquet Limpo (WIN / WDO)</dt>
+            <dd className="font-medium text-ink">
+              {winManifest?.clean_sessions_count != null
+                ? `${winManifest.clean_sessions_count}/${winManifest.total_sessions} (${winManifest.blocked_sessions_count ?? 0} blq)`
+                : "—"}{" "}
+              ·{" "}
+              {wdoManifest?.clean_sessions_count != null
+                ? `${wdoManifest.clean_sessions_count}/${wdoManifest.total_sessions}`
+                : "—"}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-[11px] text-muted">Trial Ledger (WIN / WDO)</dt>
+            <dd className="font-medium text-ink">
+              {governance
+                ? `${governance.research_ledger.cumulative_n_trials_win} / ${governance.research_ledger.cumulative_n_trials_wdo} trials (${governance.research_ledger.hypotheses_count} hip.)`
+                : "—"}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-[11px] text-muted">Microestrutura L2</dt>
+            <dd className="font-medium text-ink">
+              {governance?.microstructure?.live_l2_feed_active
+                ? `ATIVA (${governance.microstructure.active_adapter})`
+                : "PRONTA · AGUARDANDO FEED"}
+            </dd>
+          </div>
+        </dl>
+        {govView.blockers.length > 0 && (
+          <p className="mt-2 text-[11px] text-muted">
+            Guardas ativos: {govView.blockers.join(" · ")}
+          </p>
+        )}
       </div>
 
       {serverVal && (

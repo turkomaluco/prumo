@@ -108,3 +108,5 @@ export const getResearchHypotheses = (symbol?: "WIN" | "WDO") =>
 export const getResearchLedger = (symbol?: "WIN" | "WDO", limit = 50) =>
   engineRequest(`/api/v1/research/ledger?limit=${limit}${symbol ? `&symbol=${symbol}` : ""}`);
 export const getDriftStatus = () => engineRequest("/api/v1/monitoring/drift/status");
+export const getMicrostructureStatus = () => engineRequest("/api/v1/microstructure/status");
+export const getGovernanceSummary = () => engineRequest("/api/v1/governance/summary");
