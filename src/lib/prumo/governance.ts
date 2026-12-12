@@ -168,3 +168,23 @@ export function deriveGovernanceViewState(summary: GovernanceSummary | null | un
     wdoInterFrictionPts: wdoInter ? wdoInter.breakeven_points_per_trade : null,
   };
 }
+
+/**
+ * Barreira de runtime v3.1 (Seções 3 e 13): impede categoricamente a execução de módulos
+ * quantitativos legados TypeScript no navegador, WebView Tauri ou WebWorker.
+ * Apenas testes unitários offline em Node.js (regressão de snapshot histórico) podem acessá-los.
+ */
+export function assertNotBrowserFrontend(operation: string): void {
+  const g = globalThis as Record<string, unknown>;
+  const inBrowserOrTauri =
+    typeof g.window !== "undefined" ||
+    typeof g.document !== "undefined" ||
+    typeof g.__TAURI__ !== "undefined" ||
+    typeof g.__TAURI_INTERNALS__ !== "undefined" ||
+    typeof g.WorkerGlobalScope !== "undefined";
+  if (inBrowserOrTauri) {
+    throw new Error(
+      `BLOQUEADO pelo Manifesto v3.1: cálculo quantitativo paralelo (${operation}) proibido no frontend Tauri/navegador; use exclusivamente o núcleo Python (engine/prumo_engine/).`,
+    );
+  }
+}

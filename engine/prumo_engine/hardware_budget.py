@@ -18,9 +18,17 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterator
 
-MAX_RAM_GB_PER_PROCESS: float = 2.5
-MAX_WORKERS: int = 2
-DUCKDB_MEMORY_LIMIT: str = "1GB"
+from .policy_loader import load_validation_thresholds
+
+
+def _load_hardware_policy() -> dict[str, Any]:
+    return load_validation_thresholds()["hardware_budget"]
+
+
+_INITIAL_HB = _load_hardware_policy()
+MAX_RAM_GB_PER_PROCESS: float = float(_INITIAL_HB["max_ram_gb_per_process"])
+MAX_WORKERS: int = int(_INITIAL_HB["max_workers"])
+DUCKDB_MEMORY_LIMIT: str = str(_INITIAL_HB["duckdb_memory_limit"])
 
 
 class _PROCESS_MEMORY_COUNTERS(ctypes.Structure):
@@ -73,9 +81,10 @@ def get_process_rss_mb() -> float:
     return 0.0
 
 
-def clamp_workers(requested_workers: int | None, *, max_workers: int = MAX_WORKERS) -> int:
-    """Garante paralelismo estritamente limitado ao teto v3.1 (`1 <= workers <= 2`)."""
-    hard_cap = min(MAX_WORKERS, max(1, int(max_workers)))
+def clamp_workers(requested_workers: int | None, *, max_workers: int | None = None) -> int:
+    """Garante paralelismo estritamente limitado ao teto v3.1 lido em runtime do YAML (`1 <= workers <= max_workers`)."""
+    policy_cap = int(_load_hardware_policy()["max_workers"])
+    hard_cap = min(policy_cap, max(1, int(max_workers))) if max_workers is not None else policy_cap
     if requested_workers is None:
         return hard_cap
     if isinstance(requested_workers, bool) or not isinstance(requested_workers, int):
@@ -87,12 +96,13 @@ def clamp_workers(requested_workers: int | None, *, max_workers: int = MAX_WORKE
 
 def enforce_memory_budget(
     *,
-    max_ram_gb: float = MAX_RAM_GB_PER_PROCESS,
+    max_ram_gb: float | None = None,
     simulated_rss_gb: float | None = None,
     context: str = "quant_process",
 ) -> dict[str, Any]:
-    """Verifica teto de memória (<= 2.5 GB por processo). Falha fechado (`MemoryError`) se excedido."""
-    cap_gb = min(MAX_RAM_GB_PER_PROCESS, float(max_ram_gb))
+    """Verifica teto de memória lido em runtime do YAML (<= 2.5 GB). Falha fechado (`MemoryError`) se excedido."""
+    policy_cap = float(_load_hardware_policy()["max_ram_gb_per_process"])
+    cap_gb = min(policy_cap, float(max_ram_gb)) if max_ram_gb is not None else policy_cap
     if cap_gb <= 0.0:
         raise ValueError("max_ram_gb deve ser positivo")
 

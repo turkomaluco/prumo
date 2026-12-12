@@ -115,6 +115,7 @@ def evaluate_execution_drift(
     baseline: dict[str, Any],
     observed_trades: list[dict[str, Any]],
     min_sample: int = 15,
+    strategy_id: str | None = None,
 ) -> dict[str, Any]:
     """Compara trades recentes (paper/live) contra métricas aprovadas na validação OOS.
 
@@ -149,6 +150,9 @@ def evaluate_execution_drift(
     if len(pnls) < min_sample:
         return {
             "status": "INSUFFICIENT_SAMPLE",
+            "stability_state": "ALERTA" if len(pnls) > 0 else "NORMAL",
+            "auto_suspend": False,
+            "revalidation_required": False,
             "drift_detected": False,
             "sample_size": len(pnls),
             "min_sample": min_sample,
@@ -204,11 +208,26 @@ def evaluate_execution_drift(
         stability_state = "NORMAL"
 
     auto_suspend = stability_state == "SUSPENSO"
+    lifecycle_transition: dict[str, Any] | None = None
+    if auto_suspend and strategy_id:
+        from .strategy_lifecycle import get_current_strategy_state, transition_strategy_state
+
+        cur_state = get_current_strategy_state(strategy_id)
+        if cur_state in {"APPROVED_RESEARCH", "PAPER_TRADING", "MONITORING", "DEGRADED"}:
+            lifecycle_transition = transition_strategy_state(
+                strategy_id,
+                "SUSPENDED",
+                reason="Suspensão automática pelo Drift Monitor (estado SUSPENSO): " + "; ".join(alerts[:3]),
+                actor="drift_monitor",
+                metadata={"stability_state": stability_state, "alerts": alerts},
+            )
+
     return {
         "status": "DRIFT_ALERT" if drift else "NOMINAL",
         "stability_state": stability_state,
         "auto_suspend": auto_suspend,
         "revalidation_required": auto_suspend,
+        "lifecycle_transition": lifecycle_transition,
         "drift_detected": drift,
         "sample_size": len(pnls),
         "observed": {

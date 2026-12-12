@@ -187,6 +187,27 @@ test("barreira arquitetural: rota principal e PrumoFocusView nunca habilitam ord
   const deskSrc = readFileSync(new URL("../../components/prumo/Desk.tsx", import.meta.url), "utf8");
   assert.ok(!deskSrc.includes("seed: 20261129"), "Desk nunca deve usar seed diferente de 42");
   assert.ok(!deskSrc.includes("monteCarlo("), "Manifesto v3.1: Desk não pode executar Monte Carlo paralelo no navegador");
+  assert.ok(!deskSrc.includes("analyze("), "Manifesto v3.1: Desk não pode executar analyze() paralelo no navegador");
+  assert.ok(!deskSrc.includes("scanConfluence("), "Manifesto v3.1: Desk não pode executar scanConfluence() paralelo no navegador");
+  const workerSrc = readFileSync(new URL("./validation.worker.ts", import.meta.url), "utf8");
+  assert.ok(!workerSrc.includes("runWalkForwardValidation"), "Manifesto v3.1: validation.worker.ts deve estar desativado");
+});
+
+test("barreira runtime v3.1: módulos quantitativos TS bloqueiam execução em ambiente navegador/Tauri", async () => {
+  const { runBacktest, DEFAULT_STRATEGY_PARAMS } = await import("./backtest.ts");
+  const { runWalkForwardValidation } = await import("./validation.ts");
+  const { trainAndEvaluatePatternModel } = await import("./ml.ts");
+  const { buildSampleB3Dataset } = await import("./data.ts");
+  const ds = buildSampleB3Dataset("GUARD_TEST", 120);
+  const g = globalThis as Record<string, unknown>;
+  g.__TAURI__ = {};
+  try {
+    assert.throws(() => runBacktest(ds, { initialCapital: 10_000, riskPct: 1, params: DEFAULT_STRATEGY_PARAMS }), /BLOQUEADO pelo Manifesto v3\.1/);
+    assert.throws(() => runWalkForwardValidation(ds, "trend_pullback", { folds: 2, permutations: 5 }), /BLOQUEADO pelo Manifesto v3\.1/);
+    assert.throws(() => trainAndEvaluatePatternModel(ds.bars, 5, 0.7), /BLOQUEADO pelo Manifesto v3\.1/);
+  } finally {
+    delete g.__TAURI__;
+  }
 });
 
 test("alinhamento Manifesto: MIN_DSR_PROBABILITY >= 0.95, seed=42 padrão e relatório consultivo explícito", async () => {

@@ -1686,3 +1686,34 @@
   - `config/params.yaml`: `141df5914573b8a59fc25ab53939c6d62334aec96a5863736d2648e0336b6a2c`
   - `config/original-parameters.json`: `cefa05f0642ab996f7d63be6ad1e133434126abeb197a189f7fd990a326e07fe`
 - **Travas de segurança confirmadas:** `PRUMO_SEED=42`, `PYTHONHASHSEED=42`, `FAIL_CLOSED=True`, `ORDERS_ENABLED=False`, `entry_permitted=False`, `WDO.costs_validated=False`, decisão padrão `AGUARDAR`, `main` intacta em `e863f46`.
+
+
+---
+
+## Ciclo 52 — Fechamento Integral dos 6 Pontos PARCIAL da Auditoria v3.1 (100% Conformidade)
+- **Data/Horário:** 2026-12-12 13:33 BRT
+- **Commit de origem:** `8b8d2b9` (`dev/quant-autonomo-v081`; `main` intacta em `e863f46`)
+- **Arquivos criados:**
+  - `engine/prumo_engine/policy_loader.py` — carregador fail-closed em runtime (zero dependências externas, compatível com sidecar PyInstaller `_MEIPASS`) de `governance/policies/validation_thresholds.yaml`, bloqueando com `RuntimeError` arquivo ausente, corrompido ou qualquer afrouxamento dos pisos/tetos congelados v3.1.
+  - `engine/tests/test_v31_audit_closure.py` — 6 testes integrados/negativos validando todos os 6 fechamentos deste ciclo.
+- **Arquivos modificados:**
+  - `engine/prumo_engine/validation.py` — leitura em runtime de `validation_thresholds.yaml` via `policy_loader`, `evaluate_profit_concentration` travado explicitamente em **top-5 trades (`top_k=5`) <= 50%**, e `full_validation_suite` estritamente **fail-closed** quando `returns_matrix` (PBO <= 0,10), `neighbor_net_pnls` (estabilidade 5%) ou `cost_stress_25pct_profitable` (+25% custos/slippage) forem omitidos (`None`).
+  - `engine/prumo_engine/hardware_budget.py` — leitura em runtime de `max_ram_gb_per_process` (`2.5`) e `max_workers` (`2`) diretamente de `validation_thresholds.yaml`.
+  - `engine/prumo_engine/safety.py` e `engine/prumo_engine/server.py` — revalidação contínua de `assert_runtime_safety_locks()` em `evaluate_gate` e `Handler._guard` (retornando HTTP 409 `safety_lock_violation` + `BLOQUEADO` se qualquer trava mudar após o boot); conexão de `strategy_lifecycle.py` via `GET /api/v1/strategies/lifecycle`, `POST /api/v1/strategies/lifecycle/transition` e veto automático em `POST /api/v1/decision/evaluate` por `strategy_id`; conexão de `enforce_memory_budget()` e `WORKLOAD_GUARD.acquire("heavy_research")` em `/api/v1/backtest/run`, `/api/v1/validation/evaluate` e `/api/v1/research/cycle`.
+  - `engine/prumo_engine/strategy_lifecycle.py` — adição de triggers SQLite `BEFORE UPDATE` e `BEFORE DELETE` na tabela `strategy_lifecycle_transitions` garantindo imutabilidade física.
+  - `engine/prumo_engine/research_ledger.py` — exigência do padrão canônico `HYP-<MERCADO>-<FAMILIA>-<NNN>-v<X>` e coerência de mercado em `register_hypothesis()` (mantendo leitura compatível com registros históricos antigos).
+  - `engine/prumo_engine/batch_research.py` — envio de `cost_stress_25pct_profitable` ao `full_validation_suite`.
+  - `engine/prumo_engine/drift_monitor.py` — inclusão de `stability_state` no retorno secundário de `INSUFFICIENT_SAMPLE` e transição automática `SUSPENSO -> SUSPENDED` em `strategy_lifecycle.py` quando `strategy_id` é informado.
+  - `engine/prumo_engine/risk_controls.py` e `engine/prumo_engine/controls.py` — inclusão de limites de correlação máxima (`max_strategy_correlation`, padrão `0.70`) e estratégias simultâneas (`max_concurrent_strategies`, padrão `3`) ligados ao gate operacional de risco.
+  - `src/components/prumo/Desk.tsx` — remoção de `analyze()` e `scanConfluence()`; convertido em console somente leitura exibindo gráfico/eventos do motor Python e `QuantLab`.
+  - `src/lib/prumo/governance.ts`, `backtest.ts`, `validation.ts`, `ml.ts`, `validation.worker.ts`, `governance.test.ts` — desativação total de `validation.worker.ts`, barreira de runtime `assertNotBrowserFrontend()` bloqueando execução em navegador/Tauri/WebWorker e testes automatizados das barreiras.
+  - `engine/tests/test_research_ledger_and_regimes.py` — atualização dos fixtures de teste para IDs canônicos `HYP-WIN-ORB15-001-v1` / `HYP-WIN-ORB15-002-v1`.
+- **Testes executados (100% PASS):**
+  - `pytest -q engine/tests`: **190 passed, 0 failed**.
+  - `python -m compileall -q engine/prumo_engine scripts`: **PASS**.
+  - `npm run typecheck`: **PASS**.
+  - `npm run test:quant`: **51 / 51 passed**.
+  - `npm run build`: **PASS**.
+  - `cargo check --manifest-path src-tauri/Cargo.toml --all-targets`: **PASS**.
+  - Sidecar recompilado offline + `scripts/smoke_test_sidecar_manifesto.py`: **APROVADO (11/11 rotas do Manifesto OK)**.
+- **Travas de segurança confirmadas:** `PRUMO_SEED=42`, `PYTHONHASHSEED=42`, `FAIL_CLOSED=True`, `ORDERS_ENABLED=False`, `entry_permitted=False`, `WDO.costs_validated=False`, decisão padrão `AGUARDAR`, `main` intacta em `e863f46`.

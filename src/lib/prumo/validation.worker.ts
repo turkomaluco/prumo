@@ -1,19 +1,17 @@
-// Executa o walk-forward (otimização + teste de permutação aninhado) fora da thread da interface.
-import { runWalkForwardValidation } from "./validation.ts";
-import type { WalkForwardOptions } from "./validation.ts";
-import type { MarketDataset, StrategyId } from "./types.ts";
-
-type Request = { dataset: MarketDataset; strategyId: StrategyId; opts: WalkForwardOptions };
+// Desativado permanentemente pelo Manifesto Prumo Quant v3.1 (Seções 3 e 13).
+// Toda validação estatística (DSR, PBO, MinTRL, CPCV, IC 95%, estresse +25%) pertence
+// exclusivamente ao núcleo soberano em Python (`engine/prumo_engine/validation.py`).
 const ctx = self as unknown as {
-  onmessage: ((event: { data: Request }) => void) | null;
+  onmessage: ((event: MessageEvent) => void) | null;
   postMessage: (message: unknown) => void;
 };
 
-ctx.onmessage = (event) => {
-  try {
-    const { dataset, strategyId, opts } = event.data;
-    ctx.postMessage({ ok: true, report: runWalkForwardValidation(dataset, strategyId, opts) });
-  } catch (err) {
-    ctx.postMessage({ ok: false, error: err instanceof Error ? err.message : "Falha na validação Walk-Forward." });
-  }
+ctx.onmessage = () => {
+  ctx.postMessage({
+    ok: false,
+    decision: "BLOQUEADO",
+    orders_enabled: false,
+    error:
+      "BLOQUEADO pelo Manifesto v3.1: validação estatística paralela em WebWorker foi desativada; utilize exclusivamente o núcleo Python.",
+  });
 };

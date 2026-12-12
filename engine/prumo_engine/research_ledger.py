@@ -29,6 +29,7 @@ from typing import Any
 
 from . import __version__ as ENGINE_VERSION
 from .storage import connect, data_dir
+from .strategy_lifecycle import validate_canonical_hypothesis_id
 
 BRT = timezone(timedelta(hours=-3))
 PRUMO_SEED_REQUIRED = 42
@@ -230,7 +231,15 @@ def register_hypothesis(payload: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(bounds, dict) or not bounds:
         raise ValueError("parameter_bounds deve ser objeto não vazio definindo limites a priori")
 
-    hypothesis_id = str(payload.get("hypothesis_id") or f"hyp-{uuid.uuid4().hex[:12]}").strip()
+    raw_hid = str(payload.get("hypothesis_id") or "").strip()
+    if not raw_hid:
+        raise ValueError("hypothesis_id obrigatório no padrão canônico v3.1 (HYP-<MERCADO>-<FAMILIA>-<NNN>-v<X>)")
+    hid_info = validate_canonical_hypothesis_id(raw_hid)
+    if hid_info["market"] != symbol:
+        raise ValueError(
+            f"Mercado do hypothesis_id ({hid_info['market']}) diverge do symbol informado ({symbol})"
+        )
+    hypothesis_id = hid_info["hypothesis_id"]
     canonical = {
         "hypothesis_id": hypothesis_id,
         "symbol": symbol,

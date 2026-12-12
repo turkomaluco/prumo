@@ -17,12 +17,27 @@ class RiskLimits:
     max_quote_age_ms: int | None = None
     max_volatility_pct: float | None = None
     max_position_units: int | None = None
+    max_strategy_correlation: float = 0.70
+    max_concurrent_strategies: int = 3
 
+
+REQUIRED_LIMIT_FIELDS = frozenset({
+    "max_daily_loss_pct",
+    "max_open_risk_pct",
+    "max_trades_per_day",
+    "max_consecutive_losses",
+    "max_spread_ticks",
+    "max_quote_age_ms",
+    "max_volatility_pct",
+    "max_position_units",
+})
 
 NUMERIC_FLOATS = {
-    "max_daily_loss_pct", "max_open_risk_pct", "max_spread_ticks", "max_volatility_pct"
+    "max_daily_loss_pct", "max_open_risk_pct", "max_spread_ticks", "max_volatility_pct", "max_strategy_correlation"
 }
-NUMERIC_INTS = {"max_trades_per_day", "max_consecutive_losses", "max_quote_age_ms", "max_position_units"}
+NUMERIC_INTS = {
+    "max_trades_per_day", "max_consecutive_losses", "max_quote_age_ms", "max_position_units", "max_concurrent_strategies"
+}
 
 
 def _finite_number(value: Any) -> bool:
@@ -43,6 +58,8 @@ def evaluate_operational_risk(raw_limits: dict[str, Any], context: dict[str, Any
         value = limits_input.get(key)
         if value is not None and (not _finite_number(value) or value <= 0):
             errors.append(f"Limite inválido: {key}")
+        elif key == "max_strategy_correlation" and value is not None and value > 1.0:
+            errors.append("Limite inválido: max_strategy_correlation deve ser <= 1.0")
     for key in NUMERIC_INTS:
         value = limits_input.get(key)
         if value is not None and (not isinstance(value, int) or isinstance(value, bool) or value <= 0):
@@ -51,8 +68,7 @@ def evaluate_operational_risk(raw_limits: dict[str, Any], context: dict[str, Any
     if errors:
         blockers.extend(errors)
 
-    required_limits = known
-    missing_limits = sorted(k for k in required_limits if getattr(limits, k) is None)
+    missing_limits = sorted(k for k in REQUIRED_LIMIT_FIELDS if getattr(limits, k) is None)
     if missing_limits:
         blockers.append("Política de risco incompleta: " + ", ".join(missing_limits))
 
@@ -95,6 +111,25 @@ def evaluate_operational_risk(raw_limits: dict[str, Any], context: dict[str, Any
             (clean["proposed_units"] > limits.max_position_units, "Quantidade excede o limite de posição"),
         ]
         blockers.extend(message for failed, message in checks if failed)
+
+    # Controles v3.1 de correlação máxima e estratégias simultâneas (Seção 10)
+    if "active_strategy_correlation" in context and context.get("active_strategy_correlation") is not None:
+        corr_val = context.get("active_strategy_correlation")
+        if not _finite_number(corr_val) or abs(float(corr_val)) > 1.0:
+            blockers.append("Contexto de risco ausente ou inválido: active_strategy_correlation")
+        elif abs(float(corr_val)) > float(limits.max_strategy_correlation):
+            blockers.append(
+                f"Correlação entre estratégias excede o limite ({abs(float(corr_val)):.2f} > {float(limits.max_strategy_correlation):.2f})"
+            )
+
+    if "active_concurrent_strategies" in context and context.get("active_concurrent_strategies") is not None:
+        conc_val = context.get("active_concurrent_strategies")
+        if not isinstance(conc_val, int) or isinstance(conc_val, bool) or conc_val < 0:
+            blockers.append("Contexto de risco ausente ou inválido: active_concurrent_strategies")
+        elif conc_val >= int(limits.max_concurrent_strategies):
+            blockers.append(
+                f"Limite de estratégias simultâneas atingido ({conc_val} >= {int(limits.max_concurrent_strategies)})"
+            )
 
     return {
         "approved": not blockers,

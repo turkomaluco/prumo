@@ -49,7 +49,7 @@ def set_policy(limits: dict[str, Any]) -> dict[str, Any]:
         raise ValueError("; ".join(structural))
     if limits["max_quote_age_ms"] > FEED_AGE_CEILING_MS:
         raise ValueError(f"Limite inválido: max_quote_age_ms excede o teto do servidor ({FEED_AGE_CEILING_MS} ms)")
-    clean = {k: limits[k] for k in RiskLimits.__dataclass_fields__}
+    clean = {k: limits[k] for k in RiskLimits.__dataclass_fields__ if k in limits}
     set_state(POLICY_KEY, clean)
     record_event("risk_policy_set", clean)
     return clean

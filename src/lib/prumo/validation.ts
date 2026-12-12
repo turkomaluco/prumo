@@ -1,4 +1,5 @@
 import { computeMetrics, DEFAULT_COSTS_B3, periodsPerYearFor, runBacktest } from "./backtest.ts";
+import { assertNotBrowserFrontend } from "./governance.ts";
 import { ENGINE_VERSION, sha256Hex } from "./hash.ts";
 import { trainAndEvaluatePatternModel } from "./ml.ts";
 import { mulberry32 } from "./series.ts";
@@ -309,6 +310,7 @@ export function runWalkForwardValidation(
   strategyId: StrategyId,
   opts: WalkForwardOptions = {},
 ): WalkForwardReport {
+  assertNotBrowserFrontend("runWalkForwardValidation");
   const cfg: ResolvedCfg = {
     folds: Math.max(2, Math.min(6, opts.folds ?? 3)),
     initialCapital: opts.initialCapital ?? 10_000,

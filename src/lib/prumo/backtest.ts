@@ -1,4 +1,5 @@
 import { analyze } from "./analyze.ts";
+import { assertNotBrowserFrontend } from "./governance.ts";
 import { ENGINE_VERSION, sha256Hex } from "./hash.ts";
 import { getIndicators } from "./indicators.ts";
 import { predictDirectionalAt } from "./ml.ts";
@@ -300,6 +301,7 @@ export type BacktestOptions = {
 };
 
 export function runBacktest(dataset: MarketDataset, opts: BacktestOptions): BacktestResult {
+  assertNotBrowserFrontend("runBacktest");
   const costs = { ...DEFAULT_COSTS_B3, ...(opts.costs ?? {}) };
   const bars = dataset.bars;
   const ind = getIndicators(bars);

@@ -16,7 +16,7 @@ from prumo_engine import batch_research, execution_model, research_ledger, serve
 
 def _sample_hypothesis(**overrides):
     base = {
-        "hypothesis_id": "hyp-win-orb15-v1",
+        "hypothesis_id": "HYP-WIN-ORB15-001-v1",
         "symbol": "WIN",
         "signal_family": "ORB15_VWAP_VOL_BE1R",
         "timeframe": "5m",
@@ -205,7 +205,7 @@ def test_trial_ledger_enforces_preregistration_cumulative_trials_and_fail_closed
             db.execute("DELETE FROM research_trial_ledger WHERE trial_id=?", (t1["trial_id"],))
 
     # Hash encadeado SHA-256 (Seção 3) e Manifesto de Reprodutibilidade (Seção 1)
-    hyp2 = research_ledger.register_hypothesis({**_sample_hypothesis(), "hypothesis_id": "hyp-chain-2", "timeframe": "15m"})
+    hyp2 = research_ledger.register_hypothesis({**_sample_hypothesis(), "hypothesis_id": "HYP-WIN-ORB15-002-v1", "timeframe": "15m"})
     assert hyp["prev_chain_hash"] == research_ledger.CHAIN_GENESIS
     assert hyp2["prev_chain_hash"] == hyp["chain_hash"]
     assert t1["prev_chain_hash"] == research_ledger.CHAIN_GENESIS

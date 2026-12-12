@@ -101,6 +101,16 @@ def initialize_lifecycle_storage() -> None:
             );
             CREATE INDEX IF NOT EXISTS idx_lifecycle_strategy
               ON strategy_lifecycle_transitions(strategy_id, transition_id);
+            CREATE TRIGGER IF NOT EXISTS trg_strategy_lifecycle_no_update
+            BEFORE UPDATE ON strategy_lifecycle_transitions
+            BEGIN
+              SELECT RAISE(ABORT, 'strategy_lifecycle_transitions é imutável (Manifesto v3.1)');
+            END;
+            CREATE TRIGGER IF NOT EXISTS trg_strategy_lifecycle_no_delete
+            BEFORE DELETE ON strategy_lifecycle_transitions
+            BEGIN
+              SELECT RAISE(ABORT, 'strategy_lifecycle_transitions é append-only (Manifesto v3.1)');
+            END;
             """
         )
 

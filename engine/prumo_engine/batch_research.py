@@ -226,11 +226,15 @@ def run_research_cycle(
         returns_matrix = _build_returns_matrix(candidate_returns, max_rows=2000)
         if len(all_returns) >= 10:
             neighbor_nets = [sum(candidate_returns[name]) for name, _, _ in BASELINE_CANDIDATE_GRID]
+            # Avalia estresse conservador de +25% sobre o custo médio observado para alimentar a suíte v3.1
+            est_cost_drag = (float(spec.per_contract_fee) * 2.0 + float(spec.tick_size) * float(spec.point_value)) / 10_000.0
+            stressed_returns_sum = sum(r - 0.25 * est_cost_drag for r in all_returns[-2000:])
             validation_report = full_validation_suite(
                 all_returns[-2000:],
                 n_trials=effective_trials,
                 returns_matrix=returns_matrix if returns_matrix else None,
                 neighbor_net_pnls=neighbor_nets,
+                cost_stress_25pct_profitable=bool(stressed_returns_sum > 0.0),
             )
             if not spec.validated:
                 validation_report["approved"] = False

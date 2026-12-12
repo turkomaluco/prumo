@@ -28,6 +28,7 @@ from .forward_journal import (
     resolve_forward_decision,
     summarize_conditional_reactions,
 )
+from .hardware_budget import WORKLOAD_GUARD, enforce_memory_budget
 from .intelligence_calendar import calendar_status, initialize_calendar_storage, list_events, refresh_bcb_calendar
 from .macro_bcb import initialize_macro_storage, list_macro_surprises, record_macro_surprise
 from .microstructure import RollingMicrostructureEngine
@@ -50,6 +51,12 @@ from .sentiment import classify_sentiment, sentiment_status
 from .simulation import PaperSimulator
 from .broker_costs import audit_b3_cost_catalog, reconcile_broker_note_costs, resolve_broker_costs
 from .storage import counts, data_dir, get_state, record_decision, record_event, set_state
+from .strategy_lifecycle import (
+    get_current_strategy_state,
+    list_strategy_transitions,
+    transition_strategy_state,
+    verify_lifecycle_chain,
+)
 from .telemetry import TELEMETRY, run_hotpath_benchmark
 from .validation import full_validation_suite
 
@@ -276,6 +283,8 @@ class Handler(BaseHTTPRequestHandler):
             self._send(404, {"error": "not_found", "message": str(exc.args[0]) if exc.args else "não encontrado"})
         elif isinstance(exc, (ValueError, TypeError, AttributeError)):
             self._send(400, {"error": "invalid_request", "message": str(exc)})
+        elif isinstance(exc, MemoryError):
+            self._send(503, {"error": "memory_budget_exceeded", "decision": "BLOQUEADO", "orders_enabled": False, "message": str(exc)})
         elif isinstance(exc, RuntimeError):
             self._send(409, {"error": "conflict", "message": str(exc)})
         elif isinstance(exc, sqlite3.Error):
@@ -286,9 +295,14 @@ class Handler(BaseHTTPRequestHandler):
             self._send(500, {"error": "internal_error", "message": "Erro interno (veja o log do serviço)"})
 
     def _guard(self) -> str | None:
-        """Valida Host (anti DNS-rebinding) e token. Retorna o path ou None se já respondeu."""
+        """Valida Host (anti DNS-rebinding), travas permanentes v3.1 e token. Retorna o path ou None se já respondeu."""
         if not _allowed_host(self.headers.get("Host", "")):
             self._send(403, {"error": "forbidden_host"})
+            return None
+        try:
+            assert_runtime_safety_locks()
+        except RuntimeError as exc:
+            self._send(409, {"error": "safety_lock_violation", "decision": "BLOQUEADO", "orders_enabled": False, "message": str(exc)})
             return None
         path = urlparse(self.path).path
         if path == "/health":
@@ -449,6 +463,16 @@ class Handler(BaseHTTPRequestHandler):
                 except ValueError:
                     raise ApiError(400, "invalid_limit", "limit deve ser inteiro")
                 self._send(200, list_trials(one("symbol"), one("hypothesis_id"), limit))
+            elif path in {"/api/v1/strategies/lifecycle", "/api/v1/strategies/lifecycle/"}:
+                query = parse_qs(urlparse(self.path).query)
+                sid = query.get("strategy_id", [None])[0]
+                self._send(200, {
+                    "strategy_id": sid,
+                    "current_state": get_current_strategy_state(sid) if sid else None,
+                    "transitions": list_strategy_transitions(sid),
+                    "chain": verify_lifecycle_chain(),
+                    "orders_enabled": False,
+                })
             else:
                 raise ApiError(404, "not_found", f"Rota não encontrada: {path}")
         except Exception as exc:  # noqa: BLE001
@@ -524,29 +548,38 @@ class Handler(BaseHTTPRequestHandler):
                 record_event("paper_position_closed", result)
                 self._send(200, result)
             elif path == "/api/v1/backtest/run":
-                result = run_unified_backtest(
-                    bars=raw.get("bars", []),
-                    signals=raw.get("signals", []),
-                    symbol=raw.get("symbol", "WIN"),
-                    spec_overrides=raw.get("contract_spec"),
-                    units=raw.get("units", 1),
-                    spread_ticks=raw.get("spread_ticks", 1.0),
-                    max_hold_bars=raw.get("max_hold_bars", 20),
-                    initial_capital=raw.get("initial_capital", 10_000.0),
-                )
+                enforce_memory_budget(context="http:/api/v1/backtest/run")
+                with WORKLOAD_GUARD.acquire("heavy_research"):
+                    result = run_unified_backtest(
+                        bars=raw.get("bars", []),
+                        signals=raw.get("signals", []),
+                        symbol=raw.get("symbol", "WIN"),
+                        spec_overrides=raw.get("contract_spec"),
+                        units=raw.get("units", 1),
+                        spread_ticks=raw.get("spread_ticks", 1.0),
+                        max_hold_bars=raw.get("max_hold_bars", 20),
+                        initial_capital=raw.get("initial_capital", 10_000.0),
+                    )
+                enforce_memory_budget(context="http:/api/v1/backtest/run:done")
                 self._send(200, result)
             elif path == "/api/v1/validation/evaluate":
-                result = full_validation_suite(
-                    returns=raw.get("returns", []),
-                    n_trials=raw.get("n_trials", 4),
-                    benchmark_sr=raw.get("benchmark_sr", 0.0),
-                    returns_matrix=raw.get("returns_matrix"),
-                    cpcv_groups=raw.get("cpcv_groups", 6),
-                    cpcv_test_groups=raw.get("cpcv_test_groups", 2),
-                    purge=raw.get("purge", 1),
-                    embargo=raw.get("embargo", 1),
-                    trial_sr_std=raw.get("trial_sr_std"),
-                )
+                enforce_memory_budget(context="http:/api/v1/validation/evaluate")
+                with WORKLOAD_GUARD.acquire("heavy_research"):
+                    result = full_validation_suite(
+                        returns=raw.get("returns", []),
+                        n_trials=raw.get("n_trials", 4),
+                        benchmark_sr=raw.get("benchmark_sr", 0.0),
+                        returns_matrix=raw.get("returns_matrix"),
+                        cpcv_groups=raw.get("cpcv_groups", 6),
+                        cpcv_test_groups=raw.get("cpcv_test_groups", 2),
+                        purge=raw.get("purge", 1),
+                        embargo=raw.get("embargo", 1),
+                        trial_sr_std=raw.get("trial_sr_std"),
+                        neighbor_net_pnls=raw.get("neighbor_net_pnls"),
+                        max_horizon_bars=raw.get("max_horizon_bars", 1),
+                        cost_stress_25pct_profitable=raw.get("cost_stress_25pct_profitable"),
+                    )
+                enforce_memory_budget(context="http:/api/v1/validation/evaluate:done")
                 self._send(200, result)
             elif path in {"/api/v1/journal/decisions", "/api/v1/journal/decisions/"}:
                 enriched = dict(raw)
@@ -629,14 +662,16 @@ class Handler(BaseHTTPRequestHandler):
                 record_event("circuit_breaker_reset", result)
                 self._send(200, result)
             elif path == "/api/v1/monitoring/drift":
+                enforce_memory_budget(context="http:/api/v1/monitoring/drift")
                 result = evaluate_execution_drift(
                     baseline=raw.get("baseline") or {},
                     observed_trades=raw.get("observed_trades") or [],
                     min_sample=int(raw.get("min_sample", 15)),
+                    strategy_id=str(raw["strategy_id"]) if raw.get("strategy_id") else None,
                 )
                 if result.get("drift_detected"):
                     _set_drift_alert_state(True, result.get("alerts") or [])
-                    record_event("sequential_drift_alert_latched", {"alerts": result.get("alerts") or []})
+                    record_event("sequential_drift_alert_latched", {"alerts": result.get("alerts") or [], "strategy_id": raw.get("strategy_id")})
                 self._send(200, result)
             elif path == "/api/v1/monitoring/paper-fidelity":
                 result = evaluate_paper_vs_theoretical(
@@ -673,15 +708,18 @@ class Handler(BaseHTTPRequestHandler):
                 )
                 self._send(201, result)
             elif path == "/api/v1/research/cycle":
-                result = run_research_cycle(
-                    bars=raw.get("bars") or [],
-                    symbol=str(raw.get("symbol", "WIN")),
-                    config_dir=CONFIG_DIR,
-                    window_bars=int(raw.get("window_bars", 500)),
-                    step_bars=int(raw.get("step_bars", 250)),
-                    max_windows=int(raw.get("max_windows", 5)),
-                    use_ai_audit=bool(raw.get("use_ai_audit", False)),
-                )
+                enforce_memory_budget(context="http:/api/v1/research/cycle")
+                with WORKLOAD_GUARD.acquire("heavy_research"):
+                    result = run_research_cycle(
+                        bars=raw.get("bars") or [],
+                        symbol=str(raw.get("symbol", "WIN")),
+                        config_dir=CONFIG_DIR,
+                        window_bars=int(raw.get("window_bars", 500)),
+                        step_bars=int(raw.get("step_bars", 250)),
+                        max_windows=int(raw.get("max_windows", 5)),
+                        use_ai_audit=bool(raw.get("use_ai_audit", False)),
+                    )
+                enforce_memory_budget(context="http:/api/v1/research/cycle:done")
                 self._send(200, result)
             elif path in {"/api/v1/research/hypotheses", "/api/v1/research/hypotheses/"}:
                 result = register_hypothesis(raw)
@@ -695,15 +733,28 @@ class Handler(BaseHTTPRequestHandler):
                 result = reconcile_broker_note_costs(CONFIG_DIR, raw)
                 record_event("broker_note_reconciled", {"symbol": result["symbol"], "note_id": result["note_id"], "attestation_sha256": result["attestation_sha256"]})
                 self._send(200, result)
+            elif path in {"/api/v1/strategies/lifecycle/transition", "/api/v1/strategies/lifecycle/transition/"}:
+                result = transition_strategy_state(
+                    strategy_id=str(raw.get("strategy_id", "")),
+                    to_state=str(raw.get("to_state", "")),
+                    reason=str(raw.get("reason", "")),
+                    actor=str(raw.get("actor", "python_core")),
+                    metadata=raw.get("metadata") if isinstance(raw.get("metadata"), dict) else None,
+                )
+                record_event("strategy_lifecycle_transition", result)
+                self._send(201, result)
             elif path in {"/api/v1/decision/evaluate", "/api/v1/decision/evaluate/"}:
                 drift_active = _drift_alert_state()["active"]
                 breaker_active = bool(ORDERS.status()["breaker_tripped"])
+                sid = raw.get("strategy_id")
+                db_state = get_current_strategy_state(str(sid)) if sid else None
+                eff_state = db_state if db_state is not None else raw.get("strategy_state")
                 result = evaluate_gate(
                     raw,
                     server_kill_switch=kill_switch_active(),
                     server_drift_detected=drift_active,
                     server_breaker_tripped=breaker_active,
-                    strategy_state=raw.get("strategy_state"),
+                    strategy_state=eff_state,
                 )
                 if not PARAMETER_INTEGRITY.get("ok"):
                     result["decision"] = "BLOQUEADO"

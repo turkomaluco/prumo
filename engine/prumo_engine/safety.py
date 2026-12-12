@@ -68,7 +68,9 @@ def evaluate_gate(
     """Portão determinístico v3.1: retorna exclusivamente `AGUARDAR`, `SINAL_APROVADO` ou `BLOQUEADO`.
 
     Nunca autoriza envio de ordens (`entry_permitted = False`, `order_execution_enabled = False`).
+    Revalida travas ambientais a cada chamada (fail-closed imediato se violadas em runtime).
     """
+    assert_runtime_safety_locks()
     known = Evidence.__dataclass_fields__
     values = {k: v for k, v in raw.items() if k in known}
     blockers: list[str] = []

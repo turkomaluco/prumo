@@ -1,4 +1,5 @@
 import { atr, rsi, sma, swingsOf } from "./analyze.ts";
+import { assertNotBrowserFrontend } from "./governance.ts";
 import { mean, stdDev } from "./stats.ts";
 import type { Bar, IALogisticHead, IAPatternEvaluation, PatternFeatureVector } from "./types.ts";
 
@@ -191,6 +192,7 @@ export function trainAndEvaluatePatternModel(
   trainRatio = 0.7,
   opts: TrainOptions = {},
 ): IAPatternEvaluation {
+  assertNotBrowserFrontend("trainAndEvaluatePatternModel");
   const k = opts.labelAtrMult ?? 0.25;
   const bars = opts.endBar != null ? allBars.slice(0, Math.min(allBars.length, opts.endBar + 1)) : allBars;
   const X: number[][] = [];

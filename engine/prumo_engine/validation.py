@@ -16,13 +16,23 @@ import random
 import statistics
 from typing import Any
 
-# Limiares congelados v3.1 (governance/policies/validation_thresholds.yaml)
-V31_DSR_MIN = 0.95
-V31_PBO_MAX = 0.10
-V31_MINTRL_MULTIPLIER = 1.2
-V31_CPCV_POSITIVE_MIN = 0.60
-V31_EMBARGO_PCT_MIN = 0.01
-V31_COST_STRESS_PCT = 25.0
+from .policy_loader import load_validation_thresholds
+
+
+def _load_stat_policy() -> dict[str, Any]:
+    """Lê os limiares congelados v3.1 em runtime de `governance/policies/validation_thresholds.yaml`."""
+    return load_validation_thresholds()["statistical_validation"]
+
+
+# Espelhos de referência inicializados diretamente a partir do YAML em runtime
+_INITIAL_STAT_POLICY = _load_stat_policy()
+V31_DSR_MIN = float(_INITIAL_STAT_POLICY["dsr_min"])
+V31_PBO_MAX = float(_INITIAL_STAT_POLICY["pbo_max"])
+V31_MINTRL_MULTIPLIER = float(_INITIAL_STAT_POLICY["mintrl_oos_multiplier"])
+V31_CPCV_POSITIVE_MIN = float(_INITIAL_STAT_POLICY["cpcv_positive_path_rate_min"])
+V31_EMBARGO_PCT_MIN = float(_INITIAL_STAT_POLICY["cpcv_embargo_pct_min"])
+V31_COST_STRESS_PCT = float(_INITIAL_STAT_POLICY["cost_and_slippage_stress_pct"])
+V31_MAX_TOP5_SHARE = float(_INITIAL_STAT_POLICY["max_top5_trades_pnl_pct"]) / 100.0
 
 
 def block_bootstrap_expectancy_ci95(
@@ -173,16 +183,18 @@ def minimum_track_record_length(
     returns: list[float],
     benchmark_sr: float = 0.0,
     confidence: float = 0.95,
-    oos_multiplier: float = V31_MINTRL_MULTIPLIER,
+    oos_multiplier: float | None = None,
 ) -> dict[str, Any]:
-    """MinTRL v3.1: exige Amostra OOS >= 1,2 x MinTRL (Manifesto v3.1 Seção 8)."""
+    """MinTRL v3.1: exige Amostra OOS >= 1,2 x MinTRL (lido em runtime do YAML v3.1)."""
+    policy_mult = float(_load_stat_policy()["mintrl_oos_multiplier"])
+    eff_multiplier = max(policy_mult, float(oos_multiplier)) if oos_multiplier is not None else policy_mult
     m = return_moments(returns)
     sr, skew, kurt = m["sharpe"], m["skew"], m["kurtosis"]
     if sr <= benchmark_sr:
         return {
             "min_trl": None,
             "required_oos_v31": None,
-            "oos_multiplier": oos_multiplier,
+            "oos_multiplier": eff_multiplier,
             "observed_n": int(m["n"]),
             "sufficient": False,
             "confidence": confidence,
@@ -191,11 +203,11 @@ def minimum_track_record_length(
     factor = max(1e-12, 1.0 - skew * sr + ((kurt - 1.0) / 4.0) * (sr * sr))
     min_n = 1.0 + factor * ((z_alpha / (sr - benchmark_sr)) ** 2)
     min_n_ceil = int(math.ceil(min_n))
-    required_v31 = int(math.ceil(min_n_ceil * max(1.0, float(oos_multiplier))))
+    required_v31 = int(math.ceil(min_n_ceil * max(1.0, eff_multiplier)))
     return {
         "min_trl": min_n_ceil,
         "required_oos_v31": required_v31,
-        "oos_multiplier": oos_multiplier,
+        "oos_multiplier": eff_multiplier,
         "observed_n": int(m["n"]),
         "sufficient": int(m["n"]) >= required_v31,
         "confidence": confidence,
@@ -346,15 +358,17 @@ def probability_of_backtest_overfitting(
 def evaluate_profit_concentration(
     returns: list[float],
     *,
-    top_k: int | None = None,
-    max_top_share: float = 0.50,
+    top_k: int = 5,
+    max_top_share: float | None = None,
 ) -> dict[str, Any]:
-    """Estágio 2 (Manifesto): impede que o lucro líquido dependa de poucos eventos isolados.
+    """Estágio 2 (Manifesto v3.1): top-5 trades não podem concentrar mais de 50% do lucro líquido total.
 
-    Remove os top-k maiores retornos positivos (padrão: max(2, ceil(5% * N)), limitado a N-1)
+    Remove explicitamente os top-k maiores retornos positivos (padrão v3.1: `top_k = 5`)
     e exige que o resultado líquido restante continue positivo e que a parcela concentrada
-    não ultrapasse `max_top_share`.
+    não ultrapasse o teto congelado do YAML (`<= 50%`).
     """
+    policy_max_share = float(_load_stat_policy()["max_top5_trades_pnl_pct"]) / 100.0
+    eff_max_share = min(policy_max_share, float(max_top_share)) if max_top_share is not None else policy_max_share
     vals = [float(r) for r in returns if math.isfinite(float(r))]
     n = len(vals)
     if n < 3:
@@ -367,12 +381,12 @@ def evaluate_profit_concentration(
             "top_k_sum": 0.0,
             "top_k_share_of_net": None,
             "net_without_top_k": round(sum(vals), 6),
+            "max_top_share": eff_max_share,
             "orders_enabled": False,
         }
 
     total_net = sum(vals)
-    k = int(top_k) if top_k is not None else max(2, int(math.ceil(0.05 * n)))
-    k = max(1, min(k, n - 1))
+    k = max(1, min(int(top_k), n - 1))
     positives_desc = sorted((v for v in vals if v > 0.0), reverse=True)
     removed = positives_desc[:k]
     top_k_sum = sum(removed)
@@ -388,11 +402,12 @@ def evaluate_profit_concentration(
             "top_k_sum": round(top_k_sum, 6),
             "top_k_share_of_net": None,
             "net_without_top_k": round(net_without, 6),
+            "max_top_share": eff_max_share,
             "orders_enabled": False,
         }
 
     top_share = top_k_sum / total_net
-    passed = (net_without > 0.0) and (top_share <= max_top_share)
+    passed = (net_without > 0.0) and (top_share <= eff_max_share)
     reason = "ok" if passed else ("net_collapses_without_top_k" if net_without <= 0.0 else "excessive_top_k_share")
     return {
         "passed": passed,
@@ -403,7 +418,7 @@ def evaluate_profit_concentration(
         "top_k_sum": round(top_k_sum, 6),
         "top_k_share_of_net": round(top_share, 4),
         "net_without_top_k": round(net_without, 6),
-        "max_top_share": max_top_share,
+        "max_top_share": eff_max_share,
         "orders_enabled": False,
     }
 
@@ -481,14 +496,29 @@ def full_validation_suite(
     embargo: int = 1,
     trial_sr_std: float | None = None,
     neighbor_net_pnls: list[float] | None = None,
-    max_top_profit_share: float = 0.50,
+    max_top_profit_share: float | None = None,
     max_horizon_bars: int = 1,
     cost_stress_25pct_profitable: bool | None = None,
     seed: int = 42,
 ) -> dict[str, Any]:
-    """Executa suíte estatística v3.1 (PSR, DSR, MinTRL 1.2x, IC95%, CPCV com purge/embargo, PBO<=0.10, concentração e estabilidade)."""
+    """Executa suíte estatística fail-closed v3.1 lendo limiares em runtime de `validation_thresholds.yaml`.
+
+    Qualquer omissão (`None`) de `returns_matrix` (PBO), `neighbor_net_pnls` (estabilidade 5%) ou
+    `cost_stress_25pct_profitable` (+25% custos/slippage) reprova automaticamente (fail-closed).
+    """
+    policy_full = load_validation_thresholds()
+    sv = policy_full["statistical_validation"]
+    dsr_min = float(sv["dsr_min"])
+    pbo_max = float(sv["pbo_max"])
+    mintrl_mult = float(sv["mintrl_oos_multiplier"])
+    cpcv_pos_min = float(sv["cpcv_positive_path_rate_min"])
+    embargo_pct_min = float(sv["cpcv_embargo_pct_min"])
+    cost_stress_pct = float(sv["cost_and_slippage_stress_pct"])
+    top5_max_share = float(sv["max_top5_trades_pnl_pct"]) / 100.0
+    eff_top5_share = min(top5_max_share, float(max_top_profit_share)) if max_top_profit_share is not None else top5_max_share
+
     eff_purge = max(int(purge), max(1, int(max_horizon_bars)))
-    eff_embargo = max(int(embargo), int(math.ceil(len(returns) * V31_EMBARGO_PCT_MIN)))
+    eff_embargo = max(int(embargo), int(math.ceil(len(returns) * embargo_pct_min)))
     psr = probabilistic_sharpe_ratio(returns, benchmark_sr=benchmark_sr)
     expectancy_ci95 = block_bootstrap_expectancy_ci95(returns, block_size=5, n_iterations=1000, seed=seed)
     eff_trial_std = trial_sr_std
@@ -509,10 +539,10 @@ def full_validation_suite(
         if eff_trial_std is not None
         else deflated_sharpe_ratio(returns, n_trials=n_trials)
     )
-    min_trl = minimum_track_record_length(returns, benchmark_sr=benchmark_sr, oos_multiplier=V31_MINTRL_MULTIPLIER)
+    min_trl = minimum_track_record_length(returns, benchmark_sr=benchmark_sr, oos_multiplier=mintrl_mult)
     cpcv = evaluate_cpcv(returns, n_groups=cpcv_groups, n_test_groups=cpcv_test_groups, purge=eff_purge, embargo=eff_embargo)
     pbo = probability_of_backtest_overfitting(returns_matrix) if returns_matrix else None
-    concentration = evaluate_profit_concentration(returns, max_top_share=max_top_profit_share)
+    concentration = evaluate_profit_concentration(returns, top_k=5, max_top_share=eff_top5_share)
     parametric_stability = (
         evaluate_parametric_stability(neighbor_net_pnls) if neighbor_net_pnls is not None else None
     )
@@ -524,23 +554,29 @@ def full_validation_suite(
         blockers.append(
             f"Expectativa líquida OOS sem IC 95% inferior > 0 (mean={expectancy_ci95['mean']}, ci95_low={expectancy_ci95['ci95_low']})"
         )
-    if dsr["dsr"] < V31_DSR_MIN:
-        blockers.append(f"DSR abaixo de {V31_DSR_MIN:.2f} ({dsr['dsr']})")
+    if dsr["dsr"] < dsr_min:
+        blockers.append(f"DSR abaixo de {dsr_min:.2f} ({dsr['dsr']})")
     if not min_trl["sufficient"]:
         blockers.append(
-            f"MinTRL v3.1 (1.2x) não atingido (observado={min_trl['observed_n']}, mínimo={min_trl['required_oos_v31']})"
+            f"MinTRL v3.1 ({mintrl_mult:.1f}x) não atingido (observado={min_trl['observed_n']}, mínimo={min_trl['required_oos_v31']})"
         )
-    if cpcv["positive_path_rate"] < V31_CPCV_POSITIVE_MIN:
+    if cpcv["positive_path_rate"] < cpcv_pos_min:
         blockers.append(f"Taxa de caminhos positivos no CPCV baixa ({cpcv['positive_path_rate']})")
-    if pbo is not None and pbo["pbo"] > V31_PBO_MAX:
-        blockers.append(f"PBO acima do limite v3.1 ({pbo['pbo']} > {V31_PBO_MAX:.2f})")
-    if cost_stress_25pct_profitable is False:
-        blockers.append("Estratégia não sobrevive ao estresse v3.1 de +25% em custos/slippage")
+    if pbo is None:
+        blockers.append(f"Matriz de candidatos (T x M) ausente: PBO <= {pbo_max:.2f} não verificado (fail-closed)")
+    elif pbo["pbo"] > pbo_max:
+        blockers.append(f"PBO acima do limite v3.1 ({pbo['pbo']} > {pbo_max:.2f})")
+    if cost_stress_25pct_profitable is None:
+        blockers.append(f"Estresse v3.1 de +{cost_stress_pct:.0f}% em custos/slippage não informado (fail-closed)")
+    elif cost_stress_25pct_profitable is False:
+        blockers.append(f"Estratégia não sobrevive ao estresse v3.1 de +{cost_stress_pct:.0f}% em custos/slippage")
     if not concentration["passed"]:
         blockers.append(
-            f"Concentração de lucro reprovada ({concentration['reason']}, share={concentration['top_k_share_of_net']})"
+            f"Concentração de lucro top-5 reprovada ({concentration['reason']}, share={concentration['top_k_share_of_net']})"
         )
-    if parametric_stability is not None and not parametric_stability["passed"]:
+    if parametric_stability is None:
+        blockers.append("Perturbação paramétrica (5%) ausente: estabilidade não verificada (fail-closed)")
+    elif not parametric_stability["passed"]:
         blockers.append(
             f"Instabilidade paramétrica sob perturbação ({parametric_stability['reason']}, pos_ratio={parametric_stability['positive_ratio']})"
         )
@@ -548,12 +584,14 @@ def full_validation_suite(
     return {
         "approved": not blockers,
         "blockers": blockers,
+        "policy_sha256": policy_full["_sha256"],
         "v31_thresholds": {
-            "dsr_min": V31_DSR_MIN,
-            "pbo_max": V31_PBO_MAX,
-            "mintrl_multiplier": V31_MINTRL_MULTIPLIER,
-            "cpcv_positive_min": V31_CPCV_POSITIVE_MIN,
-            "cost_stress_pct": V31_COST_STRESS_PCT,
+            "dsr_min": dsr_min,
+            "pbo_max": pbo_max,
+            "mintrl_multiplier": mintrl_mult,
+            "cpcv_positive_min": cpcv_pos_min,
+            "cost_stress_pct": cost_stress_pct,
+            "max_top5_share": eff_top5_share,
         },
         "expectancy_ci95": expectancy_ci95,
         "psr": psr,
