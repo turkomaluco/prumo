@@ -1646,3 +1646,19 @@
   - `src/lib/prumo/governance.test.ts` — inclusão de barreiras arquiteturais automatizadas comprovando ausência de `runBacktest`, `runWalkForwardValidation`, `trainAndEvaluatePatternModel`, `bootstrapMonteCarlo`, `validation.worker` e `monteCarlo(` em `QuantLab.tsx` e `Desk.tsx`.
 - **Testes executados:** `npm run typecheck` (**PASS**), `npm run test:quant` (**50 / 50 PASS**), `npm run build` (**PASS**).
 - **Travas de segurança confirmadas:** `PRUMO_SEED=42`, `PYTHONHASHSEED=42`, `FAIL_CLOSED=True`, `ORDERS_ENABLED=False`, `entry_permitted=False`, autoridade quantitativa 100% no Python.
+
+
+---
+
+## Ciclo 50 — Camada Abstrata de Ingestão L2/Ticks Somente Leitura (Offline Replay, ProfitDLL e MT5) (Item 6)
+- **Data/Horário:** 2026-12-12 13:12 BRT
+- **Commit de origem:** `153432d` (`dev/quant-autonomo-v081`; `main` intacta em `e863f46`)
+- **Arquivos criados:**
+  - `engine/prumo_engine/l2_ingestion.py` — contrato abstrato `L2TickIngestionProvider` 100% somente leitura (zero funções de envio/alteração/cancelamento de ordens) com 3 adaptadores prontos:
+    1. `OfflineReplayL2Provider` (memória e streaming O(1) RAM via JSONL);
+    2. `ProfitDLLL2Provider` (fail-closed sobre `ProfitDLLReadOnlyBridge`);
+    3. `MT5ReadOnlyL2Provider` (fail-closed quando `MetaTrader5` ausente e normalização de `copy_ticks_range` + `market_book_get` somente leitura quando disponível);
+    além do orquestrador `run_l2_ingestion_pipeline()` acoplado a `hardware_budget` (`<= 2.5 GB` + `WorkloadIsolationGuard`), `L2SessionRecorder` + `compact_l2_sessions_to_parquet`, `run_deterministic_microstructure_replay` e `evaluate_gate`.
+  - `engine/tests/test_l2_ingestion_abstraction.py` — teste AST garantindo zero símbolos de roteamento de ordens (`order_send`, `SendBuyOrder`, `DLLInitializeLogin`, etc.), teste end-to-end do pipeline offline para `WIN` (`AGUARDAR`) e `WDO` (`BLOQUEADO` por `costs_validated=False`), streaming JSONL e testes fail-closed/normalização para `ProfitDLLL2Provider` e `MT5ReadOnlyL2Provider`.
+- **Testes executados:** `pytest -q engine/tests/test_l2_ingestion_abstraction.py` — **3 passed, 0 failed**.
+- **Travas de segurança confirmadas:** `PRUMO_SEED=42`, `PYTHONHASHSEED=42`, `FAIL_CLOSED=True`, `ORDERS_ENABLED=False`, `entry_permitted=False`, `WDO.costs_validated=False`.
