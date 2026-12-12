@@ -1632,3 +1632,17 @@
   - `scripts/fetch_b3_public_derivatives_seed42.py` — limitação de `--workers` ao teto v3.1 (`<= 2`) via `hardware_budget.clamp_workers()` e checagem prévia `enforce_memory_budget()`.
 - **Testes executados:** `pytest -q engine/tests/test_v31_rollover_and_hardware_budget.py engine/tests/test_b3_public_collector.py engine/tests/test_market_store_and_guardians.py` — **10 passed, 0 failed** (incluindo correção de assinatura 64-bit `ctypes` para `GetCurrentProcess` / `GetProcessMemoryInfo` sem nenhuma exceção Win32).
 - **Travas de segurança confirmadas:** `PRUMO_SEED=42`, `PYTHONHASHSEED=42`, `FAIL_CLOSED=True`, `ORDERS_ENABLED=False`, `entry_permitted=False`, `WDO.costs_validated=False`, decisão padrão `AGUARDAR`.
+
+
+---
+
+## Ciclo 49 — Remoção/Desativação de Cálculos Quantitativos Paralelos na UI Tauri/TypeScript (Item 5)
+- **Data/Horário:** 2026-12-12 13:06 BRT
+- **Commit de origem:** `a153e55` (`dev/quant-autonomo-v081`; `main` intacta em `e863f46`)
+- **Arquivos modificados:**
+  - `src/components/prumo/QuantLab.tsx` — remoção integral de `runBacktest`, `runWalkForwardValidation`, `trainAndEvaluatePatternModel`, `bootstrapMonteCarlo`, `validation.worker.ts`, `randomWalk` e `buildSampleB3Dataset`; substituído por console **somente leitura** exibindo exclusivamente dados auditados do motor Python via `ProductionOpsPanel` (`orders_enabled=false`, `fail_closed=true`, `PRUMO_SEED=42`, decisão padrão `AGUARDAR`).
+  - `src/components/prumo/Desk.tsx` — remoção de `monteCarlo` e `winsToMultiple` do frontend (`@lib/prumo/risk`); aba `caminhos` e nota de risco convertidas em exibição consultiva apontando para o núcleo Python soberano (Manifesto v3.1 Seções 3 e 13).
+  - `src/lib/prumo/governance.ts` — alinhamento de `GovernanceViewState.decision` aos estados canônicos v3.1 (`AGUARDAR` / `BLOQUEADO`, com `entryPermitted: false` e `ordersEnabled: false` imutáveis).
+  - `src/lib/prumo/governance.test.ts` — inclusão de barreiras arquiteturais automatizadas comprovando ausência de `runBacktest`, `runWalkForwardValidation`, `trainAndEvaluatePatternModel`, `bootstrapMonteCarlo`, `validation.worker` e `monteCarlo(` em `QuantLab.tsx` e `Desk.tsx`.
+- **Testes executados:** `npm run typecheck` (**PASS**), `npm run test:quant` (**50 / 50 PASS**), `npm run build` (**PASS**).
+- **Travas de segurança confirmadas:** `PRUMO_SEED=42`, `PYTHONHASHSEED=42`, `FAIL_CLOSED=True`, `ORDERS_ENABLED=False`, `entry_permitted=False`, autoridade quantitativa 100% no Python.

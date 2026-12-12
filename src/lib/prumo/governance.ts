@@ -83,7 +83,7 @@ export type GovernanceSummary = {
 };
 
 export type GovernanceViewState = {
-  readonly decision: "AGUARDAR";
+  readonly decision: "AGUARDAR" | "BLOQUEADO";
   readonly entryPermitted: false;
   readonly ordersEnabled: false;
   readonly locksHealthy: boolean;
@@ -153,8 +153,10 @@ export function deriveGovernanceViewState(summary: GovernanceSummary | null | un
   const winInter = matrix.find((r) => r.broker === "inter" && r.symbol === "WIN");
   const wdoInter = matrix.find((r) => r.broker === "inter" && r.symbol === "WDO");
 
+  const hardBlocked = !locksHealthy || driftAlertActive;
+
   return {
-    decision: "AGUARDAR",
+    decision: hardBlocked ? "BLOQUEADO" : "AGUARDAR",
     entryPermitted: false,
     ordersEnabled: false,
     locksHealthy,

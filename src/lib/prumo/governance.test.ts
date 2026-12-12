@@ -125,7 +125,7 @@ test("governança read-only sinaliza drift latch ativo e nunca libera entrada me
     },
   });
   const view = deriveGovernanceViewState(tampered);
-  assert.equal(view.decision, "AGUARDAR");
+  assert.equal(view.decision, "BLOQUEADO");
   assert.equal(view.entryPermitted, false);
   assert.equal(view.ordersEnabled, false);
   assert.equal(view.locksHealthy, false);
@@ -158,7 +158,7 @@ test("governança read-only bloqueia quando cadeia SHA-256 do Trial Ledger está
     },
   });
   const view = deriveGovernanceViewState(brokenChain);
-  assert.equal(view.decision, "AGUARDAR");
+  assert.equal(view.decision, "BLOQUEADO");
   assert.equal(view.entryPermitted, false);
   assert.equal(view.ordersEnabled, false);
   assert.equal(view.ledgerChainValid, false);
@@ -177,10 +177,16 @@ test("barreira arquitetural: rota principal e PrumoFocusView nunca habilitam ord
   const quantLabSrc = readFileSync(new URL("../../components/prumo/QuantLab.tsx", import.meta.url), "utf8");
   assert.ok(!quantLabSrc.includes('"GATE APROVADO"'), "QuantLab nunca deve sugerir aprovação de gate pela UI");
   assert.ok(quantLabSrc.includes("orders_enabled=false"), "QuantLab deve explicitar orders_enabled=false e autoridade Python");
+  assert.ok(!quantLabSrc.includes("runBacktest"), "Manifesto v3.1: QuantLab não pode executar backtest paralelo no navegador");
+  assert.ok(!quantLabSrc.includes("runWalkForwardValidation"), "Manifesto v3.1: QuantLab não pode executar Walk-Forward paralelo no navegador");
+  assert.ok(!quantLabSrc.includes("trainAndEvaluatePatternModel"), "Manifesto v3.1: QuantLab não pode treinar ML paralelo no navegador");
+  assert.ok(!quantLabSrc.includes("bootstrapMonteCarlo"), "Manifesto v3.1: QuantLab não pode executar Monte Carlo paralelo no navegador");
+  assert.ok(!quantLabSrc.includes("validation.worker"), "Manifesto v3.1: QuantLab não pode instanciar worker quantitativo no navegador");
   const tickerSrc = readFileSync(new URL("../../components/prumo/NewsTicker.tsx", import.meta.url), "utf8");
   assert.ok(tickerSrc.includes("isSafeExternalUrl(item.url)"), "NewsTicker deve validar URL antes de renderizar href");
   const deskSrc = readFileSync(new URL("../../components/prumo/Desk.tsx", import.meta.url), "utf8");
-  assert.ok(!deskSrc.includes("seed: 20261129"), "Desk deve usar seed=42 do Manifesto no Monte Carlo");
+  assert.ok(!deskSrc.includes("seed: 20261129"), "Desk nunca deve usar seed diferente de 42");
+  assert.ok(!deskSrc.includes("monteCarlo("), "Manifesto v3.1: Desk não pode executar Monte Carlo paralelo no navegador");
 });
 
 test("alinhamento Manifesto: MIN_DSR_PROBABILITY >= 0.95, seed=42 padrão e relatório consultivo explícito", async () => {

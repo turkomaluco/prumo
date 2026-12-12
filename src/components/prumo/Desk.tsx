@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Compass, Pause, Play, Shuffle, Crosshair, Download } from "lucide-react";
 import { analyze, scanConfluence } from "@/lib/prumo/analyze";
-import { monteCarlo, winsToMultiple } from "@/lib/prumo/risk";
 import { SCENES } from "@/lib/prumo/scenes";
 import { SCHOOLS } from "@/lib/prumo/schools";
 import { useDesk } from "@/lib/prumo/store";
@@ -111,7 +110,6 @@ export function Desk() {
   const desk = useDesk();
   const [tab, setTab] = useState<(typeof TABS)[number][0]>("leitura");
   const [school, setSchool] = useState(SCHOOLS[0].id);
-  const [paths, setPaths] = useState<ReturnType<typeof monteCarlo> | null>(null);
   const [autoScan, setAutoScan] = useState(true);
   const [minScore, setMinScore] = useState(68);
   const [scanMode, setScanMode] = useState<ScanMode>("classico_lab");
@@ -890,12 +888,8 @@ export function Desk() {
                   Com compra no fechamento atual, stop em {px(stopGuess.buyStop)}, o risco de {desk.riskPct}% é{" "}
                   {money(size.riskCash)}. Cabem {size.shares} unidades (multiplicador 1), com risco estimado de {money(size.estimatedRisk)}.
                 </p>
-                <p className="text-xs text-muted">Estimativa educacional: não inclui corretagem, emolumentos, spread, slippage, margem, lote mínimo ou valor do ponto. Para contratos futuros, o multiplicador precisa refletir o valor financeiro de cada ponto.</p>
-                <p className="text-sm text-pretty text-muted">
-                  Para ir de {money(desk.capital)} a {money(desk.capital * 50)} só com ganhos de{" "}
-                  {desk.riskPct * desk.payoffR}% compostos, sem nenhuma perda, seriam{" "}
-                  {winsToMultiple(50, (desk.riskPct / 100) * desk.payoffR).toLocaleString("pt-BR")} acertos seguidos.
-                  Isso é uma conta, não um plano.
+                <p className="text-xs text-muted">
+                  Estimativa educacional: limites oficiais de risco, margem e dimensionamento de contratos WIN/WDO são auditados exclusivamente pelo Risk Engine em Python (<code>orders_enabled=false</code>).
                 </p>
               </div>
             )}
@@ -987,80 +981,20 @@ export function Desk() {
 
             {tab === "caminhos" && (
               <div className="flex flex-col gap-3">
-                <h2 className="font-display text-2xl text-ink">O que uma taxa faz</h2>
+                <h2 className="font-display text-2xl text-ink">Simulação Estatística (Somente Python)</h2>
                 <p className="text-sm text-pretty text-muted">
-                  Você escolhe a taxa. Se não mediu a sua, 48% com alvo de 2R é um ceticismo, não uma previsão. Cada
-                  caminho faz {desk.trades} operações arriscando {desk.riskPct}%.
+                  Simulações de Monte Carlo e testes estatísticos paralelos no navegador foram desativados
+                  conforme o Manifesto Prumo Quant v3.1 (Seções 3 e 13).
                 </p>
-                <label className="flex flex-col gap-1 text-sm">
-                  Taxa de acerto imaginada (%)
-                  <input
-                    inputMode="decimal"
-                    className="min-h-11 rounded-xl bg-bg px-3 ring-1 ring-line"
-                    value={desk.winRate}
-                    onChange={(event) => desk.setWinRate(Number(event.target.value) || 0)}
-                  />
-                </label>
-                <label className="flex flex-col gap-1 text-sm">
-                  Alvo em R
-                  <input
-                    inputMode="decimal"
-                    className="min-h-11 rounded-xl bg-bg px-3 ring-1 ring-line"
-                    value={desk.payoffR}
-                    onChange={(event) => desk.setPayoffR(Number(event.target.value))}
-                  />
-                </label>
-                <button
-                  type="button"
-                  className="min-h-11 rounded-full bg-ink px-4 text-sm text-bg"
-                  onClick={() =>
-                    setPaths(
-                      monteCarlo({
-                        start: desk.capital,
-                        winRate: desk.winRate,
-                        payoffR: desk.payoffR,
-                        riskPct: desk.riskPct,
-                        trades: desk.trades,
-                        paths: 600,
-                        seed: 42,
-                        goal: desk.capital * 50,
-                      }),
-                    )
-                  }
-                >
-                  Simular 600 caminhos
-                </button>
-                {paths && (
-                  <div className="flex flex-col gap-3">
-                    <dl className="grid grid-cols-2 gap-2 text-sm">
-                      <Stat label="Mediana" value={money(paths.median)} />
-                      <Stat label="10º–90º" value={`${money(paths.p10)} · ${money(paths.p90)}`} />
-                      <Stat
-                        label="Chegam a 50×"
-                        value={`${((paths.reached / 600) * 100).toFixed(1)}%`}
-                      />
-                      <Stat label="Caem à metade" value={`${((paths.halved / 600) * 100).toFixed(1)}%`} />
-                      <Stat label="Drawdown máximo mediano" value={`${paths.medianMaxDrawdownPct.toFixed(1)}%`} />
-                      <Stat label="Expectativa teórica" value={`${paths.expectedR.toFixed(2)} R/op.`} />
-                    </dl>
-                    <p className="text-xs text-muted">Modelo hipotético de resultados independentes com taxa de acerto e payoff constantes. Não é previsão, backtest nem estimativa de probabilidade real de lucro.</p>
-                    <div className="flex h-28 items-end gap-2">
-                      {paths.bins.map((bin) => {
-                        const max = Math.max(...paths.bins.map((item) => item.n), 1);
-                        return (
-                          <div key={bin.label} className="flex h-full min-w-0 flex-1 flex-col justify-end gap-1">
-                            <div
-                              className="w-full rounded-t-md bg-oxide"
-                              style={{ height: `${Math.max(4, (bin.n / max) * 100)}%` }}
-                            />
-                            <span className="truncate text-center text-xs text-muted">{bin.label}</span>
-                          </div>
-                        );
-                      })}
-                    </div>
-                    <p className="text-xs text-muted">Altura é quantos caminhos terminaram em cada faixa do capital inicial.</p>
-                  </div>
-                )}
+                <p className="text-sm text-pretty text-muted">
+                  Toda avaliação de expectativa líquida, intervalos de confiança (block bootstrap),
+                  DSR (&ge; 0,95), PBO (&le; 0,10), MinTRL (&ge; 1,2&times;), CPCV (&ge; 0,60) e estresse de
+                  +25% em custos/slippage é executada exclusivamente pelo núcleo Python com{" "}
+                  <code>PRUMO_SEED=42</code>, <code>fail_closed=true</code> e <code>orders_enabled=false</code>.
+                </p>
+                <p className="text-xs text-muted">
+                  Consulte a aba <strong>Lab Quant</strong> para inspecionar o resumo auditado do motor Python.
+                </p>
               </div>
             )}
           </div>
