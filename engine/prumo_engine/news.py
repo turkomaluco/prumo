@@ -257,11 +257,13 @@ def _init_news_schema() -> None:
             url TEXT NOT NULL,
             published_at TEXT NOT NULL,
             fetched_at TEXT NOT NULL,
+            available_at TEXT NOT NULL,
             tags_json TEXT NOT NULL,
             relevance INTEGER NOT NULL,
             impact TEXT NOT NULL
           );
           CREATE INDEX IF NOT EXISTS idx_news_published ON news_items(published_at);
+          CREATE INDEX IF NOT EXISTS idx_news_available ON news_items(available_at);
           CREATE INDEX IF NOT EXISTS idx_news_norm ON news_items(title_norm);
           CREATE TABLE IF NOT EXISTS news_sync (
             source_id TEXT PRIMARY KEY,
@@ -275,6 +277,11 @@ def _init_news_schema() -> None:
             message TEXT NOT NULL DEFAULT ''
           );
         """)
+        cols = {row[1] for row in db.execute("PRAGMA table_info(news_items)").fetchall()}
+        if "available_at" not in cols:
+            db.execute("ALTER TABLE news_items ADD COLUMN available_at TEXT")
+            db.execute("UPDATE news_items SET available_at = fetched_at WHERE available_at IS NULL")
+            db.execute("CREATE INDEX IF NOT EXISTS idx_news_available ON news_items(available_at)")
 
 
 def ingest(items: list[dict[str, Any]], source: dict[str, Any], now: datetime) -> int:
@@ -299,11 +306,13 @@ def ingest(items: list[dict[str, Any]], source: dict[str, Any], now: datetime) -
             if db.execute("SELECT 1 FROM news_items WHERE id=? OR title_norm=?", (item_id, norm)).fetchone():
                 continue
             name = source["name"] if source["kind"] == "rss" else (item.get("domain") or source["name"])
+            # Timestamp real de disponibilidade (point-in-time): nunca anterior à chegada real (fetched_at = now).
+            available_dt = max(published, now)
             db.execute(
-                "INSERT INTO news_items(id,source_id,source_name,region,title,title_norm,url,published_at,fetched_at,tags_json,relevance,impact)"
-                " VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                "INSERT INTO news_items(id,source_id,source_name,region,title,title_norm,url,published_at,fetched_at,available_at,tags_json,relevance,impact)"
+                " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
                 (item_id, source["id"], name, source.get("region", ""), item["title"], norm, item["url"],
-                 published.isoformat(), now.isoformat(), json.dumps(tags), relevance, impact),
+                 published.isoformat(), now.isoformat(), available_dt.isoformat(), json.dumps(tags), relevance, impact),
             )
             inserted += 1
     return inserted
@@ -313,8 +322,12 @@ def prune(now: datetime | None = None) -> None:
     initialize_news_storage()
     cutoff = ((now or datetime.now(timezone.utc)) - timedelta(hours=RETENTION_HOURS)).isoformat()
     with connect() as db:
-        db.execute("DELETE FROM news_items WHERE published_at < ?", (cutoff,))
-        db.execute("DELETE FROM news_items WHERE id NOT IN (SELECT id FROM news_items ORDER BY published_at DESC LIMIT ?)", (MAX_ROWS,))
+        db.execute("DELETE FROM news_items WHERE COALESCE(available_at, fetched_at) < ?", (cutoff,))
+        db.execute(
+            "DELETE FROM news_items WHERE id NOT IN "
+            "(SELECT id FROM news_items ORDER BY COALESCE(available_at, fetched_at) DESC, published_at DESC LIMIT ?)",
+            (MAX_ROWS,),
+        )
 
 
 def _record_sync(source: dict[str, Any], now: datetime, ok: bool, item_count: int, new_count: int, message: str) -> None:
@@ -462,8 +475,19 @@ def refresh_news(sources: dict[str, list[dict[str, Any]]] | None = None, force: 
 
 
 # --------------------------------------------------------------------------- consultas
-def list_news(limit: int = 60, min_relevance: int = MIN_RELEVANCE_DEFAULT, category: str | None = None,
-              since: str | None = None, sort: str = "recent") -> dict[str, Any]:
+def list_news(
+    limit: int = 60,
+    min_relevance: int = MIN_RELEVANCE_DEFAULT,
+    category: str | None = None,
+    since: str | None = None,
+    sort: str = "recent",
+    as_of: str | None = None,
+) -> dict[str, Any]:
+    """Lista notícias respeitando o timestamp real de disponibilidade (`available_at` / `fetched_at`).
+
+    - `since` filtra por `COALESCE(available_at, fetched_at) >= since` (sem uso retroativo de `published_at`).
+    - `as_of` bloqueia notícias futuras ainda não chegadas (`COALESCE(available_at, fetched_at) <= as_of`).
+    """
     initialize_news_storage()
     clauses, args = ["relevance >= ?"], [int(min_relevance)]
     if category:
@@ -471,16 +495,37 @@ def list_news(limit: int = 60, min_relevance: int = MIN_RELEVANCE_DEFAULT, categ
         args.append(f'%"{category.upper()}"%')
     if since:
         from .intelligence_calendar import _to_utc_iso
-        clauses.append("published_at >= ?")
+        clauses.append("COALESCE(available_at, fetched_at) >= ?")
         args.append(_to_utc_iso(since, "since"))
-    order = "ORDER BY relevance DESC, published_at DESC" if sort == "impact" else "ORDER BY published_at DESC"
+    if as_of:
+        from .intelligence_calendar import _to_utc_iso
+        clauses.append("COALESCE(available_at, fetched_at) <= ?")
+        args.append(_to_utc_iso(as_of, "as_of"))
+    order = (
+        "ORDER BY relevance DESC, COALESCE(available_at, fetched_at) DESC, published_at DESC"
+        if sort == "impact"
+        else "ORDER BY COALESCE(available_at, fetched_at) DESC, published_at DESC"
+    )
     with connect() as db:
         rows = db.execute(f"SELECT * FROM news_items WHERE {' AND '.join(clauses)} {order} LIMIT ?", (*args, max(1, min(int(limit), 200)))).fetchall()
     status = news_status()
     return {
-        "items": [{"id": r["id"], "source": r["source_name"], "region": r["region"], "title": r["title"], "url": r["url"],
-                   "published_at": r["published_at"], "tags": json.loads(r["tags_json"]), "relevance": r["relevance"], "impact": r["impact"]}
-                  for r in rows],
+        "items": [
+            {
+                "id": r["id"],
+                "source": r["source_name"],
+                "region": r["region"],
+                "title": r["title"],
+                "url": r["url"],
+                "published_at": r["published_at"],
+                "fetched_at": r["fetched_at"],
+                "available_at": r["available_at"] or r["fetched_at"],
+                "tags": json.loads(r["tags_json"]),
+                "relevance": r["relevance"],
+                "impact": r["impact"],
+            }
+            for r in rows
+        ],
         "count": len(rows), "stale": status["stale"], "warning": status["warning"], "last_success_at": status["last_success_at"],
         "last_success_age_seconds": status["last_success_age_seconds"],
         "disclaimer": "Notícias são contexto de atenção, não sinais de compra ou venda.", "orders_enabled": False,

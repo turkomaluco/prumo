@@ -1717,3 +1717,33 @@
   - `cargo check --manifest-path src-tauri/Cargo.toml --all-targets`: **PASS**.
   - Sidecar recompilado offline + `scripts/smoke_test_sidecar_manifesto.py`: **APROVADO (11/11 rotas do Manifesto OK)**.
 - **Travas de segurança confirmadas:** `PRUMO_SEED=42`, `PYTHONHASHSEED=42`, `FAIL_CLOSED=True`, `ORDERS_ENABLED=False`, `entry_permitted=False`, `WDO.costs_validated=False`, decisão padrão `AGUARDAR`, `main` intacta em `e863f46`.
+
+
+---
+
+## Ciclo 53 — Fechamento da Auditoria Matemática (Disponibilidade Temporal Real, Política Sem Treino ML Local e Teste de Permutação em `pytest`)
+- **Data/Horário:** 2026-12-12 13:47 BRT
+- **Commit de origem:** `68d4f34` (`dev/quant-autonomo-v081`; `main` intacta em `e863f46`)
+- **Arquivos criados:**
+  - `engine/tests/test_permutation_and_availability_timestamp.py` — 4 testes cobrindo:
+    1. Permutação/embaralhamento de sinais em passeio aleatório (`seed=42`, 25 permutações) sob custos reais B3 (`execution_model.run_unified_backtest`), comprovando ausência de vantagem artificial, invariante `net_pnl <= gross_pnl` e reprovação pela suíte v3.1 + teste de permutação;
+    2. Determinismo e poder discriminativo de `validation.evaluate_permutation_test` (rejeita ruído puro, aprova sinal determinístico com `p_value < 0,05`);
+    3. Disponibilidade temporal real em `news.py` (notícia com `published_at` retroativo só aparece após `available_at`/`fetched_at`, ordenada/filtrada por `available_at` e bloqueada antes de `as_of`);
+    4. Disponibilidade temporal real em `forward_journal.py` (evento atrasado ancora em `available_at`, bloqueia antes de `as_of`, exclui barras futuras após `as_of` e recusa `observed_at < available_at`).
+- **Arquivos modificados:**
+  - `engine/prumo_engine/news.py` — adição da coluna/índice `available_at` (`max(published, fetched_at)` com migração segura `ALTER TABLE`), filtro `since`, corte causal `as_of`, ordenação e retenção (`prune`) baseados em `COALESCE(available_at, fetched_at)`, expondo `fetched_at` e `available_at` no retorno de `list_news`.
+  - `engine/prumo_engine/forward_journal.py` — ancoragem causal em `available_at = max(scheduled_at, available_at)` e corte point-in-time `as_of` em `capture_event_reactions_from_bars` e `summarize_conditional_reactions`, mais recusa fail-closed (`ValueError`) quando `observed_at < available_at` em `record_market_reaction`.
+  - `engine/prumo_engine/server.py` — repasse de `as_of` em `GET /api/v1/intelligence/news` e `GET /api/v1/intelligence/reactions`, e de `available_at`/`as_of` em `POST /api/v1/intelligence/reactions/capture`.
+  - `engine/prumo_engine/validation.py` — adição de `evaluate_permutation_test()` determinístico (`seed=42`, `orders_enabled=False`).
+  - `engine/tests/test_news.py` — alinhamento de `test_listing_filters_and_order` à semântica real de chegada (`available_at`/`fetched_at`) com cobertura de `as_of`.
+- **Registro Explícito sobre ML/Treino no Núcleo Python (Item 2 da Auditoria Matemática):**
+  - O núcleo soberano em Python (`engine/prumo_engine/`) **não possui pipeline local de treino ML, scalers nem seleção estatística de features**; toda pesquisa e validação Python atual é puramente determinística baseada em regras, microestrutura e estatística (`sentiment.py` utiliza apenas FinBERT pré-treinado opcional ou fallback léxico fixo estritamente como contexto de atenção, fora do caminho crítico de decisão).
+  - Fica registrada a invariante obrigatória para qualquer futuro pipeline ML/tabular no Python: todo `scaler`, transformação, seleção de features e `fit` de modelo deverá ocorrer **estritamente dentro da partição de treino de cada fold**, respeitando `purge >= horizonte máximo` e `embargo >= 1%` (`validation_thresholds.yaml`).
+- **Testes executados (100% PASS):**
+  - `pytest -q engine/tests`: **194 passed, 0 failed**.
+  - `python -m compileall -q engine/prumo_engine scripts`: **PASS**.
+  - `npm run typecheck`: **PASS**.
+  - `npm run test:quant`: **51 / 51 passed**.
+  - `npm run build`: **PASS**.
+  - `cargo check --manifest-path src-tauri/Cargo.toml --all-targets`: **PASS**.
+- **Travas de segurança confirmadas:** `PRUMO_SEED=42`, `PYTHONHASHSEED=42`, `FAIL_CLOSED=True`, `ORDERS_ENABLED=False`, `entry_permitted=False`, `WDO.costs_validated=False`, decisão padrão `AGUARDAR`, `main` intacta em `e863f46`.

@@ -407,7 +407,13 @@ class Handler(BaseHTTPRequestHandler):
                     raise ApiError(400, "invalid_query", "limit e min_relevance devem ser inteiros")
                 if one("sort", "recent") not in {"recent", "impact"}:
                     raise ApiError(400, "invalid_query", "sort deve ser recent ou impact")
-                self._send(200, {**list_news(limit, min_rel, one("category"), one("since"), one("sort", "recent")), "refreshing": is_refreshing()})
+                self._send(
+                    200,
+                    {
+                        **list_news(limit, min_rel, one("category"), one("since"), one("sort", "recent"), as_of=one("as_of")),
+                        "refreshing": is_refreshing(),
+                    },
+                )
             elif path == "/api/v1/intelligence/news/status":
                 self._send(200, {**news_status(), "refreshing": is_refreshing()})
             elif path == "/api/v1/intelligence/calendar/status":
@@ -426,7 +432,7 @@ class Handler(BaseHTTPRequestHandler):
                 query = parse_qs(urlparse(self.path).query)
                 one = lambda key, default=None: query.get(key, [default])[0]  # noqa: E731
                 instrument = one("instrument", "WIN")
-                self._send(200, summarize_conditional_reactions(instrument, one("category")))
+                self._send(200, summarize_conditional_reactions(instrument, one("category"), as_of=one("as_of")))
             elif path == "/api/v1/intelligence/macro/surprises":
                 query = parse_qs(urlparse(self.path).query)
                 one = lambda key, default=None: query.get(key, [default])[0]  # noqa: E731
@@ -705,6 +711,8 @@ class Handler(BaseHTTPRequestHandler):
                     scheduled_at=str(raw.get("scheduled_at", "")),
                     bars=raw.get("bars") or [],
                     data_source=str(raw.get("data_source", "historical_bars")),
+                    available_at=str(raw["available_at"]) if raw.get("available_at") else None,
+                    as_of=str(raw["as_of"]) if raw.get("as_of") else None,
                 )
                 self._send(201, result)
             elif path == "/api/v1/research/cycle":

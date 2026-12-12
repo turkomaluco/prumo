@@ -249,6 +249,15 @@ def record_market_reaction(payload: dict[str, Any]) -> dict[str, Any]:
         raise ValueError("Preços inválidos")
     return_bps = ((observed_price - baseline_price) / baseline_price) * 10_000.0
     now = datetime.now(timezone.utc).isoformat()
+    sched_str = str(payload.get("scheduled_at", now))
+    avail_str = str(payload.get("available_at") or payload.get("ingested_at") or sched_str)
+    obs_str = str(payload.get("observed_at", now))
+
+    # Validação causal: uma observação de reação não pode ocorrer antes da disponibilidade real do evento
+    avail_dt = _parse_dt_utc(avail_str)
+    obs_dt = _parse_dt_utc(obs_str)
+    if avail_dt is not None and obs_dt is not None and obs_dt < avail_dt:
+        raise ValueError("observed_at anterior ao timestamp real de disponibilidade (available_at): vazamento temporal bloqueado")
 
     with connect() as db:
         db.execute(
@@ -269,8 +278,8 @@ def record_market_reaction(payload: dict[str, Any]) -> dict[str, Any]:
                 event_uid,
                 instrument,
                 int(horizon),
-                str(payload.get("scheduled_at", now)),
-                str(payload.get("observed_at", now)),
+                avail_str,
+                obs_str,
                 baseline_price,
                 observed_price,
                 round(return_bps, 4),
@@ -286,17 +295,26 @@ def record_market_reaction(payload: dict[str, Any]) -> dict[str, Any]:
         "event_uid": event_uid,
         "instrument": instrument,
         "horizon_minutes": int(horizon),
+        "available_at": avail_str,
+        "observed_at": obs_str,
         "return_bps": round(return_bps, 4),
         "recorded_at": now,
     }
 
 
-def summarize_conditional_reactions(instrument: str, category: str | None = None) -> dict[str, Any]:
-    """Resume reações de 5/15/60 min, taxa de continuação vs. reversão e volatilidade."""
+def summarize_conditional_reactions(
+    instrument: str,
+    category: str | None = None,
+    as_of: str | None = None,
+) -> dict[str, Any]:
+    """Resume reações de 5/15/60 min, taxa de continuação vs. reversão e volatilidade (com corte causal `as_of`)."""
     initialize_calendar_storage()
     inst = instrument.upper()
     if inst not in {"WIN", "WDO"}:
         raise ValueError("instrument deve ser WIN ou WDO")
+    as_of_dt = _parse_dt_utc(as_of) if as_of else None
+    if as_of and as_of_dt is None:
+        raise ValueError("as_of inválido (use ISO-8601 com fuso horário)")
 
     with connect() as db:
         if category:
@@ -318,6 +336,11 @@ def summarize_conditional_reactions(instrument: str, category: str | None = None
     by_event: dict[str, dict[int, float]] = {}
     vols: list[float] = []
     for r in rows:
+        if as_of_dt is not None:
+            r_obs = _parse_dt_utc(str(r["observed_at"]))
+            r_avail = _parse_dt_utc(str(r["scheduled_at"]))
+            if (r_obs is not None and r_obs > as_of_dt) or (r_avail is not None and r_avail > as_of_dt):
+                continue
         h = int(r["horizon_minutes"])
         ret = r["return_bps"]
         if ret is not None:
@@ -436,15 +459,41 @@ def capture_event_reactions_from_bars(
     bars: list[dict[str, Any]],
     data_source: str = "historical_bars",
     max_horizon_tolerance_minutes: int = 15,
+    available_at: str | None = None,
+    as_of: str | None = None,
 ) -> dict[str, Any]:
-    """Calcula e grava automaticamente as reações em 5, 15 e 60 minutos no mesmo pregão B3 (sem vazamento overnight)."""
+    """Calcula e grava reações 5/15/60 min ancoradas no timestamp real de disponibilidade (`available_at`), sem vazamento futuro."""
     inst = instrument.upper()
     if inst not in {"WIN", "WDO"}:
         raise ValueError("instrument deve ser WIN ou WDO")
     sched_dt = datetime.fromisoformat(scheduled_at.replace("Z", "+00:00"))
     if sched_dt.tzinfo is None:
         sched_dt = sched_dt.replace(tzinfo=timezone.utc)
-    sched_brt_day = sched_dt.astimezone(BRT).date()
+    if available_at:
+        avail_dt = datetime.fromisoformat(available_at.replace("Z", "+00:00"))
+        if avail_dt.tzinfo is None:
+            avail_dt = avail_dt.replace(tzinfo=timezone.utc)
+        anchor_dt = max(sched_dt, avail_dt)
+    else:
+        anchor_dt = sched_dt
+
+    as_of_dt: datetime | None = None
+    if as_of:
+        as_of_dt = datetime.fromisoformat(as_of.replace("Z", "+00:00"))
+        if as_of_dt.tzinfo is None:
+            as_of_dt = as_of_dt.replace(tzinfo=timezone.utc)
+        if anchor_dt > as_of_dt:
+            return {
+                "event_uid": event_uid,
+                "instrument": inst,
+                "recorded": 0,
+                "reason": "event_not_yet_available",
+                "available_at": anchor_dt.isoformat(),
+                "as_of": as_of_dt.isoformat(),
+                "orders_enabled": False,
+            }
+
+    anchor_brt_day = anchor_dt.astimezone(BRT).date()
 
     parsed: list[tuple[datetime, dict[str, Any]]] = []
     for b in bars:
@@ -454,11 +503,13 @@ def capture_event_reactions_from_bars(
         dt = datetime.fromisoformat(str(ts).replace("Z", "+00:00"))
         if dt.tzinfo is None:
             dt = dt.replace(tzinfo=timezone.utc)
+        if as_of_dt is not None and dt > as_of_dt:
+            continue
         parsed.append((dt, b))
     parsed.sort(key=lambda x: x[0])
 
     baseline_bar = next(
-        (b for dt, b in reversed(parsed) if dt <= sched_dt and dt.astimezone(BRT).date() == sched_brt_day),
+        (b for dt, b in reversed(parsed) if dt <= anchor_dt and dt.astimezone(BRT).date() == anchor_brt_day),
         None,
     )
     if baseline_bar is None:
@@ -467,12 +518,12 @@ def capture_event_reactions_from_bars(
     recorded: list[dict[str, Any]] = []
     tol_sec = max(60, int(max_horizon_tolerance_minutes) * 60)
     for horizon in (5, 15, 60):
-        target_ts = sched_dt.timestamp() + horizon * 60
+        target_ts = anchor_dt.timestamp() + horizon * 60
         obs = next(
             (
                 (dt, b)
                 for dt, b in parsed
-                if dt.astimezone(BRT).date() == sched_brt_day and target_ts <= dt.timestamp() <= target_ts + tol_sec
+                if dt.astimezone(BRT).date() == anchor_brt_day and target_ts <= dt.timestamp() <= target_ts + tol_sec
             ),
             None,
         )
@@ -488,6 +539,7 @@ def capture_event_reactions_from_bars(
                 "instrument": inst,
                 "horizon_minutes": horizon,
                 "scheduled_at": sched_dt.isoformat(),
+                "available_at": anchor_dt.isoformat(),
                 "observed_at": obs_dt.isoformat(),
                 "baseline_price": base_price,
                 "observed_price": obs_price,
@@ -499,6 +551,7 @@ def capture_event_reactions_from_bars(
     return {
         "event_uid": event_uid,
         "instrument": inst,
+        "available_at": anchor_dt.isoformat(),
         "recorded": len(recorded),
         "horizons": recorded,
         "orders_enabled": False,

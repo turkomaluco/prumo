@@ -88,6 +88,59 @@ def block_bootstrap_expectancy_ci95(
         "seed": seed,
     }
 
+
+def evaluate_permutation_test(
+    returns: list[float],
+    *,
+    n_permutations: int = 300,
+    seed: int = 42,
+    alpha: float = 0.05,
+) -> dict[str, Any]:
+    """Teste de permutação determinístico (seed=42) para provar ausência de overfitting estrutural."""
+    clean = [float(x) for x in returns if math.isfinite(float(x))]
+    n = len(clean)
+    if n < 5:
+        return {
+            "observed_mean": round(sum(clean) / n, 6) if n else 0.0,
+            "observed_sharpe": 0.0,
+            "p_value": 1.0,
+            "null_mean_sharpe": 0.0,
+            "null_p95_sharpe": 0.0,
+            "n_permutations": 0,
+            "passed": False,
+            "seed": seed,
+            "orders_enabled": False,
+        }
+
+    obs_m = return_moments(clean)
+    obs_sr = float(obs_m["sharpe"])
+    rng = random.Random(seed)
+    null_srs: list[float] = []
+    ge_count = 0
+    iters = max(50, int(n_permutations))
+
+    for _ in range(iters):
+        perm = [v if rng.random() >= 0.5 else -v for v in clean]
+        sr_p = float(return_moments(perm)["sharpe"])
+        null_srs.append(sr_p)
+        if sr_p >= obs_sr:
+            ge_count += 1
+
+    null_srs.sort()
+    p_value = (ge_count + 1) / (iters + 1)
+    p95 = null_srs[min(iters - 1, int(math.floor(0.95 * (iters - 1))))]
+    return {
+        "observed_mean": round(float(obs_m["mean"]), 6),
+        "observed_sharpe": round(obs_sr, 6),
+        "p_value": round(p_value, 4),
+        "null_mean_sharpe": round(statistics.fmean(null_srs), 6),
+        "null_p95_sharpe": round(p95, 6),
+        "n_permutations": iters,
+        "passed": bool(obs_sr > 0.0 and p_value < float(alpha)),
+        "seed": seed,
+        "orders_enabled": False,
+    }
+
 _SQRT2 = math.sqrt(2.0)
 _EULER_GAMMA = 0.5772156649015329
 

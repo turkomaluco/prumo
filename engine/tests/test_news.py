@@ -99,16 +99,15 @@ def test_ingest_filters_dedupes_and_clamps(tmp_path, monkeypatch):
 
 def test_listing_filters_and_order(tmp_path, monkeypatch):
     monkeypatch.setenv("PRUMO_DATA_DIR", str(tmp_path))
-    news.ingest([
-        {"title": "Stocks edge higher on Wall Street", "url": "https://a.com/1", "published": NOW},                 # 15
-        {"title": "Fed signals rate cut as inflation eases", "url": "https://a.com/2", "published": NOW - timedelta(hours=2)},  # 100
-        {"title": "Oil rises as OPEC trims output", "url": "https://a.com/3", "published": NOW - timedelta(hours=1)},  # 30
-    ], src(), NOW)
-    assert [i["relevance"] for i in news.list_news()["items"]] == [15, 30, 100]          # recentes primeiro
+    news.ingest([{"title": "Fed signals rate cut as inflation eases", "url": "https://a.com/2", "published": NOW - timedelta(hours=2)}], src(), NOW - timedelta(hours=2))  # 100
+    news.ingest([{"title": "Oil rises as OPEC trims output", "url": "https://a.com/3", "published": NOW - timedelta(hours=1)}], src(), NOW - timedelta(hours=1))  # 30
+    news.ingest([{"title": "Stocks edge higher on Wall Street", "url": "https://a.com/1", "published": NOW}], src(), NOW)  # 15
+    assert [i["relevance"] for i in news.list_news()["items"]] == [15, 30, 100]          # chegada mais recente primeiro (available_at)
     assert [i["relevance"] for i in news.list_news(sort="impact")["items"]] == [100, 30, 15]
     assert news.list_news(min_relevance=60)["count"] == 1
     assert news.list_news(category="commodities")["count"] == 1
     assert news.list_news(since=(NOW - timedelta(minutes=90)).isoformat())["count"] == 2
+    assert news.list_news(as_of=(NOW - timedelta(minutes=30)).isoformat())["count"] == 2
     with pytest.raises(ValueError):
         news.list_news(since="2026-12-01")                                              # sem fuso: recusado
 
