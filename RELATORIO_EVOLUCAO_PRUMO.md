@@ -1662,3 +1662,27 @@
   - `engine/tests/test_l2_ingestion_abstraction.py` — teste AST garantindo zero símbolos de roteamento de ordens (`order_send`, `SendBuyOrder`, `DLLInitializeLogin`, etc.), teste end-to-end do pipeline offline para `WIN` (`AGUARDAR`) e `WDO` (`BLOQUEADO` por `costs_validated=False`), streaming JSONL e testes fail-closed/normalização para `ProfitDLLL2Provider` e `MT5ReadOnlyL2Provider`.
 - **Testes executados:** `pytest -q engine/tests/test_l2_ingestion_abstraction.py` — **3 passed, 0 failed**.
 - **Travas de segurança confirmadas:** `PRUMO_SEED=42`, `PYTHONHASHSEED=42`, `FAIL_CLOSED=True`, `ORDERS_ENABLED=False`, `entry_permitted=False`, `WDO.costs_validated=False`.
+
+
+---
+
+## Ciclo 51 — Ampliação da Safety Invariant Suite (Invariante 12 v3.1), Sincronização do Sidecar, Validação Integral e Publicação na Branch de Desenvolvimento (Item 7)
+- **Data/Horário:** 2026-12-12 13:18 BRT
+- **Commit de origem:** `939e8d0` (`dev/quant-autonomo-v081`; `main` intacta em `e863f46`)
+- **Arquivos modificados:**
+  - `engine/tests/test_safety_invariant_suite.py` — inclusão do **Invariante 12** cobrindo integralmente a Seção 12 do Manifesto v3.1: veto obrigatório em `SUSPENDED` / `DEGRADED` / `RETIRED` / `REJECTED` (`BLOQUEADO`), aborto imediato (`RuntimeError`) em tentativa de `ORDERS_ENABLED=true` / `FAIL_CLOSED=false` / `PRUMO_SEED!=42`, rejeição de `PBO=0.12 > 0.10`, determinismo absoluto com `seed=42`, ausência de *look-ahead* por truncamento/mutação futura, e bloqueio fail-closed de RAM `> 2.5 GB` e concorrência pesquisa/monitoramento.
+  - `src-tauri/binaries/prumo-engine-x86_64-pc-windows-msvc.exe` (ignorado no Git; regenerado offline) e `src-tauri/binaries/prumo-engine-x86_64-pc-windows-msvc.exe.sha256` (`d9ee9130f7e56db15d8cf34a1f18caf9317e1757b48837c791707231a15c6d31`).
+- **Validação Integral (100% PASS):**
+  - `pytest -q engine/tests`: **184 passed, 0 failed** (`56.67s`).
+  - `python -m compileall -q engine/prumo_engine scripts`: **OK (exit 0)**.
+  - `npm run typecheck`: **OK (exit 0)**.
+  - `npm run test:quant`: **50 / 50 passed**.
+  - `npm run build`: **OK (Vite production build)**.
+  - `cargo check --manifest-path src-tauri/Cargo.toml --all-targets`: **OK (`5.96s`)**.
+  - `scripts/smoke_test_sidecar_manifesto.py`: **APROVADO (11/11 rotas do Manifesto OK no sidecar `.exe` compilado)**.
+- **Hashes SHA-256 Constitucionais Confirmados:**
+  - `MANIFESTO_PRUMO_QUANT.md`: `0e49531956801fd3d57a896a48cb1f0d63b0bcc38618e2b88840a982ffd51b42`
+  - `governance/policies/validation_thresholds.yaml`: `8d93d078640efc8d23e315709157710075f9af7bdde8722f15627d12b67866ac`
+  - `config/params.yaml`: `141df5914573b8a59fc25ab53939c6d62334aec96a5863736d2648e0336b6a2c`
+  - `config/original-parameters.json`: `cefa05f0642ab996f7d63be6ad1e133434126abeb197a189f7fd990a326e07fe`
+- **Travas de segurança confirmadas:** `PRUMO_SEED=42`, `PYTHONHASHSEED=42`, `FAIL_CLOSED=True`, `ORDERS_ENABLED=False`, `entry_permitted=False`, `WDO.costs_validated=False`, decisão padrão `AGUARDAR`, `main` intacta em `e863f46`.

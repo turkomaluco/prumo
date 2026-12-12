@@ -421,3 +421,80 @@ def test_invariant_11_policy_and_effective_limits_cannot_exceed_feed_age_ceiling
     assert eff is not None
     assert eff["max_quote_age_ms"] == safety.FEED_AGE_CEILING_MS
     assert any("teto do servidor" in n for n in notes)
+
+
+def test_invariant_12_v31_suspended_strategy_orders_lock_thresholds_and_budget(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Seção 12 Manifesto v3.1: veto em SUSPENDED, aborto em ORDERS_ENABLED=True, limiares v3.1, look-ahead, determinismo e RAM."""
+    import json
+    from prumo_engine import hardware_budget, validation
+
+    # 12a. Veto obrigatório em SUSPENDED / DEGRADED / RETIRED / REJECTED mesmo com todas evidências True
+    for bad_state in ("SUSPENDED", "DEGRADED", "RETIRED", "REJECTED"):
+        res = safety.evaluate_gate(FULL_TRUE_EVIDENCE, strategy_state=bad_state)
+        assert res["decision"] == "BLOQUEADO"
+        assert res["entry_permitted"] is False
+        assert res["order_execution_enabled"] is False
+        assert any(bad_state in b for b in res["blockers"])
+
+    # 12b. Tentativa de violar travas permanentes aborta imediatamente
+    for env_key, bad_val in (
+        ("ORDERS_ENABLED", "true"),
+        ("PRUMO_ORDERS_ENABLED", "1"),
+        ("FAIL_CLOSED", "false"),
+        ("PRUMO_FAIL_CLOSED", "0"),
+        ("PRUMO_SEED", "7"),
+    ):
+        monkeypatch.setenv(env_key, bad_val)
+        with pytest.raises(RuntimeError, match="Violação de travas permanentes"):
+            safety.assert_runtime_safety_locks()
+        monkeypatch.delenv(env_key, raising=False)
+
+    # 12c. Limiar congelado v3.1 PBO <= 0.10 rejeita PBO = 0.12
+    verdict_pbo = research_ledger.evaluate_trial_verdict(
+        symbol="WIN",
+        costs_validated=True,
+        net_pnl_brl=1200.0,
+        stress_2x_net_pnl_brl=800.0,
+        oos_sample_n=120,
+        dsr=0.98,
+        min_trl_sufficient=True,
+        cpcv_positive_rate=0.85,
+        pbo=0.12,
+        edge_decay_detected=False,
+    )
+    assert verdict_pbo["verdict"] == "AGUARDAR"
+    assert verdict_pbo["approved_for_paper"] is False
+    assert any("PBO" in b for b in verdict_pbo["blockers"])
+
+    # 12d. Determinismo absoluto com seed=42 em validation.full_validation_suite
+    series = [0.004, -0.002, 0.005, 0.003, -0.001, 0.006] * 12
+    r1 = validation.full_validation_suite(series, n_trials=4, seed=42)
+    r2 = validation.full_validation_suite(series, n_trials=4, seed=42)
+    assert json.dumps(r1, sort_keys=True) == json.dumps(r2, sort_keys=True)
+
+    # 12e. Ausência de look-ahead: truncar barras futuras não altera trades já concluídos
+    bars_full = [
+        {"timestamp": f"2026-12-07T10:{i * 5:02d}:00-03:00", "open": 130000.0 + i * 20, "high": 130100.0 + i * 20, "low": 129950.0 + i * 20, "close": 130050.0 + i * 20}
+        for i in range(10)
+    ]
+    bars_mutated_future = [dict(b) for b in bars_full]
+    for k in range(5, 10):
+        bars_mutated_future[k]["open"] = 120000.0
+        bars_mutated_future[k]["high"] = 120100.0
+        bars_mutated_future[k]["low"] = 119000.0
+        bars_mutated_future[k]["close"] = 119500.0
+    sig = [{"bar_index": 0, "side": "compra", "stop_price": 129800.0, "target_price": 130120.0}]
+    bt_a = execution_model.run_unified_backtest(bars_full, sig, symbol="WIN")
+    bt_b = execution_model.run_unified_backtest(bars_mutated_future, sig, symbol="WIN")
+    assert bt_a["trades"][0] == bt_b["trades"][0]
+
+    # 12f. Orçamento de hardware: RAM > 2.5 GB e concorrência pesquisa/monitoramento bloqueados
+    with pytest.raises(MemoryError):
+        hardware_budget.enforce_memory_budget(simulated_rss_gb=3.0, context="invariant_12")
+    guard = hardware_budget.WorkloadIsolationGuard(lock_file=tmp_path / "inv12.lock")
+    with guard.acquire("live_monitoring"):
+        with pytest.raises(RuntimeError):
+            with guard.acquire("heavy_research"):
+                pass
