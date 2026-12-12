@@ -45,7 +45,7 @@ from .research_ledger import (
     verify_ledger_chain,
 )
 from .risk_controls import evaluate_operational_risk
-from .safety import evaluate_gate
+from .safety import assert_runtime_safety_locks, evaluate_gate
 from .sentiment import classify_sentiment, sentiment_status
 from .simulation import PaperSimulator
 from .broker_costs import audit_b3_cost_catalog, reconcile_broker_note_costs, resolve_broker_costs
@@ -783,6 +783,7 @@ def _write_token_atomically(token: str) -> None:
 
 def main() -> None:
     import argparse
+    assert_runtime_safety_locks()
     parser = argparse.ArgumentParser(description="Prumo local engine")
     parser.add_argument("--port", type=int, default=PORT)
     args = parser.parse_args()

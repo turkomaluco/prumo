@@ -56,3 +56,47 @@ def test_active_b3_contract_codes_and_specs_match_manifesto() -> None:
     assert wdo["compulsory_flat_brt"] == "18:15"
     assert wdo["tick_size"] == 0.5 and wdo["point_value_brl"] == 10.0 and wdo["tick_value_brl"] == 5.0
     assert wdo["orders_enabled"] is False
+
+
+def test_expiry_critical_window_rollover_and_runtime_safety_locks(monkeypatch) -> None:
+    import pytest
+    from datetime import datetime
+    from prumo_engine import safety
+
+    # Feriado B3 (Dia do Trabalho) bloqueia imediatamente
+    hol = b3_calendar.is_in_expiry_critical_window(datetime(2026, 5, 1, 10, 30, tzinfo=b3_calendar.BRT), symbol="WIN")
+    assert hol["blocked"] is True and hol["reason"] == "b3_holiday_or_weekend" and hol["decision"] == "AGUARDAR"
+
+    # Dia de vencimento WIN (16/12/2026): 17:54 OK, 17:55 bloqueado (últimos 30 min antes de 18:25)
+    before_cut = b3_calendar.is_in_expiry_critical_window(datetime(2026, 12, 16, 17, 54, tzinfo=b3_calendar.BRT), symbol="WIN")
+    at_cut = b3_calendar.is_in_expiry_critical_window(datetime(2026, 12, 16, 17, 55, tzinfo=b3_calendar.BRT), symbol="WIN")
+    assert before_cut["blocked"] is False
+    assert at_cut["blocked"] is True and at_cut["reason"] == "expiry_final_blackout_window"
+
+    # Protocolo de rolagem por volume/OI antes do vencimento
+    roll_keep = b3_calendar.select_rollover_contract(
+        "WIN", date(2026, 12, 14), current_financial_volume=1000.0, next_financial_volume=200.0
+    )
+    assert roll_keep["selected_contract"] == "WINZ26" and roll_keep["rolled"] is False
+
+    roll_flip = b3_calendar.select_rollover_contract(
+        "WIN", date(2026, 12, 15), current_financial_volume=300.0, next_financial_volume=900.0
+    )
+    assert roll_flip["selected_contract"] == "WING27" and roll_flip["rolled"] is True and roll_flip["orders_enabled"] is False
+
+    # Guarda de travas ambientais permanentes (bloqueia qualquer tentativa de afrouxamento)
+    monkeypatch.setenv("PRUMO_SEED", "42")
+    monkeypatch.setenv("PYTHONHASHSEED", "42")
+    monkeypatch.setenv("PRUMO_FAIL_CLOSED", "true")
+    monkeypatch.setenv("PRUMO_ORDERS_ENABLED", "false")
+    assert safety.assert_runtime_safety_locks()["locks_valid"] is True
+
+    monkeypatch.setenv("ORDERS_ENABLED", "true")
+    with pytest.raises(RuntimeError, match="ORDERS_ENABLED"):
+        safety.assert_runtime_safety_locks()
+    monkeypatch.delenv("ORDERS_ENABLED", raising=False)
+
+    monkeypatch.setenv("FAIL_CLOSED", "false")
+    with pytest.raises(RuntimeError, match="FAIL_CLOSED"):
+        safety.assert_runtime_safety_locks()
+    monkeypatch.delenv("FAIL_CLOSED", raising=False)

@@ -21,6 +21,7 @@ class _FakeReadOnlyProfitDLL:
         self.finalized = False
         self.subscribed_tickers: list[str] = []
         self.subscribed_books: list[str] = []
+        self.history_requests: list[tuple[str, str, str]] = []
 
     def DLLInitializeMarketLogin(self, key: Any, user: Any, pwd: Any) -> int:
         assert key.value and user.value and pwd.value
@@ -33,6 +34,10 @@ class _FakeReadOnlyProfitDLL:
 
     def SubscribeOfferBook(self, ticker: Any, exchange: Any) -> int:
         self.subscribed_books.append(str(ticker.value))
+        return 0
+
+    def GetHistoryTrades(self, ticker: Any, exchange: Any, start_str: Any, end_str: Any) -> int:
+        self.history_requests.append((str(ticker.value), str(start_str.value), str(end_str.value)))
         return 0
 
     def DLLFinalize(self) -> int:
@@ -105,6 +110,22 @@ def test_profitdll_readonly_full_l2_pipeline_guardians_parquet_and_replay(tmp_pa
     assert "WINZ26" in sub["subscribed_tickers"]
     assert fake_dll.subscribed_tickers == ["WINZ26"]
     assert fake_dll.subscribed_books == ["WINZ26"]
+
+    # Histórico intradiário curto (<= 24h) via GetHistoryTrades somente leitura; janelas > 24h bloqueadas (8 GB RAM)
+    hist_ok = bridge.request_short_history_trades(
+        "WINZ26",
+        start_brt=datetime(2026, 12, 10, 9, 0, 0, tzinfo=BRT),
+        end_brt=datetime(2026, 12, 10, 12, 0, 0, tzinfo=BRT),
+    )
+    assert hist_ok["requested"] is True and hist_ok["read_only"] is True and hist_ok["orders_enabled"] is False
+    assert len(fake_dll.history_requests) == 1
+
+    with pytest.raises(ValueError, match="8 GB RAM"):
+        bridge.request_short_history_trades(
+            "WINZ26",
+            start_brt=datetime(2026, 12, 8, 9, 0, 0, tzinfo=BRT),
+            end_brt=datetime(2026, 12, 10, 12, 0, 0, tzinfo=BRT),
+        )
 
     t0 = datetime(2026, 12, 10, 10, 0, 0, tzinfo=BRT)
     last_book_res: dict[str, Any] = {}

@@ -181,3 +181,98 @@ def active_b3_contract(symbol: str, ref_date: date | None = None) -> dict[str, A
         "orders_enabled": False,
         "fail_closed": True,
     }
+
+
+def _next_b3_contract(symbol: str, current_expiry: date) -> tuple[str, date]:
+    sym = symbol.upper()
+    d_after = current_expiry + timedelta(days=1)
+    nxt = active_b3_contract(sym, ref_date=d_after)
+    return str(nxt["active_contract_code"]), date.fromisoformat(str(nxt["expiry_date"]))
+
+
+def is_in_expiry_critical_window(
+    dt: datetime,
+    *,
+    symbol: str = "WIN",
+    blackout_minutes: int = 30,
+) -> dict[str, Any]:
+    """Bloqueia entradas em feriados/fins de semana B3 e nos últimos `blackout_minutes` do dia de vencimento."""
+    sym = symbol.upper()
+    if sym not in {"WIN", "WDO"}:
+        raise ValueError(f"Contrato não suportado: {symbol}")
+    dt_brt = dt.replace(tzinfo=BRT) if dt.tzinfo is None else dt.astimezone(BRT)
+    d = dt_brt.date()
+    info = active_b3_contract(sym, ref_date=d)
+
+    if not info["is_b3_business_day"]:
+        return {
+            "symbol": sym,
+            "timestamp_brt": dt_brt.isoformat(),
+            "blocked": True,
+            "reason": "b3_holiday_or_weekend",
+            "active_contract_code": info["active_contract_code"],
+            "decision": "AGUARDAR",
+            "orders_enabled": False,
+            "fail_closed": True,
+        }
+
+    close_h, close_m = (18, 25) if sym == "WIN" else (18, 30)
+    close_dt = datetime(d.year, d.month, d.day, close_h, close_m, tzinfo=BRT)
+    cutoff_dt = close_dt - timedelta(minutes=max(1, int(blackout_minutes)))
+    is_expiry_day = (info["expiry_date"] == d.isoformat())
+    in_blackout = is_expiry_day and (dt_brt >= cutoff_dt)
+
+    return {
+        "symbol": sym,
+        "timestamp_brt": dt_brt.isoformat(),
+        "is_expiry_day": is_expiry_day,
+        "blackout_start_brt": cutoff_dt.strftime("%H:%M"),
+        "blocked": in_blackout,
+        "reason": "expiry_final_blackout_window" if in_blackout else "ok",
+        "active_contract_code": info["active_contract_code"],
+        "decision": "AGUARDAR",
+        "orders_enabled": False,
+        "fail_closed": True,
+    }
+
+
+def select_rollover_contract(
+    symbol: str,
+    ref_date: date,
+    *,
+    current_financial_volume: float = 0.0,
+    next_financial_volume: float = 0.0,
+    current_open_interest: int = 0,
+    next_open_interest: int = 0,
+) -> dict[str, Any]:
+    """Protocolo determinístico de rolagem B3 (migra quando próximo vencimento supera volume/OI ou no vencimento)."""
+    sym = symbol.upper()
+    cur = active_b3_contract(sym, ref_date=ref_date)
+    cur_exp = date.fromisoformat(str(cur["expiry_date"]))
+    nxt_code, nxt_exp = _next_b3_contract(sym, cur_exp)
+
+    vol_flipped = next_financial_volume > current_financial_volume and next_financial_volume > 0
+    oi_flipped = next_open_interest > current_open_interest and next_open_interest > 0
+    on_expiry = ref_date >= cur_exp
+
+    rolled = bool(on_expiry or vol_flipped or oi_flipped)
+    reason = (
+        "expiry_day_mandatory_roll"
+        if on_expiry
+        else "next_contract_volume_or_oi_higher"
+        if (vol_flipped or oi_flipped)
+        else "keep_current_front_month"
+    )
+    return {
+        "symbol": sym,
+        "reference_date": ref_date.isoformat(),
+        "current_contract": cur["active_contract_code"],
+        "current_expiry": cur["expiry_date"],
+        "next_contract": nxt_code,
+        "next_expiry": nxt_exp.isoformat(),
+        "selected_contract": nxt_code if rolled else cur["active_contract_code"],
+        "rolled": rolled,
+        "reason": reason,
+        "orders_enabled": False,
+        "fail_closed": True,
+    }

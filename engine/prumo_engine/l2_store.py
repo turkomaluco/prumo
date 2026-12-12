@@ -21,7 +21,7 @@ import re
 import threading
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterable
 
 from .feed_adapter import BookSnapshot, ProfitDLLCallbackRegistry, TickEvent
 from .market_store import duckdb_available
@@ -130,18 +130,16 @@ class L2SessionRecorder:
 
 
 def audit_l2_session_quality(
-    records: list[dict[str, Any]],
+    records: Iterable[dict[str, Any]],
     *,
     symbol: str,
     max_book_gap_seconds: float = 30.0,
     max_duplicate_ratio: float = 0.02,
     min_events: int = 5,
 ) -> dict[str, Any]:
-    """Audita qualidade de um pregão L2/Tick e decide bloqueio fail-closed (Seção 3 Manifesto)."""
+    """Audita qualidade de um pregão L2/Tick em streaming e decide bloqueio fail-closed (Seção 3 Manifesto)."""
     reasons: list[str] = []
-    n_total = len(records)
-    if n_total < min_events:
-        reasons.append(f"insufficient_events({n_total}<{min_events})")
+    n_total = 0
 
     seen_ids: set[str] = set()
     duplicates = 0
@@ -156,6 +154,7 @@ def audit_l2_session_quality(
     books_count = 0
 
     for rec in records:
+        n_total += 1
         eid = str(rec.get("event_id") or "")
         if eid:
             if eid in seen_ids:
@@ -191,6 +190,8 @@ def audit_l2_session_quality(
                     book_gaps += 1
             last_book_dt = dt
 
+    if n_total < min_events:
+        reasons.append(f"insufficient_events({n_total}<{min_events})")
     dup_ratio = (duplicates / n_total) if n_total > 0 else 0.0
     if invalid_ts > 0:
         reasons.append(f"invalid_timestamps({invalid_ts})")
@@ -220,6 +221,33 @@ def audit_l2_session_quality(
     }
 
 
+def _iter_jsonl_records(path: Path):
+    """Itera registros JSONL linha a linha mantendo uso constante de RAM (8 GB / Celeron 6305)."""
+    with path.open("r", encoding="utf-8") as fh:
+        for line in fh:
+            s = line.strip()
+            if s:
+                yield json.loads(s)
+
+
+def _format_clean_l2_row(day: str, r: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "session_day": day,
+        "year": int(day[:4]),
+        "month": int(day[5:7]),
+        "kind": str(r.get("kind")),
+        "event_id": str(r.get("event_id")),
+        "timestamp": str(r.get("timestamp")),
+        "price": float(r["price"]) if r.get("price") is not None else None,
+        "volume": float(r["volume"]) if r.get("volume") is not None else None,
+        "bid": float(r["bid"]) if r.get("bid") is not None else None,
+        "ask": float(r["ask"]) if r.get("ask") is not None else None,
+        "bids_json": json.dumps(r["bids"], separators=(",", ":")) if "bids" in r else None,
+        "asks_json": json.dumps(r["asks"], separators=(",", ":")) if "asks" in r else None,
+        "source": str(r.get("source", "l2_recorder")),
+    }
+
+
 def compact_l2_sessions_to_parquet(
     raw_root: Path,
     parquet_root: Path,
@@ -229,7 +257,7 @@ def compact_l2_sessions_to_parquet(
     max_duplicate_ratio: float = 0.02,
     duckdb_memory_limit: str = "1GB",
 ) -> dict[str, Any]:
-    """Audita sessões brutas L2/Tick e compacta apenas pregões limpos em Parquet particionado ZSTD."""
+    """Audita sessões brutas L2/Tick em streaming e compacta apenas pregões limpos em Parquet ZSTD."""
     sym = symbol.upper()
     if sym not in {"WIN", "WDO"}:
         raise ValueError(f"Contrato não suportado: {symbol}")
@@ -239,23 +267,25 @@ def compact_l2_sessions_to_parquet(
 
     session_dirs = sorted(p for p in sym_raw.glob("session=*") if p.is_dir())
     clean_sessions: list[str] = []
+    clean_session_files: list[tuple[str, Path]] = []
     blocked_sessions: dict[str, list[str]] = {}
     session_reports: dict[str, dict[str, Any]] = {}
-    clean_rows: list[dict[str, Any]] = []
+    clean_events_count = 0
     hasher = hashlib.sha256()
 
+    # Passagem 1 (streaming): calcula SHA-256 em blocos de 64 KB e audita cada sessão sem carregar tudo em RAM
     for sdir in session_dirs:
         day = sdir.name.replace("session=", "")
         ev_file = sdir / "events.jsonl"
         if not ev_file.is_file():
             blocked_sessions[day] = ["missing_events_jsonl"]
             continue
-        raw_bytes = ev_file.read_bytes()
         hasher.update(day.encode("utf-8"))
-        hasher.update(raw_bytes)
-        records = [json.loads(line) for line in raw_bytes.decode("utf-8").splitlines() if line.strip()]
+        with ev_file.open("rb") as bfh:
+            for chunk in iter(lambda: bfh.read(65536), b""):
+                hasher.update(chunk)
         audit = audit_l2_session_quality(
-            records,
+            _iter_jsonl_records(ev_file),
             symbol=sym,
             max_book_gap_seconds=max_book_gap_seconds,
             max_duplicate_ratio=max_duplicate_ratio,
@@ -263,22 +293,8 @@ def compact_l2_sessions_to_parquet(
         session_reports[day] = audit
         if audit["clean"]:
             clean_sessions.append(day)
-            for r in records:
-                clean_rows.append({
-                    "session_day": day,
-                    "year": int(day[:4]),
-                    "month": int(day[5:7]),
-                    "kind": str(r.get("kind")),
-                    "event_id": str(r.get("event_id")),
-                    "timestamp": str(r.get("timestamp")),
-                    "price": float(r["price"]) if r.get("price") is not None else None,
-                    "volume": float(r["volume"]) if r.get("volume") is not None else None,
-                    "bid": float(r["bid"]) if r.get("bid") is not None else None,
-                    "ask": float(r["ask"]) if r.get("ask") is not None else None,
-                    "bids_json": json.dumps(r["bids"], separators=(",", ":")) if "bids" in r else None,
-                    "asks_json": json.dumps(r["asks"], separators=(",", ":")) if "asks" in r else None,
-                    "source": str(r.get("source", "l2_recorder")),
-                })
+            clean_session_files.append((day, ev_file))
+            clean_events_count += int(audit["total_events"])
         else:
             blocked_sessions[day] = audit["reasons"]
 
@@ -287,13 +303,15 @@ def compact_l2_sessions_to_parquet(
     partitions_written = 0
     storage_format = "jsonl_fallback"
 
-    if clean_rows and duckdb_available():
+    # Passagem 2 (streaming): grava apenas sessões limpas diretamente em NDJSON staging -> DuckDB Parquet ZSTD
+    if clean_session_files and duckdb_available():
         import duckdb  # type: ignore[import-not-found]
 
         tmp_ndjson = out_dir / "_clean_staging.ndjson"
         with tmp_ndjson.open("w", encoding="utf-8") as fh:
-            for row in clean_rows:
-                fh.write(json.dumps(row, ensure_ascii=False) + "\n")
+            for day, ev_file in clean_session_files:
+                for r in _iter_jsonl_records(ev_file):
+                    fh.write(json.dumps(_format_clean_l2_row(day, r), ensure_ascii=False) + "\n")
         try:
             con = duckdb.connect(":memory:")
             con.execute(f"SET memory_limit='{duckdb_memory_limit}';")
@@ -319,11 +337,16 @@ def compact_l2_sessions_to_parquet(
         finally:
             if tmp_ndjson.exists():
                 tmp_ndjson.unlink()
-    elif clean_rows:
+    elif clean_session_files:
         # Fallback determinístico sem DuckDB (ex.: CI mínimo)
         fb_file = out_dir / "clean_events.ndjson"
+        rows_fb = [
+            _format_clean_l2_row(day, r)
+            for day, ev_file in clean_session_files
+            for r in _iter_jsonl_records(ev_file)
+        ]
         with fb_file.open("w", encoding="utf-8") as fh:
-            for row in sorted(clean_rows, key=lambda x: x["timestamp"]):
+            for row in sorted(rows_fb, key=lambda x: x["timestamp"]):
                 fh.write(json.dumps(row, ensure_ascii=False) + "\n")
 
     manifest = {
@@ -336,7 +359,7 @@ def compact_l2_sessions_to_parquet(
         "blocked_sessions_count": len(blocked_sessions),
         "clean_sessions": clean_sessions,
         "blocked_sessions": blocked_sessions,
-        "clean_events_count": len(clean_rows),
+        "clean_events_count": clean_events_count,
         "parquet_partitions_count": partitions_written,
         "session_reports": session_reports,
         "orders_enabled": False,

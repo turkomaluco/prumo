@@ -41,6 +41,7 @@ ALLOWED_MARKET_DATA_EXPORTS = frozenset({
     "UnsubscribeTicker",
     "SubscribeOfferBook",
     "UnsubscribeOfferBook",
+    "GetHistoryTrades",
 })
 
 FORBIDDEN_ROUTING_SUBSTRINGS = (
@@ -174,6 +175,62 @@ class ProfitDLLReadOnlyBridge:
             self._subscribed_tickers.add(tk)
             self._last_error = None
             return self.status()
+
+    def request_short_history_trades(
+        self,
+        b3_ticker: str,
+        *,
+        start_brt: datetime,
+        end_brt: datetime,
+        exchange: str = "F",
+        max_window_hours: float = 24.0,
+    ) -> dict[str, Any]:
+        """Solicita histórico intradiário curto (<= 24h) somente leitura via `GetHistoryTrades` (compatível com 8 GB RAM)."""
+        with self._lock:
+            tk = b3_ticker.strip().upper()
+            if not tk.startswith(self._symbol):
+                raise ValueError(f"Ticker {tk} divergente do contrato configurado {self._symbol}")
+            s_brt = start_brt.replace(tzinfo=SAO_PAULO) if start_brt.tzinfo is None else start_brt.astimezone(SAO_PAULO)
+            e_brt = end_brt.replace(tzinfo=SAO_PAULO) if end_brt.tzinfo is None else end_brt.astimezone(SAO_PAULO)
+            if e_brt <= s_brt:
+                raise ValueError("Janela inválida: end_brt deve ser posterior a start_brt")
+            span_h = (e_brt - s_brt).total_seconds() / 3600.0
+            if span_h > max_window_hours:
+                raise ValueError(
+                    f"Janela de histórico curto excede o limite de memória 8 GB RAM ({span_h:.2f}h > {max_window_hours}h)"
+                )
+            if not self._connected or self._dll is None:
+                self._last_error = "Não conectado ao feed somente leitura"
+                return {"requested": False, "reason": "not_connected", "orders_enabled": False, "fail_closed": True}
+            hist_fn = getattr(self._dll, "GetHistoryTrades", None)
+            if hist_fn is None:
+                self._last_error = "DLL sem export GetHistoryTrades"
+                return {"requested": False, "reason": "missing_get_history_trades", "orders_enabled": False, "fail_closed": True}
+            start_str = s_brt.strftime("%d/%m/%Y %H:%M:%S")
+            end_str = e_brt.strftime("%d/%m/%Y %H:%M:%S")
+            ret = int(
+                hist_fn(
+                    ctypes.c_wchar_p(tk),
+                    ctypes.c_wchar_p(exchange),
+                    ctypes.c_wchar_p(start_str),
+                    ctypes.c_wchar_p(end_str),
+                )
+            )
+            if ret != 0:
+                self._last_error = f"GetHistoryTrades retornou erro {ret}"
+                return {"requested": False, "code": ret, "orders_enabled": False, "fail_closed": True}
+            self._last_error = None
+            return {
+                "requested": True,
+                "ticker": tk,
+                "start_brt": s_brt.isoformat(),
+                "end_brt": e_brt.isoformat(),
+                "window_hours": round(span_h, 3),
+                "read_only": True,
+                "orders_enabled": False,
+                "entry_permitted": False,
+                "fail_closed": True,
+            }
 
     def ingest_raw_trade(
         self,

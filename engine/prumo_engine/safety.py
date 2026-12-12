@@ -2,7 +2,40 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, asdict
+import os
 from typing import Any
+
+
+def assert_runtime_safety_locks() -> dict[str, Any]:
+    """Verifica travas ambientais congeladas do Manifesto (fail-closed em caso de tentativa de afrouxamento)."""
+    violations: list[str] = []
+
+    for env_key in ("PRUMO_SEED", "PYTHONHASHSEED"):
+        val = os.getenv(env_key)
+        if val is not None and val.strip() != "" and val.strip() != "42":
+            violations.append(f"{env_key}={val!r} viola seed fixa 42")
+
+    for env_key in ("PRUMO_FAIL_CLOSED", "FAIL_CLOSED"):
+        val = os.getenv(env_key)
+        if val is not None and val.strip() != "" and val.strip().lower() not in {"1", "true", "yes"}:
+            violations.append(f"{env_key}={val!r} viola fail_closed=true")
+
+    for env_key in ("PRUMO_ORDERS_ENABLED", "ORDERS_ENABLED"):
+        val = os.getenv(env_key)
+        if val is not None and val.strip() != "" and val.strip().lower() not in {"0", "false", "no"}:
+            violations.append(f"{env_key}={val!r} viola orders_enabled=false")
+
+    if violations:
+        raise RuntimeError("Violação de travas permanentes do Manifesto: " + "; ".join(violations))
+
+    return {
+        "seed": 42,
+        "fail_closed": True,
+        "orders_enabled": False,
+        "entry_permitted": False,
+        "default_decision": "AGUARDAR",
+        "locks_valid": True,
+    }
 
 
 @dataclass(frozen=True)

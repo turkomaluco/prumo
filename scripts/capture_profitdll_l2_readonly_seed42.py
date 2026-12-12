@@ -15,6 +15,7 @@ import os
 import signal
 import sys
 import time
+from datetime import datetime, timedelta
 from pathlib import Path
 
 os.environ["PRUMO_SEED"] = "42"
@@ -27,7 +28,8 @@ ENGINE_DIR = REPO_ROOT / "engine"
 if str(ENGINE_DIR) not in sys.path:
     sys.path.insert(0, str(ENGINE_DIR))
 
-from prumo_engine import b3_calendar, l2_store, profitdll_readonly
+from prumo_engine import b3_calendar, l2_store, profitdll_readonly, safety
+from prumo_engine.tz import SAO_PAULO
 
 
 def main() -> int:
@@ -40,9 +42,11 @@ def main() -> int:
     parser.add_argument("--raw-root", default=str(REPO_ROOT / "data" / "l2_raw"))
     parser.add_argument("--parquet-root", default=str(REPO_ROOT / "data" / "l2_parquet"))
     parser.add_argument("--duration-seconds", type=int, default=300, help="Duração máxima da captura (padrão: 300s).")
+    parser.add_argument("--history-hours", type=float, default=0.0, help="Opcional: histórico intradiário curto (0 a 24h) via GetHistoryTrades.")
     parser.add_argument("--check-only", action="store_true", help="Apenas valida status fail-closed sem conectar.")
     args = parser.parse_args()
 
+    safety.assert_runtime_safety_locks()
     active_info = b3_calendar.active_b3_contract(args.symbol)
     ticker = (args.ticker or str(active_info["active_contract_code"])).strip().upper()
     raw_root = Path(args.raw_root)
@@ -72,6 +76,15 @@ def main() -> int:
         print(json.dumps(sub_st, indent=2, ensure_ascii=False))
         return 3
 
+    history_res = None
+    if args.history_hours > 0:
+        now_brt = datetime.now(tz=SAO_PAULO)
+        history_res = bridge.request_short_history_trades(
+            ticker,
+            start_brt=now_brt - timedelta(hours=args.history_hours),
+            end_brt=now_brt,
+        )
+
     stop_flag = {"stop": False}
 
     def _handle_sig(_sig: int, _frame: object) -> None:
@@ -93,7 +106,7 @@ def main() -> int:
             symbol=args.symbol,
             duckdb_memory_limit="1GB",
         )
-    print(json.dumps({"disconnect_status": end_st, "compaction": compaction}, indent=2, ensure_ascii=False))
+    print(json.dumps({"disconnect_status": end_st, "history_request": history_res, "compaction": compaction}, indent=2, ensure_ascii=False))
     return 0
 
 

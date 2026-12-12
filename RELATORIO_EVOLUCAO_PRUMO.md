@@ -1549,3 +1549,49 @@
   - `python scripts/capture_profitdll_l2_readonly_seed42.py --dll-path C:\nonexistent\ProfitDLL.dll --symbol WIN --check-only`: **PASS** (`read_only=true`, `order_routing_supported=false`, `decision=AGUARDAR`, `target_ticker=WINZ26`).
 - **Dependências adicionadas:** Nenhuma.
 - **Confirmação de travas de segurança:** `PRUMO_SEED=42`, `PYTHONHASHSEED=42`, `fail_closed=true`, `orders_enabled=false`, `entry_permitted=false`, decisão padrão `AGUARDAR`, `WDO` bloqueado (`costs_validated=false`), `main` intacta em `e863f46`.
+
+
+---
+
+## Ciclo 45 — Consolidação Operacional: Travas em Runtime, Rolagem/Feriados B3 e Pipeline Somente Leitura L2 / T&T / Histórico Curto (`ProfitDLL`, 8 GB RAM)
+- **Data e horário:** `2026-12-12 12:02:21 -03:00`
+- **Commit de origem:** `668a1f9` (`dev/quant-autonomo-v081`)
+- **Arquivos modificados:**
+  - `engine/prumo_engine/safety.py`
+  - `engine/prumo_engine/server.py`
+  - `engine/prumo_engine/b3_calendar.py`
+  - `engine/prumo_engine/profitdll_readonly.py`
+  - `engine/prumo_engine/l2_store.py`
+  - `scripts/capture_profitdll_l2_readonly_seed42.py`
+  - `engine/tests/test_b3_calendar.py`
+  - `engine/tests/test_profitdll_readonly_bridge.py`
+  - `docs/DOSSIE_AUDITORIA_EXECUTIVA_2026-12-11.md`
+  - `RELATORIO_EVOLUCAO_PRUMO.md`
+  - Artefato local gitignored sincronizado: `src-tauri/binaries/prumo-engine-x86_64-pc-windows-msvc.exe` (SHA-256 `c99b0ec0ef6c90d0c4d9db46600d4c1805416657096601e7888949ba99788b0f`) + `.sha256`
+- **Arquivos excluídos:** Nenhum. Nenhuma campanha redundante sobre séries OHLCV já esgotadas foi executada.
+- **Consolidação dos 4 Pilares Solicitados:**
+  1. **Travas Permanentes Consolidadas (`safety.py` + `server.py`):**
+     - Implementada guarda ativa `assert_runtime_safety_locks()` invocada no boot do motor (`server.main()`) e da CLI de captura (`capture_profitdll_l2_readonly_seed42.py`), abortando imediatamente se qualquer variável de ambiente (`PRUMO_SEED`, `PYTHONHASHSEED`, `PRUMO_FAIL_CLOSED`/`FAIL_CLOSED`, `PRUMO_ORDERS_ENABLED`/`ORDERS_ENABLED`) tentar afrouxar `seed=42`, `fail_closed=true` ou `orders_enabled=false`.
+     - Confirmados `AGUARDAR` como padrão, autoridade quantitativa única em Python (`engine/prumo_engine/`) e bloqueio fail-closed para custos não auditados (`WDO.costs_validated = false`).
+  2. **Especificações B3, Rolagem e Feriados (`b3_calendar.py` + `config/params.yaml`):**
+     - `WIN`: `R$ 0,20/pt`, tick `5 pts` (`R$ 1,00`), pregão `09:00-18:25` BRT (flat `18:10`), vencimento quarta-feira mais próxima do dia 15 dos meses pares (`G/J/M/Q/V/Z`), `costs_validated=true`.
+     - `WDO`: `R$ 10,00/pt`, tick `0,5 pt` (`R$ 5,00`), pregão `09:00-18:30` BRT (flat `18:15`), vencimento 1º dia útil do mês (`F..Z`), `costs_validated=false` bloqueado até auditoria por nota SINACOR real.
+     - Adicionados `is_in_expiry_critical_window()` (bloqueia feriados/fins de semana B3 e os últimos 30 minutos do pregão regular em dia de vencimento) e `select_rollover_contract()` (migração auditável de contrato por superação de volume financeiro ou contratos em aberto no pregão anterior, mantendo `orders_enabled=false`).
+  3. **Pipeline Somente Leitura de Microestrutura Pronto para 8 GB RAM / Celeron 6305 (`profitdll_readonly.py` + `l2_store.py` + `capture_profitdll_l2_readonly_seed42.py`):**
+     - `ProfitDLLReadOnlyBridge` agora cobre os três canais somente leitura de market data (`SubscribeOfferBook` L2 + `SubscribeTicker` Times & Trades + `request_short_history_trades()` via `GetHistoryTrades` estritamente limitado a `<= 24h` para proteger 8 GB RAM), mantendo **zero funções de roteamento de ordens** comprovado por guarda AST estática.
+     - `l2_store.compact_l2_sessions_to_parquet()` e `audit_l2_session_quality()` refatorados para **streaming linha a linha** (passagem de hash em blocos de 64 KB + iteração geradora O(1) RAM → staging NDJSON → DuckDB Parquet ZSTD `memory_limit='1GB'`, `threads=2`), evitando carregar sessões multi-milhão de ticks na RAM.
+     - CLI `scripts/capture_profitdll_l2_readonly_seed42.py` atualizada com `--history-hours` (0 a 24h) e verificação `assert_runtime_safety_locks()`.
+  4. **Suíte Integral & Sidecar Verificados:**
+     - `pytest -q engine/tests`: **173 / 173 PASS** (`27.55s`).
+     - `npm run test:quant`: **50 / 50 PASS** (`20.29s`).
+     - **Total automatizado:** **223 / 223 PASS**.
+     - `python -m compileall -q engine/prumo_engine engine/tests scripts`: **PASS**.
+     - `npm run typecheck` (`tsc --noEmit`): **PASS** (0 erros).
+     - `cargo check --manifest-path src-tauri/Cargo.toml --all-targets`: **PASS** (`7.80s`, 0 warnings).
+     - `scripts/smoke_test_sidecar_manifesto.py`: **11 / 11 rotas PASS** no sidecar `.exe` sincronizado (`c99b0ec0...`).
+     - **Hashes constitucionais intactos:**
+       - `MANIFESTO_PRUMO_QUANT.md`: `7cbd2e8a7d276fd106e5799ba07416ca80d5b682ecfdd04af45e170c7bbcb4a7`
+       - `config/params.yaml`: `103bb45f233b4f292eaaf2634080070f942c98fdac2fde3fca7a07658974a47f`
+       - `config/original-parameters.json`: `cefa05f0642ab996f7d63be6ad1e133434126abeb197a189f7fd990a326e07fe`
+- **Dependências adicionadas:** Nenhuma.
+- **Confirmação de travas de segurança:** `PRUMO_SEED=42`, `PYTHONHASHSEED=42`, `fail_closed=true`, `orders_enabled=false`, `entry_permitted=false`, decisão padrão `AGUARDAR`, `WDO.costs_validated=false`, `main` intacta em `e863f46`.
