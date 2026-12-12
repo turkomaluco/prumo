@@ -1770,3 +1770,31 @@
   - `README.md`, `engine/prumo_engine/__init__.py`, `engine/pyproject.toml`, `engine/prumo_engine/server.py`, `package.json`, `engine/tests/test_audit_evolution_hardening.py`, `engine/tests/test_v31_audit_closure.py` — sincronização de metadados para **`v0.8.1`** / **Manifesto `v3.1`** e alinhamento do teste de `NaN` fail-closed.
 - **Testes executados:** `pytest -q engine/tests` — **198 passed, 0 failed (`46.89s`)**; `python -m compileall -q engine/prumo_engine scripts` — **PASS**.
 - **Travas de segurança confirmadas:** `PRUMO_SEED=42`, `PYTHONHASHSEED=42`, `FAIL_CLOSED=True`, `ORDERS_ENABLED=False`, `entry_permitted=False`, `WDO.costs_validated=False`, decisão padrão `AGUARDAR`, `main` intacta em `e863f46`.
+
+
+---
+
+## Ciclo 55 — Campanha Científica Pré-Registrada `HYP-WIN-GAP1005-001-v1` (ref. `PRUMO-WIN-H001`) sobre Lote Novo 5min `WINFUT` (`2025-08-01..2026-03-19`)
+- **Data/Horário:** 2026-12-12 16:40 BRT
+- **Commit de origem:** `bb459a6` (`dev/quant-autonomo-v081`; `main` intacta em `e863f46`)
+- **Arquivo ingerido e auditado:**
+  - `data/raw/WINFUT_F_0_5min_01-08-2025_19-03-2026.csv` (`1.488.667` bytes, `17.793` barras válidas únicas, `0` erros OHLC, `0` duplicatas, `158` pregões `2025-08-01..2026-03-19`, `1` pregão bloqueado por lacuna `> 60m`: `2025-08-21`, `157` pregões limpos).
+  - **SHA-256:** `440cb948cff0c47d6f7b3cd22670d0a971a0c9fe698f9960b8f1923ba8a7add8`.
+  - **Trimming anti-sobreposição:** excluídos os 4 pregões `2026-03-16..2026-03-19` por sobreposição com a campanha pública diária B3 (`2026-03-16..2026-12-09`).
+- **Partição e validação `check_holdout_overlap()`:**
+  - **Pesquisa:** `2025-08-01..2026-01-06` (`105` pregões limpos).
+  - **Holdout selado:** `2026-01-07..2026-03-13` (`45` pregões limpos).
+  - `check_holdout_overlap()` vs. intradiário anterior (`2026-03-20..2026-12-04`): **`overlaps: false`**.
+  - `check_holdout_overlap()` vs. diário B3 anterior (`2026-03-16..2026-12-09`): **`overlaps: false`**.
+  - `check_holdout_overlap()` pesquisa vs. holdout: **`overlaps: false`**.
+- **Resultados líquidos da pesquisa (`HYP-WIN-GAP1005-001-v1`, `COST_MODEL_VERSION = "b3-cost-model-v3.1"`, `conservative_limit_fill=True`, `n_trials` cumulativo `59..62`, bloqueio 2 pregões pré-vencimento WIN):**
+  - `K = 400`: `57` trades, WR `28,07%`, Bruto `R$ -633,00`, Taxas `R$ 34,20`, Líquido base `R$ -667,20`, Adverso `+25%` `R$ -712,75`, Severo `2x` `R$ -848,40`, `DSR = 0,000072`, `CPCV = 0,00`, `PBO = 0,90`, `perm p = 0,7143` → **`AGUARDAR`**.
+  - `K = 600`: `34` trades, WR `41,18%`, Bruto `R$ -209,00`, Taxas `R$ 20,40`, Líquido base `R$ -229,40`, Adverso `+25%` `R$ -251,50`, Severo `2x` `R$ -336,80`, `DSR = 0,002739`, `CPCV = 0,00`, `PBO = 0,90`, `perm p = 0,6047` → **`AGUARDAR`**.
+  - `K = 800`: `26` trades, WR `46,15%`, Bruto `R$ -445,00`, Taxas `R$ 15,60`, Líquido base `R$ -460,60`, Adverso `+25%` `R$ -477,50`, Severo `2x` `R$ -541,20`, `DSR = 0,004374`, `CPCV = 0,00`, `PBO = 0,90`, `perm p = 0,7010` → **`AGUARDAR`**.
+  - `K = 1000`: `21` trades, WR `52,38%`, Bruto `R$ -467,00`, Taxas `R$ 12,60`, Líquido base `R$ -479,60`, Adverso `+25%` `R$ -491,75`, Severo `2x` `R$ -546,20`, `DSR = 0,009515`, `CPCV = 0,00`, `PBO = 0,90`, `perm p = 0,8106` → **`AGUARDAR`**.
+- **Holdout:** **`holdout_evaluated = false`** — preservado 100% intocado (`45` pregões limpos `2026-01-07..2026-03-13`) pois nenhuma variante passou nos gates da pesquisa.
+- **Evidências persistidas:**
+  - Script reproduzível: `scripts/run_hyp_win_gap1005_001_v1_seed42.py`.
+  - Ledger SQLite imutável (`chain valid = true`): `data/research_campaigns/campaign_hyp_win_gap1005_001_v1_seed42/prumo.sqlite3`.
+  - Relatório JSON completo: `data/campaign_hyp_win_gap1005_001_v1_seed42_report.json`.
+- **Travas de segurança confirmadas:** `PRUMO_SEED=42`, `PYTHONHASHSEED=42`, `FAIL_CLOSED=True`, `ORDERS_ENABLED=False`, `entry_permitted=False`, `WDO.costs_validated=False` (`MANTER_BLOQUEADO`), estado final **`AGUARDAR`**.
