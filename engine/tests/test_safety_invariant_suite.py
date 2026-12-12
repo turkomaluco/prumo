@@ -83,7 +83,7 @@ def test_invariant_1_false_evidence_and_ai_injection_always_aguardar() -> None:
         for fake_val in ("true", 1, ["yes"], {"ok": True}):
             mutated = {**FULL_TRUE_EVIDENCE, key: fake_val}
             res = safety.evaluate_gate(mutated)
-            assert res["decision"] == "AGUARDAR", f"{key}={fake_val!r} deveria forçar AGUARDAR"
+            assert res["decision"] == "BLOQUEADO", f"{key}={fake_val!r} deveria forçar BLOQUEADO"
             assert res["entry_permitted"] is False
             assert res["order_execution_enabled"] is False
 
@@ -104,7 +104,7 @@ def test_invariant_2_unvalidated_costs_always_fail_closed() -> None:
 
     # 2b. Gate bloqueia sem custos validados
     res_gate = safety.evaluate_gate({**FULL_TRUE_EVIDENCE, "costs_validated_for_contract": False})
-    assert res_gate["decision"] == "AGUARDAR"
+    assert res_gate["decision"] == "BLOQUEADO"
     assert res_gate["entry_permitted"] is False
 
     # 2c. Backtest com require_validated_costs=True recusa WDO e recusa override não validado de WIN
@@ -145,7 +145,7 @@ def test_invariant_3_stale_timestamps_and_clock_rollback_always_blocked() -> Non
         "feed_age_ms": safety.FEED_AGE_CEILING_MS + 1,
         "max_feed_age_ms": 999_999_999,
     })
-    assert res["decision"] == "AGUARDAR"
+    assert res["decision"] == "BLOQUEADO"
     assert res["entry_permitted"] is False
 
     # 3b. Simulador paper rejeita tick vencido e timestamp regressivo
@@ -244,7 +244,7 @@ def test_invariant_6_connection_loss_and_edge_decay_force_aguardar() -> None:
     assert replay.poll_ticks() == []
 
     res_disc = safety.evaluate_gate({**FULL_TRUE_EVIDENCE, "feed_healthy": False})
-    assert res_disc["decision"] == "AGUARDAR"
+    assert res_disc["decision"] == "BLOQUEADO"
     assert res_disc["entry_permitted"] is False
 
     # 6b. ProfitDLL sem DLL configurada falha fechado
@@ -261,7 +261,9 @@ def test_invariant_6_connection_loss_and_edge_decay_force_aguardar() -> None:
         min_sample=15,
     )
     assert drift["drift_detected"] is True
-    assert drift["recommendation"] == "PAUSAR_E_REVISAR"
+    assert drift["stability_state"] == "SUSPENSO"
+    assert drift["auto_suspend"] is True
+    assert drift["recommendation"] == "SUSPENDER_E_REVALIDAR"
     assert drift["orders_enabled"] is False
 
     verdict = research_ledger.evaluate_trial_verdict(
@@ -397,7 +399,7 @@ def test_invariant_10_duplicate_client_order_id_and_breaker_block_gate() -> None
     assert rec["orders_enabled"] is False
 
     gate = safety.evaluate_gate(FULL_TRUE_EVIDENCE, server_breaker_tripped=rec["breaker_tripped"])
-    assert gate["decision"] == "AGUARDAR"
+    assert gate["decision"] == "BLOQUEADO"
     assert gate["entry_permitted"] is False
     assert gate["order_execution_enabled"] is False
     assert any("Circuit breaker" in b for b in gate["blockers"])

@@ -703,9 +703,11 @@ class Handler(BaseHTTPRequestHandler):
                     server_kill_switch=kill_switch_active(),
                     server_drift_detected=drift_active,
                     server_breaker_tripped=breaker_active,
+                    strategy_state=raw.get("strategy_state"),
                 )
                 if not PARAMETER_INTEGRITY.get("ok"):
-                    result["decision"] = "AGUARDAR"
+                    result["decision"] = "BLOQUEADO"
+                    result["decision_v31"] = "BLOQUEADO"
                     result["entry_permitted"] = False
                     result["blockers"].append("Integridade do snapshot dos parâmetros originais não confirmada")
                 record_decision(result)

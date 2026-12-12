@@ -63,10 +63,12 @@ def test_gate_caps_declared_feed_age_and_honors_server_kill_switch():
     declared.update(kill_switch_active=False, feed_age_ms=4000, max_feed_age_ms=10**12)
     result = safety.evaluate_gate(declared)
     assert result["evidence"]["max_feed_age_ms"] == safety.FEED_AGE_CEILING_MS
-    assert result["server_notes"] and result["decision"] == "CANDIDATO_A_ENTRADA"
+    assert result["server_notes"] and result["decision"] == "SINAL_APROVADO"
     declared["feed_age_ms"] = 6000
     assert "Cotação ausente ou desatualizada" in safety.evaluate_gate(declared)["blockers"]
+    assert safety.evaluate_gate(declared)["decision"] == "BLOQUEADO"
     assert "Kill switch do servidor ativo" in safety.evaluate_gate(declared, server_kill_switch=True)["blockers"]
+    assert safety.evaluate_gate(declared, server_kill_switch=True)["decision"] == "BLOQUEADO"
     assert safety.evaluate_gate(declared)["entry_permitted"] is False
 
 

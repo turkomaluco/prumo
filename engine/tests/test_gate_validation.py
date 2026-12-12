@@ -11,15 +11,15 @@ def complete():
 
 def test_string_boolean_cannot_bypass_gate():
     result = evaluate_gate({**complete(), "real_market_data": "false"})
-    assert result["decision"] == "AGUARDAR"
+    assert result["decision"] == "BLOQUEADO"
     assert result["entry_permitted"] is False
 
 
 def test_negative_feed_age_is_rejected():
     result = evaluate_gate({**complete(), "feed_age_ms": -10})
-    assert result["decision"] == "AGUARDAR"
+    assert result["decision"] == "BLOQUEADO"
 
 
 def test_invalid_feed_age_type_is_rejected():
     result = evaluate_gate({**complete(), "feed_age_ms": "0"})
-    assert result["decision"] == "AGUARDAR"
+    assert result["decision"] == "BLOQUEADO"

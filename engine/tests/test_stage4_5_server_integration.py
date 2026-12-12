@@ -106,10 +106,10 @@ def test_http_drift_latch_blocks_gate_and_audit_endpoints_fail_closed(
         st_ds, ds = _req(f"{base}/api/v1/monitoring/drift/status", token)
         assert st_ds == 200 and ds["active"] is True and ds["orders_enabled"] is False
 
-        # 5. Com drift ativo no servidor, evaluate_gate FORÇA AGUARDAR mesmo com todas evidências True
+        # 5. Com drift ativo no servidor, evaluate_gate FORÇA BLOQUEADO mesmo com todas evidências True
         st_gate, gate_res = _req(f"{base}/api/v1/decision/evaluate", token, method="POST", payload=full_ev)
         assert st_gate == 200
-        assert gate_res["decision"] == "AGUARDAR"
+        assert gate_res["decision"] == "BLOQUEADO"
         assert gate_res["entry_permitted"] is False
         assert gate_res["order_execution_enabled"] is False
         assert any("drift" in b.lower() for b in gate_res["blockers"])
@@ -168,7 +168,7 @@ def test_http_drift_latch_blocks_gate_and_audit_endpoints_fail_closed(
         assert st_rec == 409 and rec["breaker_tripped"] is True and rec["orders_enabled"] is False
 
         st_gb, gb = _req(f"{base}/api/v1/decision/evaluate", token, method="POST", payload=full_ev)
-        assert st_gb == 200 and gb["decision"] == "AGUARDAR" and gb["entry_permitted"] is False
+        assert st_gb == 200 and gb["decision"] == "BLOQUEADO" and gb["entry_permitted"] is False
         assert any("Circuit breaker" in b for b in gb["blockers"])
 
         # Rearma circuit breaker explicitamente (confirm=true) para deixar estado limpo

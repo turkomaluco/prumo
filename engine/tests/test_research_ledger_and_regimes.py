@@ -152,7 +152,7 @@ def test_trial_ledger_enforces_preregistration_cumulative_trials_and_fail_closed
     assert t2["verdict"] == "AGUARDAR"
     assert any("não validados" in b for b in t2["blockers"])
 
-    # Trial 3: todos os critérios científicos atendidos -> CANDIDATO_PAPER (mas NUNCA live!)
+    # Trial 3: todos os critérios científicos atendidos (incluindo PBO <= 0.10 v3.1) -> CANDIDATO_PAPER (mas NUNCA live!)
     t3 = research_ledger.record_trial({
         "hypothesis_id": hyp["hypothesis_id"],
         "costs_validated": True,
@@ -168,7 +168,7 @@ def test_trial_ledger_enforces_preregistration_cumulative_trials_and_fail_closed
         "min_trl": 40,
         "min_trl_sufficient": True,
         "cpcv_positive_rate": 0.85,
-        "pbo": 0.15,
+        "pbo": 0.05,
         "edge_decay_detected": False,
         "regime_breakdown": _good_regime_breakdown(),
         "params": {"payoff_r": 3.0},
@@ -178,6 +178,24 @@ def test_trial_ledger_enforces_preregistration_cumulative_trials_and_fail_closed
     assert t3["approved_for_paper"] is True
     assert t3["approved_for_live"] is False
     assert t3["orders_enabled"] is False
+
+    # Regra v3.1: PBO = 0.15 (> 0.10) deve ser bloqueado
+    v_high_pbo = research_ledger.evaluate_trial_verdict(
+        symbol="WIN",
+        costs_validated=True,
+        net_pnl_brl=1127.8,
+        stress_2x_net_pnl_brl=750.0,
+        oos_sample_n=60,
+        dsr=0.97,
+        min_trl_sufficient=True,
+        cpcv_positive_rate=0.85,
+        pbo=0.15,
+        edge_decay_detected=False,
+        regime_breakdown=_good_regime_breakdown(),
+    )
+    assert v_high_pbo["verdict"] == "AGUARDAR"
+    assert v_high_pbo["approved_for_paper"] is False
+    assert any("PBO" in b for b in v_high_pbo["blockers"])
 
     # Triggers SQLite impedem alterar/apagar o Trial Ledger
     with storage.connect() as db:

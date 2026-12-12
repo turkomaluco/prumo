@@ -149,7 +149,8 @@ def test_turnkey_l2_replay_audit_cli_win_and_wdo_fail_closed(tmp_path: Path) -> 
         assert rep["l2_compaction"]["clean_sessions_count"] == 1
         assert rep["l2_compaction"]["blocked_sessions_count"] == 1
         assert rep["replay_summary"]["events_processed"] == 60
-        assert rep["gate_decision"]["decision"] == "AGUARDAR"
+        expected_decision = "BLOQUEADO" if sym == "WDO" else "AGUARDAR"
+        assert rep["gate_decision"]["decision"] == expected_decision
         assert rep["gate_decision"]["entry_permitted"] is False
         assert rep["gate_decision"]["order_execution_enabled"] is False
         if sym == "WDO":

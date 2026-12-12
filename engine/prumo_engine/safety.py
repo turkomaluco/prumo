@@ -63,15 +63,16 @@ def evaluate_gate(
     server_kill_switch: bool = False,
     server_drift_detected: bool = False,
     server_breaker_tripped: bool = False,
+    strategy_state: str | None = None,
 ) -> dict[str, Any]:
-    """Nunca autoriza entrada apenas por score ou saída de IA.
+    """Portão determinístico v3.1: retorna exclusivamente `AGUARDAR`, `SINAL_APROVADO` ou `BLOQUEADO`.
 
-    As evidências booleanas ainda são DECLARADAS pelo chamador até existir feed/validação real
-    no servidor; por isso o kill switch persistente, o alerta de drift e o teto de idade são do servidor.
+    Nunca autoriza envio de ordens (`entry_permitted = False`, `order_execution_enabled = False`).
     """
     known = Evidence.__dataclass_fields__
     values = {k: v for k, v in raw.items() if k in known}
     blockers: list[str] = []
+    hard_veto = False
     bool_fields = {
         "real_market_data", "feed_healthy", "out_of_sample_validated", "calibrated_probability",
         "positive_net_edge", "costs_validated_for_contract", "risk_limits_ok", "kill_switch_active",
@@ -80,10 +81,12 @@ def evaluate_gate(
     for key in bool_fields:
         if key in values and type(values[key]) is not bool:
             blockers.append(f"Evidência inválida: {key} deve ser booleana")
+            hard_veto = True
             values.pop(key)
     for key in ("feed_age_ms", "max_feed_age_ms"):
         if key in values and (type(values[key]) is not int or values[key] < 0):
             blockers.append(f"Evidência inválida: {key} deve ser inteiro não negativo")
+            hard_veto = True
             values.pop(key)
     server_notes: list[str] = []
     if values.get("max_feed_age_ms", 0) > FEED_AGE_CEILING_MS:
@@ -94,8 +97,12 @@ def evaluate_gate(
         blockers.append("Dados de mercado reais não confirmados")
     if not evidence.feed_healthy:
         blockers.append("Feed de mercado indisponível ou não saudável")
+        if raw.get("feed_healthy") is False:
+            hard_veto = True
     if evidence.feed_age_ms is None or evidence.feed_age_ms > evidence.max_feed_age_ms:
         blockers.append("Cotação ausente ou desatualizada")
+        if evidence.feed_age_ms is not None and evidence.feed_age_ms > evidence.max_feed_age_ms:
+            hard_veto = True
     if not evidence.out_of_sample_validated:
         blockers.append("Estratégia sem validação fora da amostra aprovada")
     if not evidence.calibrated_probability:
@@ -104,23 +111,47 @@ def evaluate_gate(
         blockers.append("Vantagem líquida positiva não demonstrada")
     if not evidence.costs_validated_for_contract:
         blockers.append("Custos específicos do contrato não validados")
+        if raw.get("costs_validated_for_contract") is False:
+            hard_veto = True
     if not evidence.risk_limits_ok:
         blockers.append("Limites de risco não aprovados")
+        if raw.get("risk_limits_ok") is False:
+            hard_veto = True
     if evidence.kill_switch_active:
         blockers.append("Kill switch ativo")
+        if raw.get("kill_switch_active") is True:
+            hard_veto = True
     if server_kill_switch:
         blockers.append("Kill switch do servidor ativo")
+        hard_veto = True
     if not evidence.manual_arming_active:
         blockers.append("Autorização manual não armada")
     if not evidence.drift_clear or server_drift_detected:
         blockers.append("Alerta de edge decay/drift ativo (Page-Hinkley/CUSUM)")
+        hard_veto = True
     if server_breaker_tripped:
         blockers.append("Circuit breaker do motor ativo (reconciliação/OTR/rejeições/drawdown)")
+        hard_veto = True
     if not evidence.data_integrity_ok:
         blockers.append("Integridade de dados/hash não confirmada")
+        hard_veto = True
+    if strategy_state is not None:
+        st_upper = str(strategy_state).strip().upper()
+        if st_upper in {"SUSPENDED", "DEGRADED", "RETIRED", "REJECTED"}:
+            blockers.append(f"Estratégia em estado bloqueado ({st_upper})")
+            hard_veto = True
+
+    if not blockers:
+        decision = "SINAL_APROVADO"
+    elif hard_veto:
+        decision = "BLOQUEADO"
+    else:
+        decision = "AGUARDAR"
+
     return {
-        "decision": "AGUARDAR" if blockers else "CANDIDATO_A_ENTRADA",
-        "entry_permitted": False,  # O serviço inicial nunca envia ordens.
+        "decision": decision,
+        "decision_v31": decision,
+        "entry_permitted": False,  # O serviço nunca envia ordens reais (ORDERS_ENABLED=False).
         "order_execution_enabled": False,
         "blockers": blockers,
         "server_notes": server_notes,

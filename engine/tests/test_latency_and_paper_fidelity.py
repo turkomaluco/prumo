@@ -116,7 +116,7 @@ def test_http_paper_fidelity_alert_latches_and_blocks_gate(
             },
         )
         assert st_g == 200
-        assert gate["decision"] == "AGUARDAR"
+        assert gate["decision"] == "BLOQUEADO"
         assert gate["entry_permitted"] is False
         assert gate["order_execution_enabled"] is False
     finally:

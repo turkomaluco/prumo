@@ -133,6 +133,9 @@ def evaluate_execution_drift(
     if n < min_sample:
         return {
             "status": "INSUFFICIENT_SAMPLE",
+            "stability_state": "ALERTA" if n > 0 else "NORMAL",
+            "auto_suspend": False,
+            "revalidation_required": False,
             "drift_detected": False,
             "sample_size": n,
             "min_sample": min_sample,
@@ -190,8 +193,22 @@ def evaluate_execution_drift(
     alerts.extend(sequential["alerts"])
 
     drift = len(alerts) > 0
+    seq_triggered = bool(sequential.get("decay_detected", False))
+    if seq_triggered or len(alerts) >= 2:
+        stability_state = "SUSPENSO"
+    elif drift:
+        stability_state = "DEGRADADO"
+    elif wr_z <= -1.25 or pnl_z <= -1.25 or (exp_slip > 0 and obs_avg_slip > exp_slip * 1.2):
+        stability_state = "ALERTA"
+    else:
+        stability_state = "NORMAL"
+
+    auto_suspend = stability_state == "SUSPENSO"
     return {
         "status": "DRIFT_ALERT" if drift else "NOMINAL",
+        "stability_state": stability_state,
+        "auto_suspend": auto_suspend,
+        "revalidation_required": auto_suspend,
         "drift_detected": drift,
         "sample_size": len(pnls),
         "observed": {
@@ -210,7 +227,7 @@ def evaluate_execution_drift(
         },
         "sequential_decay": sequential,
         "alerts": alerts,
-        "recommendation": "PAUSAR_E_REVISAR" if drift else "MANTER_OBSERVACAO",
+        "recommendation": "SUSPENDER_E_REVALIDAR" if auto_suspend else ("PAUSAR_E_REVISAR" if drift else "MANTER_OBSERVACAO"),
         "orders_enabled": False,
     }
 

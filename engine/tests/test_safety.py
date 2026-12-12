@@ -22,7 +22,7 @@ def test_even_complete_evidence_does_not_enable_orders_yet():
         "risk_limits_ok": True, "kill_switch_active": False,
         "manual_arming_active": True,
     })
-    assert result["decision"] == "CANDIDATO_A_ENTRADA"
+    assert result["decision"] == "SINAL_APROVADO"
     assert result["entry_permitted"] is False
     assert result["order_execution_enabled"] is False
 

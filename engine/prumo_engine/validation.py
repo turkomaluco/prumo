@@ -12,8 +12,71 @@ from __future__ import annotations
 
 import itertools
 import math
+import random
 import statistics
 from typing import Any
+
+# Limiares congelados v3.1 (governance/policies/validation_thresholds.yaml)
+V31_DSR_MIN = 0.95
+V31_PBO_MAX = 0.10
+V31_MINTRL_MULTIPLIER = 1.2
+V31_CPCV_POSITIVE_MIN = 0.60
+V31_EMBARGO_PCT_MIN = 0.01
+V31_COST_STRESS_PCT = 25.0
+
+
+def block_bootstrap_expectancy_ci95(
+    values: list[float],
+    *,
+    block_size: int = 5,
+    n_iterations: int = 1000,
+    seed: int = 42,
+) -> dict[str, Any]:
+    """Intervalo de confiança 95% determinístico via block bootstrap (Manifesto v3.1 Seção 8)."""
+    clean = [float(x) for x in values if math.isfinite(float(x))]
+    n = len(clean)
+    if n < 5:
+        return {
+            "mean": round(sum(clean) / n, 6) if n else 0.0,
+            "ci95_low": None,
+            "ci95_high": None,
+            "p_value_le_zero": 1.0,
+            "positive_ci95": False,
+            "n": n,
+            "seed": seed,
+        }
+    rng = random.Random(seed)
+    b = max(1, min(n, int(block_size)))
+    means: list[float] = []
+    le_zero = 0
+    for _ in range(max(100, int(n_iterations))):
+        sample_sum = 0.0
+        drawn = 0
+        while drawn < n:
+            start = rng.randrange(0, n)
+            for k in range(b):
+                if drawn >= n:
+                    break
+                sample_sum += clean[(start + k) % n]
+                drawn += 1
+        m = sample_sum / n
+        means.append(m)
+        if m <= 0.0:
+            le_zero += 1
+    means.sort()
+    lo = means[int(0.025 * (len(means) - 1))]
+    hi = means[int(0.975 * (len(means) - 1))]
+    obs_mean = sum(clean) / n
+    p_val = (le_zero + 1) / (len(means) + 1)
+    return {
+        "mean": round(obs_mean, 6),
+        "ci95_low": round(lo, 6),
+        "ci95_high": round(hi, 6),
+        "p_value_le_zero": round(p_val, 4),
+        "positive_ci95": lo > 0.0 and obs_mean > 0.0,
+        "n": n,
+        "seed": seed,
+    }
 
 _SQRT2 = math.sqrt(2.0)
 _EULER_GAMMA = 0.5772156649015329
@@ -106,20 +169,35 @@ def deflated_sharpe_ratio(returns: list[float], n_trials: int = 1, trial_sr_std:
     return {**res, "n_trials": int(n_trials), "expected_max_sr": round(sr0, 6), "dsr": res["psr"]}
 
 
-def minimum_track_record_length(returns: list[float], benchmark_sr: float = 0.0, confidence: float = 0.95) -> dict[str, Any]:
-    """MinTRL: número mínimo de observações para que SR supere benchmark_sr com dada confiança."""
+def minimum_track_record_length(
+    returns: list[float],
+    benchmark_sr: float = 0.0,
+    confidence: float = 0.95,
+    oos_multiplier: float = V31_MINTRL_MULTIPLIER,
+) -> dict[str, Any]:
+    """MinTRL v3.1: exige Amostra OOS >= 1,2 x MinTRL (Manifesto v3.1 Seção 8)."""
     m = return_moments(returns)
     sr, skew, kurt = m["sharpe"], m["skew"], m["kurtosis"]
     if sr <= benchmark_sr:
-        return {"min_trl": None, "observed_n": int(m["n"]), "sufficient": False, "confidence": confidence}
+        return {
+            "min_trl": None,
+            "required_oos_v31": None,
+            "oos_multiplier": oos_multiplier,
+            "observed_n": int(m["n"]),
+            "sufficient": False,
+            "confidence": confidence,
+        }
     z_alpha = _norm_ppf(confidence)
     factor = max(1e-12, 1.0 - skew * sr + ((kurt - 1.0) / 4.0) * (sr * sr))
     min_n = 1.0 + factor * ((z_alpha / (sr - benchmark_sr)) ** 2)
     min_n_ceil = int(math.ceil(min_n))
+    required_v31 = int(math.ceil(min_n_ceil * max(1.0, float(oos_multiplier))))
     return {
         "min_trl": min_n_ceil,
+        "required_oos_v31": required_v31,
+        "oos_multiplier": oos_multiplier,
         "observed_n": int(m["n"]),
-        "sufficient": int(m["n"]) >= min_n_ceil,
+        "sufficient": int(m["n"]) >= required_v31,
         "confidence": confidence,
     }
 
@@ -404,9 +482,15 @@ def full_validation_suite(
     trial_sr_std: float | None = None,
     neighbor_net_pnls: list[float] | None = None,
     max_top_profit_share: float = 0.50,
+    max_horizon_bars: int = 1,
+    cost_stress_25pct_profitable: bool | None = None,
+    seed: int = 42,
 ) -> dict[str, Any]:
-    """Executa PSR, DSR, MinTRL, CPCV, concentração de lucro, estabilidade paramétrica e (se matriz fornecida) PBO."""
+    """Executa suíte estatística v3.1 (PSR, DSR, MinTRL 1.2x, IC95%, CPCV com purge/embargo, PBO<=0.10, concentração e estabilidade)."""
+    eff_purge = max(int(purge), max(1, int(max_horizon_bars)))
+    eff_embargo = max(int(embargo), int(math.ceil(len(returns) * V31_EMBARGO_PCT_MIN)))
     psr = probabilistic_sharpe_ratio(returns, benchmark_sr=benchmark_sr)
+    expectancy_ci95 = block_bootstrap_expectancy_ci95(returns, block_size=5, n_iterations=1000, seed=seed)
     eff_trial_std = trial_sr_std
     if (
         eff_trial_std is None
@@ -425,8 +509,8 @@ def full_validation_suite(
         if eff_trial_std is not None
         else deflated_sharpe_ratio(returns, n_trials=n_trials)
     )
-    min_trl = minimum_track_record_length(returns, benchmark_sr=benchmark_sr)
-    cpcv = evaluate_cpcv(returns, n_groups=cpcv_groups, n_test_groups=cpcv_test_groups, purge=purge, embargo=embargo)
+    min_trl = minimum_track_record_length(returns, benchmark_sr=benchmark_sr, oos_multiplier=V31_MINTRL_MULTIPLIER)
+    cpcv = evaluate_cpcv(returns, n_groups=cpcv_groups, n_test_groups=cpcv_test_groups, purge=eff_purge, embargo=eff_embargo)
     pbo = probability_of_backtest_overfitting(returns_matrix) if returns_matrix else None
     concentration = evaluate_profit_concentration(returns, max_top_share=max_top_profit_share)
     parametric_stability = (
@@ -436,14 +520,22 @@ def full_validation_suite(
     blockers: list[str] = []
     if len(returns) < 30:
         blockers.append(f"Amostra OOS insuficiente ({len(returns)} < 30)")
-    if dsr["dsr"] < 0.95:
-        blockers.append(f"DSR abaixo de 0.95 ({dsr['dsr']})")
+    if not expectancy_ci95["positive_ci95"]:
+        blockers.append(
+            f"Expectativa líquida OOS sem IC 95% inferior > 0 (mean={expectancy_ci95['mean']}, ci95_low={expectancy_ci95['ci95_low']})"
+        )
+    if dsr["dsr"] < V31_DSR_MIN:
+        blockers.append(f"DSR abaixo de {V31_DSR_MIN:.2f} ({dsr['dsr']})")
     if not min_trl["sufficient"]:
-        blockers.append(f"MinTRL não atingido (observado={min_trl['observed_n']}, mínimo={min_trl['min_trl']})")
-    if cpcv["positive_path_rate"] < 0.60:
+        blockers.append(
+            f"MinTRL v3.1 (1.2x) não atingido (observado={min_trl['observed_n']}, mínimo={min_trl['required_oos_v31']})"
+        )
+    if cpcv["positive_path_rate"] < V31_CPCV_POSITIVE_MIN:
         blockers.append(f"Taxa de caminhos positivos no CPCV baixa ({cpcv['positive_path_rate']})")
-    if pbo is not None and pbo["pbo"] >= 0.40:
-        blockers.append(f"PBO elevado ({pbo['pbo']})")
+    if pbo is not None and pbo["pbo"] > V31_PBO_MAX:
+        blockers.append(f"PBO acima do limite v3.1 ({pbo['pbo']} > {V31_PBO_MAX:.2f})")
+    if cost_stress_25pct_profitable is False:
+        blockers.append("Estratégia não sobrevive ao estresse v3.1 de +25% em custos/slippage")
     if not concentration["passed"]:
         blockers.append(
             f"Concentração de lucro reprovada ({concentration['reason']}, share={concentration['top_k_share_of_net']})"
@@ -456,6 +548,14 @@ def full_validation_suite(
     return {
         "approved": not blockers,
         "blockers": blockers,
+        "v31_thresholds": {
+            "dsr_min": V31_DSR_MIN,
+            "pbo_max": V31_PBO_MAX,
+            "mintrl_multiplier": V31_MINTRL_MULTIPLIER,
+            "cpcv_positive_min": V31_CPCV_POSITIVE_MIN,
+            "cost_stress_pct": V31_COST_STRESS_PCT,
+        },
+        "expectancy_ci95": expectancy_ci95,
         "psr": psr,
         "dsr": dsr,
         "min_trl": min_trl,

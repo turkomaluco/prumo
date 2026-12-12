@@ -146,8 +146,8 @@ def test_stage4_feed_guardians_and_stage5_gate_drift_integrity() -> None:
         "manual_arming_active": True,
     }
     r_drift = safety.evaluate_gate({**full_ev, "drift_clear": False})
-    assert r_drift["decision"] == "AGUARDAR" and r_drift["entry_permitted"] is False
+    assert r_drift["decision"] == "BLOQUEADO" and r_drift["entry_permitted"] is False
     r_srv_drift = safety.evaluate_gate(full_ev, server_drift_detected=True)
-    assert r_srv_drift["decision"] == "AGUARDAR" and r_srv_drift["entry_permitted"] is False
+    assert r_srv_drift["decision"] == "BLOQUEADO" and r_srv_drift["entry_permitted"] is False
     r_int = safety.evaluate_gate({**full_ev, "data_integrity_ok": False})
-    assert r_int["decision"] == "AGUARDAR" and r_int["entry_permitted"] is False
+    assert r_int["decision"] == "BLOQUEADO" and r_int["entry_permitted"] is False

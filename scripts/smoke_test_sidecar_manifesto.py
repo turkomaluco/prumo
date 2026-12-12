@@ -155,7 +155,7 @@ def main() -> int:
                     "risk_limits_ok": True, "kill_switch_active": False, "manual_arming_active": True,
                 },
             )
-            assert st == 200 and gb["decision"] == "AGUARDAR" and gb["entry_permitted"] is False
+            assert st == 200 and gb["decision"] == "BLOQUEADO" and gb["entry_permitted"] is False
             assert any("Circuit breaker" in b for b in gb["blockers"])
 
             print(f"SMOKE TEST SIDECAR APROVADO (11/11 rotas do Manifesto OK): {exe.name}")

@@ -117,7 +117,7 @@ def test_params_yaml_contract_frozen_locks_and_wdo_blocked() -> None:
             "data_integrity_ok": True,
         }
     )
-    assert gate_wdo["decision"] == "AGUARDAR"
+    assert gate_wdo["decision"] == "BLOQUEADO"
     assert gate_wdo["entry_permitted"] is False
     assert gate_wdo["order_execution_enabled"] is False
     assert any("Custos específicos do contrato não validados" in b for b in gate_wdo["blockers"])

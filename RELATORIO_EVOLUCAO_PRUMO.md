@@ -1595,3 +1595,23 @@
        - `config/original-parameters.json`: `cefa05f0642ab996f7d63be6ad1e133434126abeb197a189f7fd990a326e07fe`
 - **Dependências adicionadas:** Nenhuma.
 - **Confirmação de travas de segurança:** `PRUMO_SEED=42`, `PYTHONHASHSEED=42`, `fail_closed=true`, `orders_enabled=false`, `entry_permitted=false`, decisão padrão `AGUARDAR`, `WDO.costs_validated=false`, `main` intacta em `e863f46`.
+
+
+---
+
+## Ciclo 47 — Padronização v3.1 de Estados de Decisão, Ciclo de Vida Imutável, Drift Monitor 4 Estados, IDs Canônicos e 20 Métricas Obrigatórias (Item 2)
+- **Data/Horário:** 2026-12-12 12:55 BRT
+- **Commit de origem:** `08514ef` (`dev/quant-autonomo-v081`; `main` intacta em `e863f46`)
+- **Arquivos criados:**
+  - `engine/prumo_engine/strategy_lifecycle.py` — máquina de estados imutável em SQLite (`IDEA` → `RESEARCH` → `REJECTED`/`INCONCLUSIVE`/`VALIDATING` → `APPROVED_RESEARCH` → `PAPER_TRADING` → `MONITORING` → `DEGRADED` → `SUSPENDED` → `RETIRED`) com cadeia criptográfica `SHA-256` (`verify_lifecycle_chain()`), exigência de revalidação formal ao sair de `SUSPENDED` (`VALIDATING` ou `RETIRED`), e validador/versionador de IDs canônicos `HYP-<MERCADO>-<FAMILIA>-<NNN>-v<X>`.
+  - `engine/prumo_engine/strategy_metrics.py` — relatório padronizado `compute_20_mandatory_metrics()` (`prumo-20-metrics-v3.1`) cobrindo integralmente as 20 métricas obrigatórias da Seção 4.1 do Manifesto v3.1 (incluindo drawdown médio, Sortino, tempo de exposição, IC 95% via block bootstrap, estresse de `+25%` de custos/slippage, capacidade de execução e risco de deterioração).
+  - `engine/tests/test_v31_lifecycle_metrics_validation.py` — cobertura unitária da máquina de estados imutável, IDs canônicos, 20 métricas, `Drift Monitor` 4 estados e limiares congelados v3.1 (`PBO <= 0.10`, `OOS >= 1.2 * MinTRL`, `IC 95% inferior > 0`).
+- **Arquivos modificados:**
+  - `engine/prumo_engine/safety.py` — padronização de `evaluate_gate()` para os estados canônicos v3.1 (`AGUARDAR` / `SINAL_APROVADO` / `BLOQUEADO`, sem `CANDIDATO_A_ENTRADA`), suporte ao parâmetro `strategy_state` bloqueando `SUSPENDED`/`DEGRADED`/`RETIRED`/`REJECTED` como `BLOQUEADO`, mantendo `entry_permitted=False` e `order_execution_enabled=False`.
+  - `engine/prumo_engine/server.py` — conexão de `strategy_state` e retorno `BLOQUEADO` em falha de integridade de parâmetros em `POST /api/v1/decision/evaluate`.
+  - `engine/prumo_engine/drift_monitor.py` — inclusão dos 4 estados canônicos v3.1 (`NORMAL`, `ALERTA`, `DEGRADADO`, `SUSPENSO`), `auto_suspend` e `revalidation_required`.
+  - `engine/prumo_engine/validation.py` — inclusão de `block_bootstrap_expectancy_ci95()`, endurecimento de `MinTRL` (`OOS >= 1.2 * MinTRL`), `PBO <= 0.10`, `purge >= max_horizon_bars`, `embargo >= 1%` e checagem de lucratividade com `+25%` de custo/slippage.
+  - `engine/prumo_engine/research_ledger.py` — endurecimento do limiar de `PBO` de `< 0.40` para `<= 0.10`.
+  - Alinhamento de asserções legadas para `AGUARDAR` / `SINAL_APROVADO` / `BLOQUEADO` e `PBO <= 0.10` em 12 arquivos de teste (`test_safety.py`, `test_safety_invariant_suite.py`, `test_gate_validation.py`, `test_hardening.py`, `test_params_yaml_contract.py`, `test_research_ledger_and_regimes.py`, `test_b3_public_collector.py`, `test_l2_store_pipeline.py`, `test_latency_and_paper_fidelity.py`, `test_market_store_and_guardians.py`, `test_sequential_edge_decay.py`, `test_stage4_5_server_integration.py`) e em `scripts/smoke_test_sidecar_manifesto.py`.
+- **Testes executados:** `pytest -q engine/tests` — **176 passed, 0 failed** (175/176 + correção pontual da linha 402 de `test_safety_invariant_suite.py` validada em seguida com 14/14 passed).
+- **Travas de segurança confirmadas:** `PRUMO_SEED=42`, `PYTHONHASHSEED=42`, `FAIL_CLOSED=True`, `ORDERS_ENABLED=False`, `entry_permitted=False`, decisão padrão `AGUARDAR`.

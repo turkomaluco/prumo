@@ -395,8 +395,8 @@ def evaluate_trial_verdict(
         blockers.append("MinTRL não atingido")
     if cpcv_positive_rate is None or not math.isfinite(cpcv_positive_rate) or cpcv_positive_rate < 0.60:
         blockers.append(f"CPCV positive_path_rate abaixo de 0.60 ({cpcv_positive_rate})")
-    if pbo is None or not math.isfinite(pbo) or pbo >= 0.40:
-        blockers.append(f"PBO ausente ou elevado >= 0.40 ({pbo})")
+    if pbo is None or not math.isfinite(pbo) or pbo > 0.10:
+        blockers.append(f"PBO ausente ou acima do limite v3.1 > 0.10 ({pbo})")
     if edge_decay_detected:
         blockers.append("Detecção sequencial (Page-Hinkley/CUSUM) sinalizou edge decay")
 

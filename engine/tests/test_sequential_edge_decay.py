@@ -27,9 +27,12 @@ def test_sequential_edge_decay_detects_regime_drop_and_blocks_orders() -> None:
         min_sample=15,
     )
     assert report["status"] == "DRIFT_ALERT"
+    assert report["stability_state"] == "SUSPENSO"
+    assert report["auto_suspend"] is True
+    assert report["revalidation_required"] is True
     assert report["drift_detected"] is True
     assert report["orders_enabled"] is False
-    assert report["recommendation"] == "PAUSAR_E_REVISAR"
+    assert report["recommendation"] == "SUSPENDER_E_REVALIDAR"
     assert report["sequential_decay"]["decay_detected"] is True
     assert report["sequential_decay"]["page_hinkley"]["triggered"] is True
     assert report["sequential_decay"]["cusum"]["triggered"] is True

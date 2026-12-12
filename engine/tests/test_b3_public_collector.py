@@ -247,10 +247,10 @@ def test_end_to_end_obi_ofi_slippage_page_hinkley_and_fail_closed_blocks() -> No
         "data_integrity_ok": True,
     }
     g_unvalidated = safety.evaluate_gate({**base_good_evidence, "costs_validated_for_contract": False})
-    assert g_unvalidated["decision"] == "AGUARDAR"
+    assert g_unvalidated["decision"] == "BLOQUEADO"
     assert g_unvalidated["entry_permitted"] is False
 
     g_drift = safety.evaluate_gate(base_good_evidence, server_drift_detected=bool(drift["drift_detected"]))
-    assert g_drift["decision"] == "AGUARDAR"
+    assert g_drift["decision"] == "BLOQUEADO"
     assert g_drift["entry_permitted"] is False
     assert any("drift" in b.lower() or "edge decay" in b.lower() for b in g_drift["blockers"])
