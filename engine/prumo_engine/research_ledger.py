@@ -746,6 +746,7 @@ def build_reproducibility_manifest(root_dir: Path, config_dir: Path | None = Non
 
     tracked_files = {
         "manifesto_md": root_dir / "MANIFESTO_PRUMO_QUANT.md",
+        "validation_thresholds_yaml": root_dir / "governance" / "policies" / "validation_thresholds.yaml",
         "params_yaml": cfg_dir / "params.yaml",
         "original_parameters_json": cfg_dir / "original-parameters.json",
         "contract_specs_json": cfg_dir / "contract-specs.json",

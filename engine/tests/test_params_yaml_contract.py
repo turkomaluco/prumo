@@ -10,11 +10,13 @@ from prumo_engine import broker_costs, safety
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 MANIFESTO_PATH = REPO_ROOT / "MANIFESTO_PRUMO_QUANT.md"
+THRESHOLDS_YAML_PATH = REPO_ROOT / "governance" / "policies" / "validation_thresholds.yaml"
 PARAMS_YAML_PATH = REPO_ROOT / "config" / "params.yaml"
 ORIGINAL_PARAMS_PATH = REPO_ROOT / "config" / "original-parameters.json"
 
-EXPECTED_MANIFESTO_SHA256 = "7cbd2e8a7d276fd106e5799ba07416ca80d5b682ecfdd04af45e170c7bbcb4a7"
-EXPECTED_PARAMS_YAML_SHA256 = "103bb45f233b4f292eaaf2634080070f942c98fdac2fde3fca7a07658974a47f"
+EXPECTED_MANIFESTO_SHA256 = "0e49531956801fd3d57a896a48cb1f0d63b0bcc38618e2b88840a982ffd51b42"
+EXPECTED_THRESHOLDS_SHA256 = "8d93d078640efc8d23e315709157710075f9af7bdde8722f15627d12b67866ac"
+EXPECTED_PARAMS_YAML_SHA256 = "141df5914573b8a59fc25ab53939c6d62334aec96a5863736d2648e0336b6a2c"
 EXPECTED_ORIGINAL_PARAMS_SHA256 = "cefa05f0642ab996f7d63be6ad1e133434126abeb197a189f7fd990a326e07fe"
 
 
@@ -66,7 +68,7 @@ def test_params_yaml_contract_frozen_locks_and_wdo_blocked() -> None:
     cfg = _load_yaml(PARAMS_YAML_PATH)
 
     # Travas congeladas
-    assert cfg["meta"]["schema"] == "prumo-params-lean-v1"
+    assert cfg["meta"]["schema"] == "prumo-params-v3.1"
     assert cfg["meta"]["default_decision"] == "AGUARDAR"
     assert cfg["safety"]["python_hashseed"] == 42
     assert cfg["safety"]["prumo_seed"] == 42
@@ -134,9 +136,18 @@ def test_params_yaml_contract_validation_thresholds_and_immutable_files() -> Non
     assert int(st2["cpcv"]["folds"]) == 10
     assert float(st2["cpcv"]["embargo_pct"]) == 0.01
     assert float(st2["cpcv"]["positive_path_rate_min"]) == 0.60
-    assert float(st2["pbo"]["max_pbo"]) == 0.40
+    assert float(st2["pbo"]["max_pbo"]) == 0.10
+    assert float(st2["mintrl"]["oos_multiplier"]) == 1.2
     assert float(st2["stability"]["param_perturbation_pct"]) == 5.0
     assert float(st2["stability"]["max_top5_trades_pnl_pct"]) == 50.0
+
+    th = _load_yaml(THRESHOLDS_YAML_PATH)
+    assert th["meta"]["manifesto_version"] == "v3.1"
+    assert float(th["statistical_validation"]["pbo_max"]) == 0.10
+    assert float(th["statistical_validation"]["mintrl_oos_multiplier"]) == 1.2
+    assert float(th["statistical_validation"]["cost_and_slippage_stress_pct"]) == 25.0
+    assert float(th["hardware_budget"]["max_ram_gb_per_process"]) == 2.5
+    assert int(th["hardware_budget"]["max_workers"]) == 2
 
     dm = cfg["stage4_paper_and_guardians"]["drift_monitor"]
     assert dm["method"] == "page_hinkley"
@@ -144,5 +155,6 @@ def test_params_yaml_contract_validation_thresholds_and_immutable_files() -> Non
     assert float(dm["threshold_sigmas"]) == 3.0
 
     assert hashlib.sha256(MANIFESTO_PATH.read_bytes()).hexdigest() == EXPECTED_MANIFESTO_SHA256
+    assert hashlib.sha256(THRESHOLDS_YAML_PATH.read_bytes()).hexdigest() == EXPECTED_THRESHOLDS_SHA256
     assert hashlib.sha256(PARAMS_YAML_PATH.read_bytes()).hexdigest() == EXPECTED_PARAMS_YAML_SHA256
     assert hashlib.sha256(ORIGINAL_PARAMS_PATH.read_bytes()).hexdigest() == EXPECTED_ORIGINAL_PARAMS_SHA256

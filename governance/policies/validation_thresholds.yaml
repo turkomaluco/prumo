@@ -1,0 +1,41 @@
+meta:
+  schema: "prumo-validation-thresholds-v3.1"
+  manifesto_version: "v3.1"
+  updated: "2026-12-12"
+  policy_rule: "Limiares mínimos congelados v3.1 — podem ser endurecidos, mas nunca afrouxados."
+
+safety_locks:
+  prumo_seed: 42
+  pythonhashseed: 42
+  fail_closed: true
+  orders_enabled: false
+  default_decision: "AGUARDAR"
+  allowed_decisions: ["AGUARDAR", "SINAL_APROVADO", "BLOQUEADO"]
+
+statistical_validation:
+  oos_net_expectancy_gt: 0.0
+  oos_net_expectancy_ci95_lower_gt: 0.0
+  dsr_min: 0.95
+  pbo_max: 0.10
+  mintrl_oos_multiplier: 1.2
+  cpcv_purge_min_horizon_bars: true
+  cpcv_embargo_pct_min: 0.01
+  cpcv_positive_path_rate_min: 0.60
+  cost_and_slippage_stress_pct: 25.0
+  require_profitable_under_cost_stress: true
+  param_perturbation_pct: 5.0
+  max_top5_trades_pnl_pct: 50.0
+
+drift_monitor:
+  states: ["NORMAL", "ALERTA", "DEGRADADO", "SUSPENSO"]
+  auto_suspend_on_breach: true
+  require_formal_revalidation_after_suspension: true
+  page_hinkley_min_samples: 30
+  page_hinkley_threshold_sigmas: 3.0
+
+hardware_budget:
+  target_hardware: "Windows 64-bit | Intel Celeron 6305 | 8 GB RAM"
+  max_ram_gb_per_process: 2.5
+  duckdb_memory_limit: "1GB"
+  max_workers: 2
+  isolate_research_from_monitoring: true

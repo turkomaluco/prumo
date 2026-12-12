@@ -1,7 +1,7 @@
 meta:
-  schema: "prumo-params-lean-v1"
-  version: "1.0.0"
-  updated: "2026-12-11"
+  schema: "prumo-params-v3.1"
+  version: "3.1.0"
+  updated: "2026-12-12"
   default_decision: "AGUARDAR"
 
 safety:
@@ -20,6 +20,8 @@ runtime:
   parquet_compression: "zstd"
   duckdb_memory_limit: "1GB"
   duckdb_threads: 2
+  max_ram_gb_per_process: 2.5
+  max_workers: 2
 
 contracts:
   WIN:
@@ -59,6 +61,7 @@ stage1_execution_and_costs:
   slippage:
     mode: "adverse_tick_model"
     stress_multipliers: [1.0, 2.0, 3.0]
+    cost_stress_pct_v31: 25.0
     default_latency_ms: 80
   intraday_risk:
     daily_stop_brl: 75.0
@@ -68,6 +71,7 @@ stage1_execution_and_costs:
 stage2_statistical_validation:
   use_cumulative_trial_ledger: true
   dsr_min: 0.95
+  oos_net_expectancy_ci95_lower_gt: 0.0
   block_bootstrap:
     enabled: true
     block_size: 5
@@ -75,13 +79,14 @@ stage2_statistical_validation:
     p_value_max: 0.05
   mintrl:
     dominant_sample_criterion: true
+    oos_multiplier: 1.2
   cpcv:
     folds: 10
     embargo_pct: 0.01
     positive_path_rate_min: 0.60
   pbo:
     cscv_splits: 16
-    max_pbo: 0.40
+    max_pbo: 0.10
   stability:
     param_perturbation_pct: 5.0
     max_top5_trades_pnl_pct: 50.0

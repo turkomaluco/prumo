@@ -10,11 +10,13 @@ from prumo_engine import broker_costs, research_ledger, safety
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 MANIFESTO_PATH = REPO_ROOT / "MANIFESTO_PRUMO_QUANT.md"
+THRESHOLDS_YAML_PATH = REPO_ROOT / "governance" / "policies" / "validation_thresholds.yaml"
 PARAMS_YAML_PATH = REPO_ROOT / "config" / "params.yaml"
 ORIGINAL_PARAMS_PATH = REPO_ROOT / "config" / "original-parameters.json"
 
-EXPECTED_MANIFESTO_SHA256 = "7cbd2e8a7d276fd106e5799ba07416ca80d5b682ecfdd04af45e170c7bbcb4a7"
-EXPECTED_PARAMS_YAML_SHA256 = "103bb45f233b4f292eaaf2634080070f942c98fdac2fde3fca7a07658974a47f"
+EXPECTED_MANIFESTO_SHA256 = "0e49531956801fd3d57a896a48cb1f0d63b0bcc38618e2b88840a982ffd51b42"
+EXPECTED_THRESHOLDS_SHA256 = "8d93d078640efc8d23e315709157710075f9af7bdde8722f15627d12b67866ac"
+EXPECTED_PARAMS_YAML_SHA256 = "141df5914573b8a59fc25ab53939c6d62334aec96a5863736d2648e0336b6a2c"
 EXPECTED_ORIGINAL_PARAMS_SHA256 = "cefa05f0642ab996f7d63be6ad1e133434126abeb197a189f7fd990a326e07fe"
 
 
@@ -79,29 +81,35 @@ def _load_yaml(path: Path) -> dict[str, Any]:
 
 def test_constitutional_files_sha256_and_manifesto_sections() -> None:
     assert MANIFESTO_PATH.is_file(), "MANIFESTO_PRUMO_QUANT.md ausente"
+    assert THRESHOLDS_YAML_PATH.is_file(), "governance/policies/validation_thresholds.yaml ausente"
     assert PARAMS_YAML_PATH.is_file(), "config/params.yaml ausente"
     assert ORIGINAL_PARAMS_PATH.is_file(), "config/original-parameters.json ausente"
+    assert (REPO_ROOT / "docs" / "archive" / "MANIFESTO_PRUMO_QUANT_lean_v1_2026-12-11.md").is_file()
 
     got_manifesto = hashlib.sha256(MANIFESTO_PATH.read_bytes()).hexdigest()
+    got_thresholds = hashlib.sha256(THRESHOLDS_YAML_PATH.read_bytes()).hexdigest()
     got_params = hashlib.sha256(PARAMS_YAML_PATH.read_bytes()).hexdigest()
     got_orig = hashlib.sha256(ORIGINAL_PARAMS_PATH.read_bytes()).hexdigest()
 
     assert got_manifesto == EXPECTED_MANIFESTO_SHA256
+    assert got_thresholds == EXPECTED_THRESHOLDS_SHA256
     assert got_params == EXPECTED_PARAMS_YAML_SHA256
     assert got_orig == EXPECTED_ORIGINAL_PARAMS_SHA256
 
     manifesto_text = MANIFESTO_PATH.read_text(encoding="utf-8")
     for heading in (
-        "## 1. Missão e Travas Permanentes",
-        "## 2. Especificações Contratuais na B3",
-        "## 3. Disciplina Científica e Dados",
-        "## 4. Pipeline Eliminatório de 5 Estágios",
-        "## 5. Testes Negativos e Critério Formal de Desistência",
+        "## 1. Identidade, Missão e Princípio Soberano",
+        "## 2. Governança Documental e Padronização de Nomenclatura",
+        "## 5. Especificações dos Mercados, Custos e Rolagem B3",
+        "## 8. Validation Engine e Limiares Estatísticos Congelados",
+        "## 11. Orçamento Computacional e Engenharia para Hardware Local",
+        "## 14. Proibições Absolutas e Anexo Operacional",
     ):
-        assert heading in manifesto_text, f"Seção ausente no Manifesto: {heading}"
+        assert heading in manifesto_text, f"Seção ausente no Manifesto v3.1: {heading}"
 
     repro = research_ledger.build_reproducibility_manifest(REPO_ROOT, REPO_ROOT / "config")
     assert repro["config_sha256"]["manifesto_md"] == EXPECTED_MANIFESTO_SHA256
+    assert repro["config_sha256"]["validation_thresholds_yaml"] == EXPECTED_THRESHOLDS_SHA256
     assert repro["config_sha256"]["params_yaml"] == EXPECTED_PARAMS_YAML_SHA256
     assert repro["config_sha256"]["original_parameters_json"] == EXPECTED_ORIGINAL_PARAMS_SHA256
 
@@ -124,7 +132,7 @@ def test_params_yaml_schema_safety_locks_and_b3_specs() -> None:
     assert required_top_keys.issubset(cfg.keys())
 
     # Meta & estado padrão
-    assert cfg["meta"]["schema"] == "prumo-params-lean-v1"
+    assert cfg["meta"]["schema"] == "prumo-params-v3.1"
     assert cfg["meta"]["default_decision"] == "AGUARDAR"
 
     # Travas invioláveis (Seção 1 do Manifesto)
@@ -182,7 +190,8 @@ def test_params_yaml_schema_safety_locks_and_b3_specs() -> None:
     assert st2["use_cumulative_trial_ledger"] is True
     assert float(st2["dsr_min"]) >= 0.95
     assert float(st2["cpcv"]["positive_path_rate_min"]) >= 0.60
-    assert float(st2["pbo"]["max_pbo"]) <= 0.40
+    assert float(st2["pbo"]["max_pbo"]) <= 0.10
+    assert float(st2["mintrl"]["oos_multiplier"]) >= 1.2
     assert st2["mintrl"]["dominant_sample_criterion"] is True
     assert float(st2["stability"]["param_perturbation_pct"]) == 5.0
     assert float(st2["stability"]["max_top5_trades_pnl_pct"]) == 50.0
