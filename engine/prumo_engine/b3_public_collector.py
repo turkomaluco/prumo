@@ -227,6 +227,17 @@ def audit_b3_session_rows(trade_date: str, rows: list[dict[str, Any]]) -> dict[s
     invalid_ohlc = 0
     date_mismatches = 0
     valid_rows: list[dict[str, Any]] = []
+    removed_records_log: list[dict[str, Any]] = []
+    removed_by_reason: dict[str, int] = {}
+
+    def _log_removed(ticker: str, reason: str) -> None:
+        removed_by_reason[reason] = removed_by_reason.get(reason, 0) + 1
+        if len(removed_records_log) < 500:
+            removed_records_log.append({
+                "trade_date": trade_date,
+                "ticker": ticker,
+                "reason": reason,
+            })
 
     for r in rows:
         tk = str(r.get("ticker", "")).upper()
@@ -234,6 +245,7 @@ def audit_b3_session_rows(trade_date: str, rows: list[dict[str, Any]]) -> dict[s
             date_mismatches += 1
         if tk in seen_tickers:
             duplicates += 1
+            _log_removed(tk, "duplicate_ticker")
             continue
         seen_tickers.add(tk)
 
@@ -242,12 +254,14 @@ def audit_b3_session_rows(trade_date: str, rows: list[dict[str, Any]]) -> dict[s
         ref_px = settle if settle is not None else close_px
         if ref_px is None or not math.isfinite(float(ref_px)) or float(ref_px) <= 0.0:
             invalid_prices += 1
+            _log_removed(tk, "invalid_or_non_positive_price")
             continue
 
         hi = r.get("high_price")
         lo = r.get("low_price")
         if hi is not None and lo is not None and float(hi) < float(lo):
             invalid_ohlc += 1
+            _log_removed(tk, "invalid_ohlc_high_below_low")
             continue
 
         valid_rows.append(r)
@@ -276,6 +290,9 @@ def audit_b3_session_rows(trade_date: str, rows: list[dict[str, Any]]) -> dict[s
         "invalid_prices_dropped": invalid_prices,
         "duplicates": duplicates,
         "invalid_ohlc": invalid_ohlc,
+        "removed_records_total": sum(removed_by_reason.values()),
+        "removed_by_reason": removed_by_reason,
+        "removed_records_log": removed_records_log,
         "roots_present": roots_present,
         "valid_rows": valid_rows,
         "orders_enabled": False,

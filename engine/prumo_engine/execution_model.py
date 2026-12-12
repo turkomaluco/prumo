@@ -439,3 +439,69 @@ def adapt_orb15_signals_for_backtest(
             item["breakeven_r"] = float(sig["breakeven_r"])
         adapted.append(item)
     return adapted
+
+
+def evaluate_cost_stress_25pct(
+    bars: list[dict[str, Any]],
+    signals: list[dict[str, Any]],
+    *,
+    symbol: str = "WIN",
+    spec_overrides: dict[str, Any] | None = None,
+    units: int = 1,
+    spread_ticks: float = 1.0,
+    max_hold_bars: int = 20,
+    initial_capital: float = 10_000.0,
+    require_validated_costs: bool = True,
+    stress_pct: float = 25.0,
+    latency_ms: float = 80.0,
+) -> dict[str, Any]:
+    """Sensibilidade v3.1 (+25% em custos e slippage): exige lucratividade líquida mesmo sob degradação de execução."""
+    if stress_pct < 25.0:
+        raise ValueError("Limiar congelado v3.1 exige estresse mínimo de +25% em custos e slippage")
+    mult = 1.0 + (float(stress_pct) / 100.0)
+
+    base_res = run_unified_backtest(
+        bars=bars,
+        signals=signals,
+        symbol=symbol,
+        spec_overrides=spec_overrides,
+        units=units,
+        spread_ticks=spread_ticks,
+        max_hold_bars=max_hold_bars,
+        initial_capital=initial_capital,
+        require_validated_costs=require_validated_costs,
+        latency_ms=latency_ms,
+    )
+    base_spec = base_res["contract_spec"]
+    stressed_overrides = dict(spec_overrides or {})
+    stressed_overrides["per_contract_fee"] = round(float(base_spec["per_contract_fee"]) * mult, 6)
+    stressed_overrides["validated"] = bool(base_spec["validated"])
+
+    stressed_res = run_unified_backtest(
+        bars=bars,
+        signals=signals,
+        symbol=symbol,
+        spec_overrides=stressed_overrides,
+        units=units,
+        spread_ticks=round(float(spread_ticks) * mult, 6),
+        max_hold_bars=max_hold_bars,
+        initial_capital=initial_capital,
+        require_validated_costs=require_validated_costs,
+        latency_ms=round(float(latency_ms) * mult, 4),
+    )
+
+    base_net = float(base_res["net_pnl"])
+    stressed_net = float(stressed_res["net_pnl"])
+    profitable_25 = stressed_net > 0.0
+    return {
+        "symbol": base_res["symbol"],
+        "costs_validated": bool(base_res["costs_validated"]),
+        "stress_pct": float(stress_pct),
+        "base_net_pnl_brl": round(base_net, 4),
+        "stressed_net_pnl_brl": round(stressed_net, 4),
+        "pnl_degradation_brl": round(base_net - stressed_net, 4),
+        "profitable_at_plus_25pct": profitable_25,
+        "decision": "AGUARDAR",
+        "orders_enabled": False,
+        "fail_closed": True,
+    }

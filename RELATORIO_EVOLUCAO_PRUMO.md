@@ -1615,3 +1615,20 @@
   - Alinhamento de asserções legadas para `AGUARDAR` / `SINAL_APROVADO` / `BLOQUEADO` e `PBO <= 0.10` em 12 arquivos de teste (`test_safety.py`, `test_safety_invariant_suite.py`, `test_gate_validation.py`, `test_hardening.py`, `test_params_yaml_contract.py`, `test_research_ledger_and_regimes.py`, `test_b3_public_collector.py`, `test_l2_store_pipeline.py`, `test_latency_and_paper_fidelity.py`, `test_market_store_and_guardians.py`, `test_sequential_edge_decay.py`, `test_stage4_5_server_integration.py`) e em `scripts/smoke_test_sidecar_manifesto.py`.
 - **Testes executados:** `pytest -q engine/tests` — **176 passed, 0 failed** (175/176 + correção pontual da linha 402 de `test_safety_invariant_suite.py` validada em seguida com 14/14 passed).
 - **Travas de segurança confirmadas:** `PRUMO_SEED=42`, `PYTHONHASHSEED=42`, `FAIL_CLOSED=True`, `ORDERS_ENABLED=False`, `entry_permitted=False`, decisão padrão `AGUARDAR`.
+
+
+---
+
+## Ciclo 48 — Protocolo Formal de Rolagem Auditada, Log de Registros Removidos, Orçamento de Hardware (Celeron 6305 / 8 GB RAM) e Estresse +25% (Itens 3 e 4)
+- **Data/Horário:** 2026-12-12 13:02 BRT
+- **Commit de origem:** `028e183` (`dev/quant-autonomo-v081`; `main` intacta em `e863f46`)
+- **Arquivos criados:**
+  - `engine/prumo_engine/hardware_budget.py` — orçamento computacional v3.1 (Seção 11): `MAX_RAM_GB_PER_PROCESS = 2.5`, `MAX_WORKERS = 2`, medição real de Working Set Win32 (`get_process_rss_mb()` com tipos 64-bit `c_void_p`), `enforce_memory_budget()` fail-closed (`MemoryError` acima de `2.5 GB`), `clamp_workers()` (`<= 2`), e `WorkloadIsolationGuard` (mutex com lockfile impedindo execução simultânea de pesquisa pesada/CPCV e monitoramento prospectivo).
+  - `engine/tests/test_v31_rollover_and_hardware_budget.py` — 4 testes cobrindo série contínua auditada com rolagem causal, blackout de 30 min no vencimento, log de registros removidos com justificativa, orçamento de RAM/workers/mutex e estresse de `+25%` em custos/slippage com bloqueio de `WDO`.
+- **Arquivos modificados:**
+  - `engine/prumo_engine/b3_calendar.py` — implementação de `build_audited_continuous_series()` (migração causal por volume financeiro / open interest do pregão anterior, preservação simultânea de `raw_price`, `adjustment_offset`, `adjustment_factor`, `adjusted_price` e trilha `rollover_events`).
+  - `engine/prumo_engine/market_store.py` e `engine/prumo_engine/b3_public_collector.py` — inclusão de `removed_records_log`, `removed_records_total` e `removed_by_reason` com justificativa explícita por registro descartado (Seção 6 v3.1), mantendo `WDO.costs_validated = False`.
+  - `engine/prumo_engine/execution_model.py` — implementação de `evaluate_cost_stress_25pct()` (exige `stress_pct >= 25.0`, bloqueia ativos não validados como `WDO` e mede lucratividade líquida sob `+25%` de taxas/spread/latência).
+  - `scripts/fetch_b3_public_derivatives_seed42.py` — limitação de `--workers` ao teto v3.1 (`<= 2`) via `hardware_budget.clamp_workers()` e checagem prévia `enforce_memory_budget()`.
+- **Testes executados:** `pytest -q engine/tests/test_v31_rollover_and_hardware_budget.py engine/tests/test_b3_public_collector.py engine/tests/test_market_store_and_guardians.py` — **10 passed, 0 failed** (incluindo correção de assinatura 64-bit `ctypes` para `GetCurrentProcess` / `GetProcessMemoryInfo` sem nenhuma exceção Win32).
+- **Travas de segurança confirmadas:** `PRUMO_SEED=42`, `PYTHONHASHSEED=42`, `FAIL_CLOSED=True`, `ORDERS_ENABLED=False`, `entry_permitted=False`, `WDO.costs_validated=False`, decisão padrão `AGUARDAR`.

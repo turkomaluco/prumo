@@ -26,7 +26,7 @@ ENGINE_DIR = REPO_ROOT / "engine"
 if str(ENGINE_DIR) not in sys.path:
     sys.path.insert(0, str(ENGINE_DIR))
 
-from prumo_engine import b3_calendar, b3_public_collector
+from prumo_engine import b3_calendar, b3_public_collector, hardware_budget
 
 
 def _trading_days(start: date, end: date) -> list[date]:
@@ -60,7 +60,7 @@ def main() -> int:
     parser.add_argument("--start-date", default="2026-03-16", help="Data inicial YYYY-MM-DD (padrão: 2026-03-16)")
     parser.add_argument("--end-date", default="2026-12-09", help="Data final YYYY-MM-DD (padrão: 2026-12-09)")
     parser.add_argument("--store-root", default=str(REPO_ROOT / "data" / "b3_public"))
-    parser.add_argument("--workers", type=int, default=4, help="Threads HTTP paralelas educadas (padrão: 4)")
+    parser.add_argument("--workers", type=int, default=2, help="Threads HTTP paralelas limitadas ao orçamento v3.1 (máx: 2)")
     args = parser.parse_args()
 
     d0 = date.fromisoformat(args.start_date)
@@ -72,8 +72,10 @@ def main() -> int:
     raw_hashes: dict[str, str] = {}
     clean_rows: list[dict[str, Any]] = []
 
-    print(f"Coletando B3 SPRD oficial para {len(days)} dias úteis ({d0} -> {d1})...")
-    with ThreadPoolExecutor(max_workers=max(1, min(6, args.workers))) as ex:
+    eff_workers = hardware_budget.clamp_workers(args.workers)
+    hardware_budget.enforce_memory_budget(context="fetch_b3_public_derivatives")
+    print(f"Coletando B3 SPRD oficial para {len(days)} dias úteis ({d0} -> {d1}) com workers={eff_workers}...")
+    with ThreadPoolExecutor(max_workers=eff_workers) as ex:
         futs = {ex.submit(_fetch_one_day, d): d for d in days}
         done = 0
         for fut in as_completed(futs):

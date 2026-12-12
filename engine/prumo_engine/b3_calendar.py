@@ -276,3 +276,173 @@ def select_rollover_contract(
         "orders_enabled": False,
         "fail_closed": True,
     }
+
+
+def build_audited_continuous_series(
+    rows: list[dict[str, Any]],
+    *,
+    symbol: str,
+    price_field: str = "settlement_price",
+) -> dict[str, Any]:
+    """Constrói série contínua auditada v3.1 preservando preço bruto e fator/offset de ajuste.
+
+    Regras (Manifesto v3.1 Seção 5.1):
+    - A transição de contrato ocorre de forma causal usando volume financeiro ou open interest
+      do fechamento do pregão ANTERIOR (zero look-ahead) ou obrigatoriamente na data de vencimento.
+    - Cada ponto da série preserva simultaneamente `raw_price`, `adjustment_offset`,
+      `adjustment_factor` e `adjusted_price` (ajuste aditivo retrospectivo a partir do contrato mais recente),
+      eliminando saltos contábeis artificiais nos retornos durante a rolagem.
+    """
+    sym = symbol.upper()
+    if sym not in {"WIN", "WDO"}:
+        raise ValueError(f"Contrato não suportado: {symbol}")
+
+    by_date: dict[str, dict[str, dict[str, Any]]] = {}
+    for row in rows:
+        td = str(row.get("trade_date") or "").strip()
+        tk = str(row.get("ticker") or "").strip().upper()
+        if not td or not tk.startswith(sym):
+            continue
+        px_val = row.get(price_field)
+        if px_val is None:
+            px_val = row.get("close_price")
+        if px_val is None:
+            continue
+        px = float(px_val)
+        if px <= 0.0:
+            continue
+        by_date.setdefault(td, {})[tk] = {
+            "trade_date": td,
+            "ticker": tk,
+            "raw_price": px,
+            "financial_volume_brl": float(row.get("financial_volume_brl") or 0.0),
+            "open_interest": int(row.get("open_interest") or 0),
+        }
+
+    ordered_dates = sorted(by_date.keys())
+    if not ordered_dates:
+        return {
+            "symbol": sym,
+            "series": [],
+            "rollover_events": [],
+            "orders_enabled": False,
+            "fail_closed": True,
+        }
+
+    selected_rows: list[dict[str, Any]] = []
+    rollover_events: list[dict[str, Any]] = []
+    active_ticker: str | None = None
+    prev_day_contracts: dict[str, dict[str, Any]] = {}
+
+    for td in ordered_dates:
+        day_contracts = by_date[td]
+        ref_d = date.fromisoformat(td)
+        cal_front = active_b3_contract(sym, ref_date=ref_d)
+        front_code = str(cal_front["active_contract_code"])
+        front_exp = date.fromisoformat(str(cal_front["expiry_date"]))
+        next_code, _ = _next_b3_contract(sym, front_exp)
+
+        if active_ticker is None:
+            if front_code in day_contracts:
+                active_ticker = front_code
+            elif next_code in day_contracts:
+                active_ticker = next_code
+            else:
+                active_ticker = max(
+                    day_contracts.keys(),
+                    key=lambda k: (day_contracts[k]["financial_volume_brl"], day_contracts[k]["open_interest"], k),
+                )
+        else:
+            # Critério estritamente causal (dia anterior): verifica se o próximo vencimento superou volume/OI no pregão anterior
+            cur_prev = prev_day_contracts.get(active_ticker)
+            nxt_prev = prev_day_contracts.get(next_code) if next_code != active_ticker else None
+            roll_decision = select_rollover_contract(
+                sym,
+                ref_d,
+                current_financial_volume=(cur_prev["financial_volume_brl"] if cur_prev else 0.0),
+                next_financial_volume=(nxt_prev["financial_volume_brl"] if nxt_prev else 0.0),
+                current_open_interest=(cur_prev["open_interest"] if cur_prev else 0),
+                next_open_interest=(nxt_prev["open_interest"] if nxt_prev else 0),
+            )
+            candidate_next = str(roll_decision["selected_contract"])
+            if candidate_next != active_ticker and candidate_next in day_contracts:
+                # Calcula gap de rolagem usando o mesmo pregão (se o antigo existir) ou o último preço do antigo
+                old_ref_px = (
+                    day_contracts[active_ticker]["raw_price"]
+                    if active_ticker in day_contracts
+                    else selected_rows[-1]["raw_price"]
+                )
+                new_ref_px = day_contracts[candidate_next]["raw_price"]
+                gap_points = round(new_ref_px - old_ref_px, 6)
+                factor = round(new_ref_px / old_ref_px, 8) if old_ref_px > 0 else 1.0
+                rollover_events.append({
+                    "trade_date": td,
+                    "from_contract": active_ticker,
+                    "to_contract": candidate_next,
+                    "old_raw_price": round(old_ref_px, 6),
+                    "new_raw_price": round(new_ref_px, 6),
+                    "gap_points": gap_points,
+                    "adjustment_factor": factor,
+                    "reason": roll_decision["reason"],
+                })
+                active_ticker = candidate_next
+            elif active_ticker not in day_contracts:
+                fallback = next_code if next_code in day_contracts else max(
+                    day_contracts.keys(),
+                    key=lambda k: (day_contracts[k]["financial_volume_brl"], day_contracts[k]["open_interest"], k),
+                )
+                old_ref_px = selected_rows[-1]["raw_price"]
+                new_ref_px = day_contracts[fallback]["raw_price"]
+                rollover_events.append({
+                    "trade_date": td,
+                    "from_contract": active_ticker,
+                    "to_contract": fallback,
+                    "old_raw_price": round(old_ref_px, 6),
+                    "new_raw_price": round(new_ref_px, 6),
+                    "gap_points": round(new_ref_px - old_ref_px, 6),
+                    "adjustment_factor": round(new_ref_px / old_ref_px, 8) if old_ref_px > 0 else 1.0,
+                    "reason": "previous_contract_absent_forced_roll",
+                })
+                active_ticker = fallback
+
+        chosen = day_contracts[active_ticker]
+        selected_rows.append({
+            "trade_date": td,
+            "symbol": sym,
+            "active_contract": active_ticker,
+            "raw_price": round(chosen["raw_price"], 6),
+            "financial_volume_brl": chosen["financial_volume_brl"],
+            "open_interest": chosen["open_interest"],
+        })
+        prev_day_contracts = day_contracts
+
+    # Ajuste retrospectivo acumulado (back-adjusted): contrato mais recente tem offset=0 e factor=1.0
+    roll_by_date = {ev["trade_date"]: ev for ev in rollover_events}
+    cum_offset = 0.0
+    cum_factor = 1.0
+    audited: list[dict[str, Any]] = []
+    for item in reversed(selected_rows):
+        raw_px = float(item["raw_price"])
+        audited.append({
+            **item,
+            "adjustment_offset": round(cum_offset, 6),
+            "adjustment_factor": round(cum_factor, 8),
+            "adjusted_price": round(raw_px + cum_offset, 6),
+            "ratio_adjusted_price": round(raw_px * cum_factor, 6),
+            "is_rollover_date": item["trade_date"] in roll_by_date,
+        })
+        ev = roll_by_date.get(item["trade_date"])
+        if ev is not None:
+            cum_offset += float(ev["gap_points"])
+            cum_factor *= float(ev["adjustment_factor"])
+    audited.reverse()
+
+    return {
+        "symbol": sym,
+        "series_count": len(audited),
+        "rollover_count": len(rollover_events),
+        "rollover_events": rollover_events,
+        "series": audited,
+        "orders_enabled": False,
+        "fail_closed": True,
+    }

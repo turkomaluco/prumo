@@ -66,6 +66,19 @@ def evaluate_session_quality(
 
     total_raw = 0
     total_outside_regular = 0
+    removed_records_log: list[dict[str, Any]] = []
+    removed_by_reason: dict[str, int] = {}
+    max_removed_log_entries = 500
+
+    def _log_removed(row_num: int, reason: str, raw_ts: str = "", session_day: str = "") -> None:
+        removed_by_reason[reason] = removed_by_reason.get(reason, 0) + 1
+        if len(removed_records_log) < max_removed_log_entries:
+            removed_records_log.append({
+                "row_number": row_num,
+                "session_date": session_day or "unknown",
+                "raw_timestamp": raw_ts,
+                "reason": reason,
+            })
 
     with csv_path.open("r", encoding="utf-8-sig", newline="") as fh:
         sample = fh.read(2048)
@@ -78,18 +91,21 @@ def evaluate_session_quality(
             ts_raw = lowered.get("timestamp") or lowered.get("datetime") or lowered.get("time") or lowered.get("date") or ""
             if not ts_raw:
                 per_day_invalid["unknown"] = per_day_invalid.get("unknown", 0) + 1
+                _log_removed(total_raw, "missing_timestamp")
                 continue
             try:
                 dt = datetime.fromisoformat(ts_raw.replace("Z", "+00:00"))
                 dt = dt.replace(tzinfo=BRT) if dt.tzinfo is None else dt.astimezone(BRT)
             except ValueError:
                 per_day_invalid["unknown"] = per_day_invalid.get("unknown", 0) + 1
+                _log_removed(total_raw, "invalid_timestamp_format", raw_ts=ts_raw)
                 continue
 
             day = dt.date().isoformat()
             hhmm = dt.strftime("%H:%M")
             if not ("09:00" <= hhmm <= close_limit_hhmm):
                 total_outside_regular += 1
+                _log_removed(total_raw, "outside_regular_session_brt", raw_ts=ts_raw, session_day=day)
                 continue
 
             per_day_raw[day] = per_day_raw.get(day, 0) + 1
@@ -101,18 +117,22 @@ def evaluate_session_quality(
                 vol = float((lowered.get("volume") or "0").replace(",", "."))
             except (ValueError, TypeError):
                 per_day_invalid[day] = per_day_invalid.get(day, 0) + 1
+                _log_removed(total_raw, "unparseable_numeric_field", raw_ts=ts_raw, session_day=day)
                 continue
 
             if not all(math.isfinite(x) for x in (o, h, lo, c, vol)) or min(o, h, lo, c) <= 0:
                 per_day_invalid[day] = per_day_invalid.get(day, 0) + 1
+                _log_removed(total_raw, "non_finite_or_non_positive_price", raw_ts=ts_raw, session_day=day)
                 continue
             if h < max(o, c, lo) or lo > min(o, c, h):
                 per_day_ohlc_bad[day] = per_day_ohlc_bad.get(day, 0) + 1
+                _log_removed(total_raw, "invalid_ohlc_hierarchy", raw_ts=ts_raw, session_day=day)
                 continue
 
             day_map = per_day_bars.setdefault(day, {})
             if dt in day_map:
                 per_day_dups[day] = per_day_dups.get(day, 0) + 1
+                _log_removed(total_raw, "duplicate_timestamp_overwritten", raw_ts=ts_raw, session_day=day)
             vol_pct = round(min(0.25, ((h - lo) / max(1e-9, c)) * 100.0), 6)
             day_map[dt] = {
                 "timestamp": dt.isoformat(),
@@ -198,6 +218,9 @@ def evaluate_session_quality(
         "clean_sessions_count": len(clean_sessions),
         "blocked_sessions_count": len(blocked_sessions),
         "blocked_sessions": blocked_sessions,
+        "removed_records_total": sum(removed_by_reason.values()),
+        "removed_by_reason": removed_by_reason,
+        "removed_records_log": removed_records_log,
         "rules": {
             "min_bars_per_session": min_bars_per_session,
             "max_intraday_gap_minutes": max_intraday_gap_minutes,
