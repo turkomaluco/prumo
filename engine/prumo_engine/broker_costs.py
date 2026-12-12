@@ -268,3 +268,48 @@ def reconcile_broker_note_costs(config_dir: Path, payload: dict[str, Any]) -> di
         "orders_enabled": False,
         "fail_closed": True,
     }
+
+
+def evaluate_wdo_readiness_decision(
+    config_dir: Path,
+    *,
+    broker_id: str | None = None,
+    discard_requested: bool = False,
+) -> dict[str, Any]:
+    """Emite decisão explícita e auditável sobre o contrato WDO: MANTER_BLOQUEADO, LIBERAR_PESQUISA_PAPER ou DESCARTAR.
+
+    Conforme MANIFESTO_PRUMO_QUANT.md v3.1:
+    - Sem auditoria tarifária real (`validated=False`), o WDO permanece obrigatoriamente em `MANTER_BLOQUEADO`.
+    - Mesmo quando validado, `orders_enabled` permanece `False` e `entry_permitted` permanece `False`.
+    """
+    audit = audit_b3_cost_catalog(config_dir)
+    resolved = resolve_broker_costs(config_dir, symbol="WDO", broker_id=broker_id)
+    wdo_spec_ok = bool((audit["contract_checks"].get("WDO") or {}).get("matches_official_b3", False))
+
+    if discard_requested:
+        wdo_decision = "DESCARTAR"
+        rationale = "Contrato WDO descartado explicitamente da linha ativa de pesquisa."
+    elif not wdo_spec_ok:
+        wdo_decision = "MANTER_BLOQUEADO"
+        rationale = "Especificação contratual B3 do WDO diverge da referência oficial (R$ 10,00/pt, tick 0,5 pt)."
+    elif not bool(resolved["validated"]):
+        wdo_decision = "MANTER_BLOQUEADO"
+        rationale = "WDO permanece bloqueado (validated=false) até auditoria tarifária por nota SINACOR real."
+    else:
+        wdo_decision = "LIBERAR_PESQUISA_PAPER"
+        rationale = "WDO auditado para pesquisa e paper trading (ordens reais seguem permanentemente desabilitadas)."
+
+    return {
+        "symbol": "WDO",
+        "broker": resolved["broker"],
+        "wdo_decision": wdo_decision,
+        "allowed_decisions": ["MANTER_BLOQUEADO", "LIBERAR_PESQUISA_PAPER", "DESCARTAR"],
+        "costs_validated": bool(resolved["validated"]),
+        "b3_spec_matches_official": wdo_spec_ok,
+        "official_spec": OFFICIAL_B3_CONTRACT_SPECS["WDO"],
+        "rationale": rationale,
+        "operational_decision": "AGUARDAR",
+        "entry_permitted": False,
+        "orders_enabled": False,
+        "fail_closed": True,
+    }

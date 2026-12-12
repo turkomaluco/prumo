@@ -44,7 +44,7 @@ def _req(url: str, token: str, method: str = "GET", payload: dict | bytes | None
 
 
 def test_version_synced_and_runtime_guards() -> None:
-    assert prumo_engine.__version__ == "0.8.0"
+    assert prumo_engine.__version__ == "0.8.1"
     assert os.environ.get("PRUMO_SEED") == "42"
     assert os.environ.get("PRUMO_FAIL_CLOSED") == "true"
     assert os.environ.get("PRUMO_ORDERS_ENABLED") == "false"

@@ -28,6 +28,7 @@ from pathlib import Path
 from typing import Any
 
 from . import __version__ as ENGINE_VERSION
+from .execution_model import COST_MODEL_VERSION
 from .storage import connect, data_dir
 from .strategy_lifecycle import validate_canonical_hypothesis_id
 
@@ -110,6 +111,10 @@ def initialize_research_ledger_storage() -> None:
               blockers_json TEXT NOT NULL,
               prev_chain_hash TEXT NOT NULL DEFAULT 'GENESIS_PRUMO_QUANT_SEED42',
               chain_hash TEXT NOT NULL DEFAULT '',
+              cost_model_version TEXT NOT NULL DEFAULT 'b3-cost-model-v3.1',
+              window_start TEXT NOT NULL DEFAULT '',
+              window_end TEXT NOT NULL DEFAULT '',
+              holdout_overlap_detected INTEGER NOT NULL DEFAULT 0 CHECK(holdout_overlap_detected IN (0, 1)),
               FOREIGN KEY(hypothesis_id) REFERENCES research_hypotheses(hypothesis_id)
             );
 
@@ -140,6 +145,14 @@ def initialize_research_ledger_storage() -> None:
             db.execute("ALTER TABLE research_trial_ledger ADD COLUMN prev_chain_hash TEXT NOT NULL DEFAULT 'GENESIS_PRUMO_QUANT_SEED42'")
         if "chain_hash" not in trl_cols:
             db.execute("ALTER TABLE research_trial_ledger ADD COLUMN chain_hash TEXT NOT NULL DEFAULT ''")
+        if "cost_model_version" not in trl_cols:
+            db.execute("ALTER TABLE research_trial_ledger ADD COLUMN cost_model_version TEXT NOT NULL DEFAULT 'legacy'")
+        if "window_start" not in trl_cols:
+            db.execute("ALTER TABLE research_trial_ledger ADD COLUMN window_start TEXT NOT NULL DEFAULT ''")
+        if "window_end" not in trl_cols:
+            db.execute("ALTER TABLE research_trial_ledger ADD COLUMN window_end TEXT NOT NULL DEFAULT ''")
+        if "holdout_overlap_detected" not in trl_cols:
+            db.execute("ALTER TABLE research_trial_ledger ADD COLUMN holdout_overlap_detected INTEGER NOT NULL DEFAULT 0")
     with _schema_lock:
         _schema_ready.add(key)
 
@@ -352,6 +365,74 @@ def list_hypotheses(symbol: str | None = None, limit: int = 100) -> dict[str, An
     return {"items": items, "count": len(items), "orders_enabled": False}
 
 
+def check_holdout_overlap(
+    window_start: str | None,
+    window_end: str | None,
+    holdout_start: str | None,
+    holdout_end: str | None,
+) -> dict[str, Any]:
+    """Verifica se a janela de descoberta/teste de um experimento sobrepõe o período de holdout selado."""
+    if not (window_start and window_end and holdout_start and holdout_end):
+        return {"checked": False, "overlaps": False, "orders_enabled": False}
+    w0, w1 = str(window_start).strip(), str(window_end).strip()
+    h0, h1 = str(holdout_start).strip(), str(holdout_end).strip()
+    if w0 > w1:
+        raise ValueError(f"Janela temporal inválida: window_start ({w0}) > window_end ({w1})")
+    if h0 > h1:
+        raise ValueError(f"Janela holdout inválida: holdout_start ({h0}) > holdout_end ({h1})")
+    overlaps = (w0 <= h1) and (w1 >= h0)
+    return {
+        "checked": True,
+        "overlaps": overlaps,
+        "window": [w0, w1],
+        "holdout": [h0, h1],
+        "decision": "AGUARDAR",
+        "orders_enabled": False,
+    }
+
+
+def trial_counts_summary(
+    symbol: str | None = None,
+    cost_model_version: str | None = None,
+) -> dict[str, Any]:
+    """Separa trials totais históricos (incluindo rejeitados) dos trials sob o modelo de custo vigente."""
+    initialize_research_ledger_storage()
+    eff_cost_ver = str(cost_model_version or COST_MODEL_VERSION).strip()
+    clauses, args = [], []
+    if symbol:
+        clauses.append("symbol = ?")
+        args.append(symbol.upper())
+    where = ("WHERE " + " AND ".join(clauses)) if clauses else ""
+    with connect() as db:
+        rows = db.execute(
+            f"SELECT cumulative_n_trials, cost_model_version, verdict, sharpe, holdout_overlap_detected FROM research_trial_ledger {where}",
+            args,
+        ).fetchall()
+
+    total_rows = len(rows)
+    max_cum = max((int(r["cumulative_n_trials"]) for r in rows), default=0)
+    total_trials_all = max(total_rows, max_cum)
+    current_cost_rows = [r for r in rows if str(r["cost_model_version"] or "") == eff_cost_ver]
+    rejected_count = sum(1 for r in rows if str(r["verdict"]) != "CANDIDATO_PAPER")
+    holdout_violations = sum(1 for r in rows if int(r["holdout_overlap_detected"] or 0) == 1)
+    sharpe_history = [
+        float(r["sharpe"])
+        for r in rows
+        if r["sharpe"] is not None and math.isfinite(float(r["sharpe"]))
+    ]
+    return {
+        "symbol": symbol.upper() if symbol else "ALL",
+        "current_cost_model_version": eff_cost_ver,
+        "total_trials_all_models": total_trials_all,
+        "recorded_rows_all_models": total_rows,
+        "trials_current_cost_model": len(current_cost_rows),
+        "rejected_trials_count": rejected_count,
+        "holdout_overlap_violations": holdout_violations,
+        "sharpe_history_all_models": sharpe_history,
+        "orders_enabled": False,
+    }
+
+
 def cumulative_trial_count(symbol: str | None = None, hypothesis_id: str | None = None) -> int:
     """Retorna o total cumulativo real de tentativas avaliadas (nunca subconta grades multi-variante)."""
     initialize_research_ledger_storage()
@@ -501,6 +582,16 @@ def record_trial(payload: dict[str, Any]) -> dict[str, Any]:
     edge_decay = bool(payload.get("edge_decay_detected", False))
     regime_breakdown = payload.get("regime_breakdown") or {}
     params = payload.get("params") or {}
+    cost_model_ver = str(payload.get("cost_model_version") or COST_MODEL_VERSION).strip()
+    window_start = str(payload.get("window_start") or "").strip()
+    window_end = str(payload.get("window_end") or "").strip()
+    holdout_check = check_holdout_overlap(
+        window_start or None,
+        window_end or None,
+        payload.get("holdout_start"),
+        payload.get("holdout_end"),
+    )
+    holdout_overlap = bool(holdout_check["overlaps"])
 
     gate = evaluate_trial_verdict(
         symbol=symbol,
@@ -515,6 +606,12 @@ def record_trial(payload: dict[str, Any]) -> dict[str, Any]:
         edge_decay_detected=edge_decay,
         regime_breakdown=regime_breakdown,
     )
+    if holdout_overlap:
+        gate["verdict"] = "AGUARDAR"
+        gate["approved_for_paper"] = False
+        gate["blockers"].append(
+            f"Sobreposição detectada com janela holdout selada ({window_start}..{window_end} vs {payload.get('holdout_start')}..{payload.get('holdout_end')})"
+        )
 
     trial_id = str(payload.get("trial_id") or f"trl-{uuid.uuid4().hex[:14]}").strip()
     now = datetime.now(timezone.utc).isoformat()
@@ -542,8 +639,9 @@ def record_trial(payload: dict[str, Any]) -> dict[str, Any]:
                   gross_pnl_brl, total_fees_brl, net_pnl_brl, stress_2x_net_pnl_brl,
                   trades_count, oos_sample_n, sharpe, psr, dsr, min_trl, min_trl_sufficient,
                   cpcv_positive_rate, pbo, edge_decay_detected, verdict, orders_enabled,
-                  params_json, regime_breakdown_json, blockers_json, prev_chain_hash, chain_hash
-                ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,?,?,?,?,?)
+                  params_json, regime_breakdown_json, blockers_json, prev_chain_hash, chain_hash,
+                  cost_model_version, window_start, window_end, holdout_overlap_detected
+                ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,?,?,?,?,?,?,?,?,?)
                 """,
                 (
                     trial_id,
@@ -576,6 +674,10 @@ def record_trial(payload: dict[str, Any]) -> dict[str, Any]:
                     json.dumps(gate["blockers"], ensure_ascii=False),
                     prev_t_chain,
                     t_chain,
+                    cost_model_ver,
+                    window_start,
+                    window_end,
+                    1 if holdout_overlap else 0,
                 ),
             )
         except sqlite3.IntegrityError as exc:
@@ -589,6 +691,10 @@ def record_trial(payload: dict[str, Any]) -> dict[str, Any]:
         "chain_hash": t_chain,
         "created_at": now,
         "symbol": symbol,
+        "cost_model_version": cost_model_ver,
+        "window_start": window_start,
+        "window_end": window_end,
+        "holdout_overlap_detected": holdout_overlap,
         "cumulative_n_trials": cum_n,
         "verdict": gate["verdict"],
         "approved_for_paper": gate["approved_for_paper"],

@@ -182,15 +182,25 @@ def test_drift_suspenso_auto_transitions_lifecycle_and_risk_correlation_limits(
 ) -> None:
     monkeypatch.setenv("PRUMO_DATA_DIR", str(tmp_path / "data"))
 
-    # 1. INSUFFICIENT_SAMPLE inclui stability_state em ambos os caminhos
+    # 1. INSUFFICIENT_SAMPLE inclui stability_state; NaN dispara fail-closed SUSPENSO
     insuf = drift_monitor.evaluate_execution_drift(
+        baseline={"expected_win_rate": 0.55, "expected_avg_pnl": 50.0, "expected_slippage_pts": 5.0},
+        observed_trades=[{"net_pnl": 10.0}] * 5,
+        min_sample=15,
+    )
+    assert insuf["status"] == "INSUFFICIENT_SAMPLE"
+    assert insuf["stability_state"] == "ALERTA"
+    assert insuf["auto_suspend"] is False
+
+    nan_fail = drift_monitor.evaluate_execution_drift(
         baseline={"expected_win_rate": 0.55, "expected_avg_pnl": 50.0, "expected_slippage_pts": 5.0},
         observed_trades=[{"net_pnl": float("nan")}] * 20,
         min_sample=15,
     )
-    assert insuf["status"] == "INSUFFICIENT_SAMPLE"
-    assert insuf["stability_state"] == "NORMAL"
-    assert insuf["auto_suspend"] is False
+    assert nan_fail["status"] == "DRIFT_ALERT"
+    assert nan_fail["stability_state"] == "SUSPENSO"
+    assert nan_fail["invalid_data_detected"] is True
+    assert nan_fail["auto_suspend"] is True
 
     # 2. Drift SUSPENSO transiciona automaticamente estratégia em MONITORING -> SUSPENDED
     sid = "HYP-WIN-DRIFT-001-v1"

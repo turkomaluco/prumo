@@ -19,6 +19,11 @@ class RiskLimits:
     max_position_units: int | None = None
     max_strategy_correlation: float = 0.70
     max_concurrent_strategies: int = 3
+    max_daily_loss_brl: float | None = None
+    max_weekly_loss_brl: float | None = None
+    max_contracts_win: int | None = None
+    max_contracts_wdo: int | None = None
+    manual_kill_switch: bool = False
 
 
 REQUIRED_LIMIT_FIELDS = frozenset({
@@ -33,10 +38,12 @@ REQUIRED_LIMIT_FIELDS = frozenset({
 })
 
 NUMERIC_FLOATS = {
-    "max_daily_loss_pct", "max_open_risk_pct", "max_spread_ticks", "max_volatility_pct", "max_strategy_correlation"
+    "max_daily_loss_pct", "max_open_risk_pct", "max_spread_ticks", "max_volatility_pct", "max_strategy_correlation",
+    "max_daily_loss_brl", "max_weekly_loss_brl",
 }
 NUMERIC_INTS = {
-    "max_trades_per_day", "max_consecutive_losses", "max_quote_age_ms", "max_position_units", "max_concurrent_strategies"
+    "max_trades_per_day", "max_consecutive_losses", "max_quote_age_ms", "max_position_units",
+    "max_concurrent_strategies", "max_contracts_win", "max_contracts_wdo",
 }
 
 
@@ -131,6 +138,29 @@ def evaluate_operational_risk(raw_limits: dict[str, Any], context: dict[str, Any
                 f"Limite de estratégias simultâneas atingido ({conc_val} >= {int(limits.max_concurrent_strategies)})"
             )
 
+    # Controles humanos explícitos (perda diária/semanal em R$, teto WIN/WDO e parada manual)
+    if limits.manual_kill_switch is True or context.get("manual_kill_switch") is True:
+        blockers.append("Parada manual humana ativa (manual_kill_switch)")
+    if limits.max_daily_loss_brl is not None and context.get("daily_pnl_brl") is not None:
+        d_brl = context.get("daily_pnl_brl")
+        if not _finite_number(d_brl):
+            blockers.append("Contexto de risco inválido: daily_pnl_brl")
+        elif float(d_brl) <= -abs(float(limits.max_daily_loss_brl)):
+            blockers.append(f"Limite humano de perda diária atingido (R$ {float(d_brl):.2f} <= -R$ {abs(float(limits.max_daily_loss_brl)):.2f})")
+    if limits.max_weekly_loss_brl is not None and context.get("weekly_pnl_brl") is not None:
+        w_brl = context.get("weekly_pnl_brl")
+        if not _finite_number(w_brl):
+            blockers.append("Contexto de risco inválido: weekly_pnl_brl")
+        elif float(w_brl) <= -abs(float(limits.max_weekly_loss_brl)):
+            blockers.append(f"Limite humano de perda semanal atingido (R$ {float(w_brl):.2f} <= -R$ {abs(float(limits.max_weekly_loss_brl)):.2f})")
+    sym_ctx = str(context.get("symbol") or "").upper()
+    if sym_ctx == "WIN" and limits.max_contracts_win is not None and isinstance(clean.get("proposed_units"), int):
+        if clean["proposed_units"] > int(limits.max_contracts_win):
+            blockers.append(f"Contratos WIN ({clean['proposed_units']}) excedem o limite humano ({int(limits.max_contracts_win)})")
+    if sym_ctx == "WDO" and limits.max_contracts_wdo is not None and isinstance(clean.get("proposed_units"), int):
+        if clean["proposed_units"] > int(limits.max_contracts_wdo):
+            blockers.append(f"Contratos WDO ({clean['proposed_units']}) excedem o limite humano ({int(limits.max_contracts_wdo)})")
+
     return {
         "approved": not blockers,
         "decision": "RISCO_APROVADO_PARA_SIMULACAO" if not blockers else "BLOQUEADO",
@@ -138,4 +168,58 @@ def evaluate_operational_risk(raw_limits: dict[str, Any], context: dict[str, Any
         "limits": asdict(limits),
         "orders_enabled": False,
         "scope": "paper_trading_only",
+    }
+
+
+def evaluate_human_safety_controls(
+    *,
+    max_daily_loss_brl: float,
+    max_weekly_loss_brl: float,
+    max_contracts_win: int,
+    max_contracts_wdo: int,
+    manual_kill_switch: bool = False,
+    daily_pnl_brl: float = 0.0,
+    weekly_pnl_brl: float = 0.0,
+    proposed_contracts_win: int = 0,
+    proposed_contracts_wdo: int = 0,
+) -> dict[str, Any]:
+    """Avalia controles humanos explícitos; qualquer violação ou parâmetro inválido força AGUARDAR (fail-closed)."""
+    blockers: list[str] = []
+    if not _finite_number(max_daily_loss_brl) or max_daily_loss_brl <= 0:
+        blockers.append("max_daily_loss_brl inválido")
+    if not _finite_number(max_weekly_loss_brl) or max_weekly_loss_brl <= 0:
+        blockers.append("max_weekly_loss_brl inválido")
+    if not isinstance(max_contracts_win, int) or isinstance(max_contracts_win, bool) or max_contracts_win < 0:
+        blockers.append("max_contracts_win inválido")
+    if not isinstance(max_contracts_wdo, int) or isinstance(max_contracts_wdo, bool) or max_contracts_wdo < 0:
+        blockers.append("max_contracts_wdo inválido")
+    if type(manual_kill_switch) is not bool:
+        blockers.append("manual_kill_switch deve ser booleano")
+    if not _finite_number(daily_pnl_brl) or not _finite_number(weekly_pnl_brl):
+        blockers.append("PnL diário/semanal inválido (NaN/Inf)")
+    if not isinstance(proposed_contracts_win, int) or isinstance(proposed_contracts_win, bool) or proposed_contracts_win < 0:
+        blockers.append("proposed_contracts_win inválido")
+    if not isinstance(proposed_contracts_wdo, int) or isinstance(proposed_contracts_wdo, bool) or proposed_contracts_wdo < 0:
+        blockers.append("proposed_contracts_wdo inválido")
+
+    if not blockers:
+        if manual_kill_switch:
+            blockers.append("Parada manual humana ativa (manual_kill_switch=True)")
+        if float(daily_pnl_brl) <= -abs(float(max_daily_loss_brl)):
+            blockers.append(f"Perda diária atingiu o limite humano (R$ {daily_pnl_brl:.2f} <= -R$ {abs(max_daily_loss_brl):.2f})")
+        if float(weekly_pnl_brl) <= -abs(float(max_weekly_loss_brl)):
+            blockers.append(f"Perda semanal atingiu o limite humano (R$ {weekly_pnl_brl:.2f} <= -R$ {abs(max_weekly_loss_brl):.2f})")
+        if proposed_contracts_win > max_contracts_win:
+            blockers.append(f"Contratos WIN ({proposed_contracts_win}) excedem teto humano ({max_contracts_win})")
+        if proposed_contracts_wdo > max_contracts_wdo:
+            blockers.append(f"Contratos WDO ({proposed_contracts_wdo}) excedem teto humano ({max_contracts_wdo})")
+
+    return {
+        "within_human_limits": not blockers,
+        "decision": "AGUARDAR",
+        "triggered": bool(blockers),
+        "blockers": blockers,
+        "entry_permitted": False,
+        "orders_enabled": False,
+        "fail_closed": True,
     }

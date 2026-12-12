@@ -1747,3 +1747,26 @@
   - `npm run build`: **PASS**.
   - `cargo check --manifest-path src-tauri/Cargo.toml --all-targets`: **PASS**.
 - **Travas de segurança confirmadas:** `PRUMO_SEED=42`, `PYTHONHASHSEED=42`, `FAIL_CLOSED=True`, `ORDERS_ENABLED=False`, `entry_permitted=False`, `WDO.costs_validated=False`, decisão padrão `AGUARDAR`, `main` intacta em `e863f46`.
+
+
+---
+
+## Ciclo 54 — Rigor Estatístico (`CPCV` com `train_idx`, `DSR` Cumulativo, Permutação por Blocos), Execução Conservadora, Decisão WDO, Drift Fail-Closed, Controles Humanos, Livro de Evidências com Holdout e Calibração Multi-Seed (`v0.8.1` / Manifesto `v3.1`)
+- **Data/Horário:** 2026-12-12 15:17 BRT
+- **Commit de origem:** `38a73cb` (`dev/quant-autonomo-v081`; `main` intacta em `e863f46`)
+- **Arquivos criados:**
+  - `engine/tests/test_v081_quant_rigor_and_multiseed.py` — 4 suítes cobrindo:
+    1. `evaluate_cpcv` utilizando `train_idx` efetivamente em cada split (seleção em matriz `T x M` e gating 1D) com `purge`/`embargo`, `DSR` cumulativo com fallback conservador e nota semântica, e permutação por blocos temporais (`seed=42`);
+    2. Preenchimento conservador de ordens limitadas (exigindo rompimento `>= 1 tick`, sem preencher por mero toque), estresse em 3 cenários (`base 1.0x`, `adverso 1.25x`, `severo 2.0x`), regras distintas de calendário B3 `WIN`/`WDO` e saída explícita de decisão do `WDO` (`MANTER_BLOQUEADO` / `LIBERAR_PESQUISA_PAPER` / `DESCARTAR`);
+    3. `drift_monitor.py` fail-closed em `NaN`/inválidos com `min_samples` e persistência de alerta, controles humanos (`max_daily_loss_brl`, `max_weekly_loss_brl`, `max_contracts_win`, `max_contracts_wdo`, `manual_kill_switch`) forçando `AGUARDAR`, e livro de evidências imutável com detecção de sobreposição com `holdout` e separação entre trials totais e trials sob o modelo de custo vigente;
+    4. Calibração sintética leve em 5 seeds (`42..46`) para 3 regimes: ruído puro (`0/5` aprovados), edge fraca (`0/5` aprovados) e edge forte (`5/5` aprovados, sempre com `orders_enabled=False`).
+- **Arquivos modificados:**
+  - `engine/prumo_engine/validation.py` — `evaluate_cpcv()` agora usa efetivamente `train_idx` dentro de cada split (seleção de candidato em matriz `T x M` ou gating in-sample 1D, com asserção de disjunção `train_idx`/`test_idx`); `deflated_sharpe_ratio()` utiliza histórico cumulativo (`trial_sharpes_history`) com fallback conservador (`0.50`) para histórico pequeno (`< 5`) e inclui `interpretation_note` explícita esclarecendo que `DSR >= 0.95` é filtro de significância ajustada sob H0 e não probabilidade direta de lucro futuro; adicionado `evaluate_block_permutation_test()` por blocos temporais preservando agrupamento de volatilidade (`seed=42`).
+  - `engine/prumo_engine/execution_model.py` — `COST_MODEL_VERSION = "b3-cost-model-v3.1"`, modo conservador padrão `conservative_limit_fill=True` (exige rompimento `>= 1 tick` para preenchimento de alvo/ordem limitada, sem preenchimento por mero toque), e `evaluate_cost_stress_scenarios()` avaliando cenários `base` (`1.0x`), `adverso` (`1.25x`) e `severo` (`2.0x`).
+  - `engine/prumo_engine/broker_costs.py` — adicionada `evaluate_wdo_readiness_decision()` com saída explícita `MANTER_BLOQUEADO` / `LIBERAR_PESQUISA_PAPER` / `DESCARTAR` mantendo `WDO` bloqueado (`validated=False`).
+  - `engine/prumo_engine/drift_monitor.py` — adicionados `min_samples`, persistência de alerta (`previous_alert_active`) e comportamento fail-closed (`SUSPENSO` / `invalid_data_detected=True`) diante de dados ausentes, `NaN`, infinitos ou inválidos.
+  - `engine/prumo_engine/risk_controls.py` — adicionados controles humanos explícitos (`max_daily_loss_brl`, `max_weekly_loss_brl`, `max_contracts_win`, `max_contracts_wdo`, `manual_kill_switch`) em `RiskLimits`, `evaluate_operational_risk()` e `evaluate_human_safety_controls()` (forçando `AGUARDAR`).
+  - `engine/prumo_engine/research_ledger.py` — colunas imutáveis `cost_model_version`, `window_start`, `window_end`, `holdout_overlap_detected` (com migração `ALTER TABLE`), `check_holdout_overlap()` forçando `AGUARDAR` em caso de sobreposição com `holdout`, e `trial_counts_summary()` separando trials totais de trials sob o modelo de custo vigente.
+  - `README.md`, `engine/prumo_engine/__init__.py`, `engine/pyproject.toml`, `engine/prumo_engine/server.py`, `package.json`, `engine/tests/test_audit_evolution_hardening.py`, `engine/tests/test_v31_audit_closure.py` — sincronização de metadados para **`v0.8.1`** / **Manifesto `v3.1`** e alinhamento do teste de `NaN` fail-closed.
+- **Testes executados:** `pytest -q engine/tests` — **198 passed, 0 failed (`46.89s`)**; `python -m compileall -q engine/prumo_engine scripts` — **PASS**.
+- **Travas de segurança confirmadas:** `PRUMO_SEED=42`, `PYTHONHASHSEED=42`, `FAIL_CLOSED=True`, `ORDERS_ENABLED=False`, `entry_permitted=False`, `WDO.costs_validated=False`, decisão padrão `AGUARDAR`, `main` intacta em `e863f46`.

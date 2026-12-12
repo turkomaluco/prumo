@@ -89,18 +89,26 @@ def block_bootstrap_expectancy_ci95(
     }
 
 
-def evaluate_permutation_test(
+def evaluate_block_permutation_test(
     returns: list[float],
     *,
+    block_size: int = 5,
     n_permutations: int = 300,
     seed: int = 42,
     alpha: float = 0.05,
 ) -> dict[str, Any]:
-    """Teste de permutação determinístico (seed=42) para provar ausência de overfitting estrutural."""
+    """Teste de permutação por blocos temporais (seed=42).
+
+    Preserva a estrutura temporal local e o agrupamento de volatilidade (volatility clustering)
+    ao embaralhar blocos contíguos de tamanho `block_size` com inversão aleatória de sinal por bloco,
+    destruindo a direção preditiva sob H0 sem quebrar a estrutura de caudas/volatilidade.
+    """
     clean = [float(x) for x in returns if math.isfinite(float(x))]
     n = len(clean)
     if n < 5:
         return {
+            "method": "temporal_block_permutation",
+            "block_size": max(1, int(block_size)),
             "observed_mean": round(sum(clean) / n, 6) if n else 0.0,
             "observed_sharpe": 0.0,
             "p_value": 1.0,
@@ -112,6 +120,8 @@ def evaluate_permutation_test(
             "orders_enabled": False,
         }
 
+    b = max(1, min(n // 2, int(block_size)))
+    blocks = [clean[i : i + b] for i in range(0, n, b)]
     obs_m = return_moments(clean)
     obs_sr = float(obs_m["sharpe"])
     rng = random.Random(seed)
@@ -120,7 +130,12 @@ def evaluate_permutation_test(
     iters = max(50, int(n_permutations))
 
     for _ in range(iters):
-        perm = [v if rng.random() >= 0.5 else -v for v in clean]
+        order = list(range(len(blocks)))
+        rng.shuffle(order)
+        perm: list[float] = []
+        for idx in order:
+            sign = 1.0 if rng.random() >= 0.5 else -1.0
+            perm.extend(v * sign for v in blocks[idx])
         sr_p = float(return_moments(perm)["sharpe"])
         null_srs.append(sr_p)
         if sr_p >= obs_sr:
@@ -130,6 +145,9 @@ def evaluate_permutation_test(
     p_value = (ge_count + 1) / (iters + 1)
     p95 = null_srs[min(iters - 1, int(math.floor(0.95 * (iters - 1))))]
     return {
+        "method": "temporal_block_permutation",
+        "block_size": b,
+        "n_blocks": len(blocks),
         "observed_mean": round(float(obs_m["mean"]), 6),
         "observed_sharpe": round(obs_sr, 6),
         "p_value": round(p_value, 4),
@@ -140,6 +158,24 @@ def evaluate_permutation_test(
         "seed": seed,
         "orders_enabled": False,
     }
+
+
+def evaluate_permutation_test(
+    returns: list[float],
+    *,
+    n_permutations: int = 300,
+    seed: int = 42,
+    alpha: float = 0.05,
+    block_size: int = 5,
+) -> dict[str, Any]:
+    """Alias canônico para o teste de permutação por blocos temporais (seed=42)."""
+    return evaluate_block_permutation_test(
+        returns,
+        block_size=block_size,
+        n_permutations=n_permutations,
+        seed=seed,
+        alpha=alpha,
+    )
 
 _SQRT2 = math.sqrt(2.0)
 _EULER_GAMMA = 0.5772156649015329
@@ -223,13 +259,59 @@ def expected_max_sharpe(n_trials: int, sr_std: float = 1.0) -> float:
     return sr_std * ((1.0 - _EULER_GAMMA) * z1 + _EULER_GAMMA * z2)
 
 
-def deflated_sharpe_ratio(returns: list[float], n_trials: int = 1, trial_sr_std: float = 0.5) -> dict[str, float]:
-    """DSR: PSR usando como benchmark o Sharpe máximo esperado por múltiplos testes."""
+DSR_SEMANTIC_NOTE = (
+    "DSR >= 0.95 é um filtro de significância estatística ajustado para múltiplos testes "
+    "(avalia se o Sharpe observado excede o ruído esperado sob H0), NÃO uma probabilidade direta de lucro futuro."
+)
+DSR_CONSERVATIVE_FALLBACK_STD = 0.50
+DSR_MIN_HISTORY_FOR_EMPIRICAL_STD = 5
+
+
+def deflated_sharpe_ratio(
+    returns: list[float],
+    n_trials: int = 1,
+    trial_sr_std: float | None = None,
+    trial_sharpes_history: list[float] | None = None,
+) -> dict[str, Any]:
+    """DSR: PSR ajustado pelo histórico cumulativo de trials e dispersão empírica (com fallback conservador)."""
     if n_trials < 1:
         raise ValueError("n_trials deve ser >= 1")
-    sr0 = expected_max_sharpe(n_trials, sr_std=trial_sr_std)
+
+    clean_hist = [
+        float(s)
+        for s in (trial_sharpes_history or [])
+        if isinstance(s, (int, float)) and not isinstance(s, bool) and math.isfinite(float(s))
+    ]
+    eff_trials = max(int(n_trials), len(clean_hist))
+
+    if trial_sr_std is not None:
+        eff_std = max(0.0, float(trial_sr_std))
+        dispersion_source = "explicit_parameter"
+    elif len(clean_hist) >= DSR_MIN_HISTORY_FOR_EMPIRICAL_STD:
+        emp_std = statistics.stdev(clean_hist)
+        eff_std = max(emp_std, 1e-6)
+        dispersion_source = "cumulative_trial_history"
+    elif len(clean_hist) >= 2:
+        # Histórico pequeno (< 5 trials): aplica piso conservador explícito para não subestimar múltiplos testes
+        emp_std = statistics.stdev(clean_hist)
+        eff_std = max(emp_std, DSR_CONSERVATIVE_FALLBACK_STD)
+        dispersion_source = "conservative_fallback_small_history"
+    else:
+        eff_std = DSR_CONSERVATIVE_FALLBACK_STD
+        dispersion_source = "conservative_fallback_default"
+
+    sr0 = expected_max_sharpe(eff_trials, sr_std=eff_std)
     res = probabilistic_sharpe_ratio(returns, benchmark_sr=sr0)
-    return {**res, "n_trials": int(n_trials), "expected_max_sr": round(sr0, 6), "dsr": res["psr"]}
+    return {
+        **res,
+        "n_trials": int(eff_trials),
+        "trial_history_count": len(clean_hist),
+        "trial_sr_std_used": round(eff_std, 6),
+        "dispersion_source": dispersion_source,
+        "expected_max_sr": round(sr0, 6),
+        "dsr": res["psr"],
+        "interpretation_note": DSR_SEMANTIC_NOTE,
+    }
 
 
 def minimum_track_record_length(
@@ -311,27 +393,88 @@ def evaluate_cpcv(
     n_test_groups: int = 2,
     purge: int = 1,
     embargo: int = 1,
+    returns_matrix: list[list[float]] | None = None,
 ) -> dict[str, Any]:
-    """Avalia estabilidade fora da amostra em todos os caminhos combinatórios CPCV."""
-    splits = cpcv_splits(len(returns), n_groups=n_groups, n_test_groups=n_test_groups, purge=purge, embargo=embargo)
+    """Avalia estabilidade fora da amostra em todos os caminhos combinatórios CPCV usando `train_idx` em cada split.
+
+    - Quando `returns_matrix` (T x M candidatos) é fornecida com o mesmo comprimento T, cada split
+      seleciona o melhor candidato estritamente nos índices de treino expurgados (`train_idx`) e avalia
+      esse candidato selecionado nos índices fora da amostra (`test_idx`), sem vazamento.
+    - Quando apenas `returns` (1D) é fornecida, o ajuste in-sample em `train_idx` verifica se o modelo
+      passa no filtro de deriva positiva em treino (`train_sr > 0`); se reprovar no treino do split,
+      permanece fora (`AGUARDAR`, retorno OOS = 0.0 naquele split) em vez de olhar o teste diretamente.
+    """
+    n = len(returns)
+    splits = cpcv_splits(n, n_groups=n_groups, n_test_groups=n_test_groups, purge=purge, embargo=embargo)
+    use_matrix = (
+        returns_matrix is not None
+        and len(returns_matrix) == n
+        and n > 0
+        and len(returns_matrix[0]) >= 2
+        and all(len(row) == len(returns_matrix[0]) for row in returns_matrix)
+    )
+
+    is_sharpes: list[float] = []
     path_sharpes: list[float] = []
+    selected_candidates: list[int] = []
     positive_paths = 0
+    inactive_paths = 0
+
     for sp in splits:
-        oos = [returns[i] for i in sp["test"]]
-        if len(oos) < 3:
+        tr_idx = sp["train"]
+        te_idx = sp["test"]
+        if len(tr_idx) < 3 or len(te_idx) < 3:
             continue
-        sr = return_moments(oos)["sharpe"]
-        path_sharpes.append(sr)
-        if sr > 0:
+        # Sanidade anti-vazamento: interseção treino/teste sempre vazia
+        assert set(tr_idx).isdisjoint(te_idx), "Vazamento detectado entre train_idx e test_idx no CPCV"
+
+        if use_matrix:
+            assert returns_matrix is not None
+            n_models = len(returns_matrix[0])
+            train_scores = [
+                return_moments([returns_matrix[i][m] for i in tr_idx])["sharpe"]
+                for m in range(n_models)
+            ]
+            best_m = max(range(n_models), key=lambda m: train_scores[m])
+            is_sr = float(train_scores[best_m])
+            selected_candidates.append(best_m)
+            if is_sr > 0.0:
+                oos_sr = float(return_moments([returns_matrix[i][best_m] for i in te_idx])["sharpe"])
+            else:
+                oos_sr = 0.0
+                inactive_paths += 1
+        else:
+            is_sr = float(return_moments([returns[i] for i in tr_idx])["sharpe"])
+            if is_sr > 0.0:
+                oos_sr = float(return_moments([returns[i] for i in te_idx])["sharpe"])
+            else:
+                oos_sr = 0.0
+                inactive_paths += 1
+
+        is_sharpes.append(is_sr)
+        path_sharpes.append(oos_sr)
+        if oos_sr > 0.0:
             positive_paths += 1
+
     if not path_sharpes:
         raise ValueError("Amostra insuficiente para avaliar caminhos CPCV")
+
+    mean_is = statistics.fmean(is_sharpes)
+    mean_oos = statistics.fmean(path_sharpes)
     return {
         "n_paths": len(path_sharpes),
-        "mean_oos_sharpe": round(statistics.fmean(path_sharpes), 6),
+        "train_selection_mode": "matrix_best_in_sample" if use_matrix else "single_series_in_sample_gate",
+        "train_used_per_split": True,
+        "purge": int(purge),
+        "embargo": int(embargo),
+        "inactive_train_paths": inactive_paths,
+        "mean_is_sharpe": round(mean_is, 6),
+        "mean_oos_sharpe": round(mean_oos, 6),
         "median_oos_sharpe": round(statistics.median(path_sharpes), 6),
         "min_oos_sharpe": round(min(path_sharpes), 6),
+        "oos_to_is_retention": round(mean_oos / mean_is, 4) if abs(mean_is) > 1e-9 else None,
         "positive_path_rate": round(positive_paths / len(path_sharpes), 4),
+        **({"selected_candidates": selected_candidates} if use_matrix else {}),
     }
 
 
@@ -548,6 +691,7 @@ def full_validation_suite(
     purge: int = 1,
     embargo: int = 1,
     trial_sr_std: float | None = None,
+    trial_sharpes_history: list[float] | None = None,
     neighbor_net_pnls: list[float] | None = None,
     max_top_profit_share: float | None = None,
     max_horizon_bars: int = 1,
@@ -574,27 +718,55 @@ def full_validation_suite(
     eff_embargo = max(int(embargo), int(math.ceil(len(returns) * embargo_pct_min)))
     psr = probabilistic_sharpe_ratio(returns, benchmark_sr=benchmark_sr)
     expectancy_ci95 = block_bootstrap_expectancy_ci95(returns, block_size=5, n_iterations=1000, seed=seed)
-    eff_trial_std = trial_sr_std
+    combined_history: list[float] = list(trial_sharpes_history or [])
     if (
-        eff_trial_std is None
-        and returns_matrix
+        returns_matrix
         and len(returns_matrix) >= 3
         and len(returns_matrix[0]) >= 2
         and all(len(row) == len(returns_matrix[0]) for row in returns_matrix)
     ):
         n_cols = len(returns_matrix[0])
         col_srs = [return_moments([row[c] for row in returns_matrix])["sharpe"] for c in range(n_cols)]
-        mean_sr = sum(col_srs) / len(col_srs)
-        var_sr = sum((x - mean_sr) ** 2 for x in col_srs) / (len(col_srs) - 1)
-        eff_trial_std = math.sqrt(max(0.0, var_sr))
-    dsr = (
-        deflated_sharpe_ratio(returns, n_trials=n_trials, trial_sr_std=eff_trial_std)
-        if eff_trial_std is not None
-        else deflated_sharpe_ratio(returns, n_trials=n_trials)
-    )
+        if not combined_history:
+            combined_history = col_srs
+        elif len(combined_history) < DSR_MIN_HISTORY_FOR_EMPIRICAL_STD:
+            combined_history = combined_history + col_srs
+
+    if trial_sr_std is not None:
+        dsr = deflated_sharpe_ratio(
+            returns,
+            n_trials=n_trials,
+            trial_sr_std=trial_sr_std,
+            trial_sharpes_history=combined_history,
+        )
+    elif combined_history and returns_matrix and not trial_sharpes_history:
+        # Compatibilidade exata quando apenas returns_matrix é fornecida: usa dispersão empírica das colunas
+        mean_sr = sum(combined_history) / len(combined_history)
+        var_sr = sum((x - mean_sr) ** 2 for x in combined_history) / max(1, len(combined_history) - 1)
+        dsr = deflated_sharpe_ratio(
+            returns,
+            n_trials=n_trials,
+            trial_sr_std=math.sqrt(max(0.0, var_sr)),
+            trial_sharpes_history=combined_history,
+        )
+    else:
+        dsr = deflated_sharpe_ratio(
+            returns,
+            n_trials=n_trials,
+            trial_sharpes_history=combined_history,
+        )
+
     min_trl = minimum_track_record_length(returns, benchmark_sr=benchmark_sr, oos_multiplier=mintrl_mult)
-    cpcv = evaluate_cpcv(returns, n_groups=cpcv_groups, n_test_groups=cpcv_test_groups, purge=eff_purge, embargo=eff_embargo)
+    cpcv = evaluate_cpcv(
+        returns,
+        n_groups=cpcv_groups,
+        n_test_groups=cpcv_test_groups,
+        purge=eff_purge,
+        embargo=eff_embargo,
+        returns_matrix=returns_matrix,
+    )
     pbo = probability_of_backtest_overfitting(returns_matrix) if returns_matrix else None
+    block_permutation = evaluate_block_permutation_test(returns, block_size=5, n_permutations=200, seed=seed)
     concentration = evaluate_profit_concentration(returns, top_k=5, max_top_share=eff_top5_share)
     parametric_stability = (
         evaluate_parametric_stability(neighbor_net_pnls) if neighbor_net_pnls is not None else None
@@ -638,6 +810,7 @@ def full_validation_suite(
         "approved": not blockers,
         "blockers": blockers,
         "policy_sha256": policy_full["_sha256"],
+        "dsr_interpretation_note": DSR_SEMANTIC_NOTE,
         "v31_thresholds": {
             "dsr_min": dsr_min,
             "pbo_max": pbo_max,
@@ -647,6 +820,7 @@ def full_validation_suite(
             "max_top5_share": eff_top5_share,
         },
         "expectancy_ci95": expectancy_ci95,
+        "block_permutation": block_permutation,
         "psr": psr,
         "dsr": dsr,
         "min_trl": min_trl,

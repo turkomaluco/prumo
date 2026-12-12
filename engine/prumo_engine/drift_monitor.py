@@ -14,30 +14,83 @@ from typing import Any
 
 
 def detect_sequential_edge_decay(
-    pnls: list[float],
+    pnls: list[float] | None,
     expected_avg_pnl: float,
     delta: float | None = None,
     ph_threshold: float | None = None,
     cusum_k: float | None = None,
     cusum_h: float | None = None,
     min_observations: int = 10,
+    min_samples: int | None = None,
+    previous_alert_active: bool = False,
+    fail_closed_on_invalid: bool = True,
 ) -> dict[str, Any]:
-    """Executa detecção sequencial de degradação de edge (Page-Hinkley + CUSUM unilateral).
+    """Executa detecção sequencial fail-closed de degradação de edge (Page-Hinkley + CUSUM unilateral).
 
-    Ambos os detectores monitoram quedas persistentes na média do PnL líquido
-    trade a trade sem depender de janelas fixas.
+    - Suporta `min_samples` (alias canônico para `min_observations`).
+    - Persiste alerta (`previous_alert_active=True`) até revalidação/reset explícito.
+    - Falha fechado (`decay_detected=True`, `invalid_data_detected=True`) diante de dados ausentes,
+      `NaN`, infinitos ou tipos inválidos quando `fail_closed_on_invalid=True`.
     """
-    clean_pnls = [float(x) for x in pnls if math.isfinite(float(x))]
-    n = len(clean_pnls)
-    if n < min_observations:
+    eff_min = int(min_samples) if min_samples is not None else int(min_observations)
+    if eff_min < 2:
+        raise ValueError("min_samples deve ser >= 2")
+
+    if pnls is None or not isinstance(pnls, list) or not math.isfinite(float(expected_avg_pnl)):
         return {
-            "decay_detected": False,
-            "page_hinkley": {"triggered": False, "statistic": 0.0, "threshold": ph_threshold, "trigger_index": None},
-            "cusum": {"triggered": False, "statistic": 0.0, "threshold": cusum_h, "trigger_index": None},
-            "alerts": [],
+            "decay_detected": True if fail_closed_on_invalid else False,
+            "invalid_data_detected": True,
+            "alert_persisted": bool(previous_alert_active),
+            "min_samples": eff_min,
+            "page_hinkley": {"triggered": bool(fail_closed_on_invalid), "statistic": 0.0, "threshold": ph_threshold, "trigger_index": None},
+            "cusum": {"triggered": bool(fail_closed_on_invalid), "statistic": 0.0, "threshold": cusum_h, "trigger_index": None},
+            "alerts": ["Dados ausentes ou inválidos no detector sequencial de edge decay (fail-closed)"],
+            "decision": "AGUARDAR",
+            "orders_enabled": False,
         }
 
-    ref_std = statistics.stdev(clean_pnls[:min_observations]) if min_observations >= 2 else 0.0
+    clean_pnls: list[float] = []
+    invalid_count = 0
+    for x in pnls:
+        if isinstance(x, bool) or not isinstance(x, (int, float)):
+            invalid_count += 1
+            continue
+        fx = float(x)
+        if not math.isfinite(fx):
+            invalid_count += 1
+            continue
+        clean_pnls.append(fx)
+
+    if invalid_count > 0 and fail_closed_on_invalid:
+        return {
+            "decay_detected": True,
+            "invalid_data_detected": True,
+            "invalid_count": invalid_count,
+            "alert_persisted": bool(previous_alert_active),
+            "min_samples": eff_min,
+            "page_hinkley": {"triggered": True, "statistic": 0.0, "threshold": ph_threshold, "trigger_index": None},
+            "cusum": {"triggered": True, "statistic": 0.0, "threshold": cusum_h, "trigger_index": None},
+            "alerts": [f"Detector sequencial fail-closed: {invalid_count} valor(es) NaN/Inf/inválido(s) em pnls"],
+            "decision": "AGUARDAR",
+            "orders_enabled": False,
+        }
+
+    n = len(clean_pnls)
+    if n < eff_min:
+        persisted = bool(previous_alert_active)
+        return {
+            "decay_detected": persisted,
+            "invalid_data_detected": False,
+            "alert_persisted": persisted,
+            "min_samples": eff_min,
+            "page_hinkley": {"triggered": persisted, "statistic": 0.0, "threshold": ph_threshold, "trigger_index": None},
+            "cusum": {"triggered": persisted, "statistic": 0.0, "threshold": cusum_h, "trigger_index": None},
+            "alerts": ["Alerta anterior de edge decay mantido por persistência até revalidação formal"] if persisted else [],
+            "decision": "AGUARDAR",
+            "orders_enabled": False,
+        }
+
+    ref_std = statistics.stdev(clean_pnls[:eff_min]) if eff_min >= 2 else 0.0
     if ref_std <= 1e-9:
         ref_std = statistics.stdev(clean_pnls) if n >= 2 else 1.0
     if ref_std <= 1e-9:
@@ -63,7 +116,7 @@ def detect_sequential_edge_decay(
         ph_stat = max_m - m_t
         if ph_stat > max_ph:
             max_ph = ph_stat
-        if idx >= min_observations and ph_stat > eff_ph_threshold and ph_trigger_idx is None:
+        if idx >= eff_min and ph_stat > eff_ph_threshold and ph_trigger_idx is None:
             ph_trigger_idx = idx - 1
 
     # 2. CUSUM unilateral inferior (quedas abaixo de expected_avg_pnl - k)
@@ -74,12 +127,15 @@ def detect_sequential_edge_decay(
         c_minus = max(0.0, (expected_avg_pnl - eff_cusum_k) - x + c_minus)
         if c_minus > max_cusum:
             max_cusum = c_minus
-        if (idx + 1) >= min_observations and c_minus > eff_cusum_h and cusum_trigger_idx is None:
+        if (idx + 1) >= eff_min and c_minus > eff_cusum_h and cusum_trigger_idx is None:
             cusum_trigger_idx = idx
 
     ph_triggered = ph_trigger_idx is not None
     cusum_triggered = cusum_trigger_idx is not None
+    persisted = bool(previous_alert_active)
     alerts: list[str] = []
+    if persisted:
+        alerts.append("Alerta anterior de edge decay mantido por persistência até revalidação formal")
     if ph_triggered:
         alerts.append(
             f"Page-Hinkley detectou queda de regime no trade #{ph_trigger_idx} "
@@ -92,7 +148,10 @@ def detect_sequential_edge_decay(
         )
 
     return {
-        "decay_detected": ph_triggered or cusum_triggered,
+        "decay_detected": ph_triggered or cusum_triggered or persisted,
+        "invalid_data_detected": False,
+        "alert_persisted": persisted,
+        "min_samples": eff_min,
         "page_hinkley": {
             "triggered": ph_triggered,
             "statistic": round(max_ph, 4),
@@ -108,20 +167,26 @@ def detect_sequential_edge_decay(
             "trigger_index": cusum_trigger_idx,
         },
         "alerts": alerts,
+        "decision": "AGUARDAR",
+        "orders_enabled": False,
     }
 
 
 def evaluate_execution_drift(
     baseline: dict[str, Any],
-    observed_trades: list[dict[str, Any]],
+    observed_trades: list[dict[str, Any]] | None,
     min_sample: int = 15,
     strategy_id: str | None = None,
+    min_samples: int | None = None,
+    previous_alert_active: bool = False,
+    fail_closed_on_invalid: bool = True,
 ) -> dict[str, Any]:
     """Compara trades recentes (paper/live) contra métricas aprovadas na validação OOS.
 
     baseline: {expected_win_rate, expected_avg_pnl, expected_slippage_pts}
     observed_trades: lista de {net_pnl, slippage_pts?}
     """
+    eff_min = int(min_samples) if min_samples is not None else int(min_sample)
     if not isinstance(baseline, dict):
         raise ValueError("baseline deve ser objeto")
     exp_wr = float(baseline.get("expected_win_rate", 0.5))
@@ -130,34 +195,110 @@ def evaluate_execution_drift(
     if not (0.0 < exp_wr < 1.0) or not math.isfinite(exp_pnl) or not math.isfinite(exp_slip) or exp_slip < 0:
         raise ValueError("Parâmetros de baseline inválidos")
 
-    n = len(observed_trades)
-    if n < min_sample:
+    if observed_trades is None or not isinstance(observed_trades, list):
+        return {
+            "status": "DRIFT_ALERT" if fail_closed_on_invalid else "INSUFFICIENT_SAMPLE",
+            "stability_state": "SUSPENSO" if fail_closed_on_invalid else "NORMAL",
+            "auto_suspend": bool(fail_closed_on_invalid),
+            "revalidation_required": bool(fail_closed_on_invalid),
+            "invalid_data_detected": True,
+            "alert_persisted": bool(previous_alert_active),
+            "drift_detected": bool(fail_closed_on_invalid),
+            "sample_size": 0,
+            "min_sample": eff_min,
+            "min_samples": eff_min,
+            "alerts": ["Série observed_trades ausente ou inválida (fail-closed)"],
+            "recommendation": "SUSPENDER_E_REVALIDAR" if fail_closed_on_invalid else "AGUARDAR_AMOSTRA",
+            "decision": "AGUARDAR",
+            "orders_enabled": False,
+        }
+
+    pnls: list[float] = []
+    slips: list[float] = []
+    invalid_rows = 0
+    for t in observed_trades:
+        if not isinstance(t, dict) or "net_pnl" not in t:
+            invalid_rows += 1
+            continue
+        raw_p = t["net_pnl"]
+        if isinstance(raw_p, bool) or not isinstance(raw_p, (int, float)) or not math.isfinite(float(raw_p)):
+            invalid_rows += 1
+            continue
+        pnls.append(float(raw_p))
+        if "slippage_pts" in t and t["slippage_pts"] is not None:
+            raw_s = t["slippage_pts"]
+            if isinstance(raw_s, bool) or not isinstance(raw_s, (int, float)) or not math.isfinite(float(raw_s)):
+                invalid_rows += 1
+            else:
+                slips.append(float(raw_s))
+
+    if invalid_rows > 0 and fail_closed_on_invalid:
+        alerts = [f"Dados ausentes/NaN/inválidos em observed_trades ({invalid_rows} registro(s), fail-closed)"]
+        lifecycle_transition: dict[str, Any] | None = None
+        if strategy_id:
+            from .strategy_lifecycle import get_current_strategy_state, transition_strategy_state
+
+            cur_state = get_current_strategy_state(strategy_id)
+            if cur_state in {"APPROVED_RESEARCH", "PAPER_TRADING", "MONITORING", "DEGRADED"}:
+                lifecycle_transition = transition_strategy_state(
+                    strategy_id,
+                    "SUSPENDED",
+                    reason="Suspensão fail-closed por dados inválidos no Drift Monitor",
+                    actor="drift_monitor",
+                    metadata={"invalid_rows": invalid_rows},
+                )
+        return {
+            "status": "DRIFT_ALERT",
+            "stability_state": "SUSPENSO",
+            "auto_suspend": True,
+            "revalidation_required": True,
+            "lifecycle_transition": lifecycle_transition,
+            "invalid_data_detected": True,
+            "invalid_rows": invalid_rows,
+            "alert_persisted": bool(previous_alert_active),
+            "drift_detected": True,
+            "sample_size": len(pnls),
+            "min_sample": eff_min,
+            "min_samples": eff_min,
+            "alerts": alerts,
+            "recommendation": "SUSPENDER_E_REVALIDAR",
+            "decision": "AGUARDAR",
+            "orders_enabled": False,
+        }
+
+    n = len(pnls)
+    if n < eff_min:
+        if previous_alert_active:
+            return {
+                "status": "DRIFT_ALERT",
+                "stability_state": "SUSPENSO",
+                "auto_suspend": True,
+                "revalidation_required": True,
+                "invalid_data_detected": False,
+                "alert_persisted": True,
+                "drift_detected": True,
+                "sample_size": n,
+                "min_sample": eff_min,
+                "min_samples": eff_min,
+                "alerts": ["Alerta de edge decay mantido por persistência até revalidação formal"],
+                "recommendation": "SUSPENDER_E_REVALIDAR",
+                "decision": "AGUARDAR",
+                "orders_enabled": False,
+            }
         return {
             "status": "INSUFFICIENT_SAMPLE",
             "stability_state": "ALERTA" if n > 0 else "NORMAL",
             "auto_suspend": False,
             "revalidation_required": False,
+            "invalid_data_detected": False,
+            "alert_persisted": False,
             "drift_detected": False,
             "sample_size": n,
-            "min_sample": min_sample,
+            "min_sample": eff_min,
+            "min_samples": eff_min,
             "alerts": [],
             "recommendation": "AGUARDAR_AMOSTRA",
-            "orders_enabled": False,
-        }
-
-    pnls = [float(t["net_pnl"]) for t in observed_trades if "net_pnl" in t and math.isfinite(float(t["net_pnl"]))]
-    slips = [float(t["slippage_pts"]) for t in observed_trades if "slippage_pts" in t and math.isfinite(float(t["slippage_pts"]))]
-    if len(pnls) < min_sample:
-        return {
-            "status": "INSUFFICIENT_SAMPLE",
-            "stability_state": "ALERTA" if len(pnls) > 0 else "NORMAL",
-            "auto_suspend": False,
-            "revalidation_required": False,
-            "drift_detected": False,
-            "sample_size": len(pnls),
-            "min_sample": min_sample,
-            "alerts": [],
-            "recommendation": "AGUARDAR_AMOSTRA",
+            "decision": "AGUARDAR",
             "orders_enabled": False,
         }
 
@@ -192,13 +333,15 @@ def evaluate_execution_drift(
     sequential = detect_sequential_edge_decay(
         pnls=pnls,
         expected_avg_pnl=exp_pnl,
-        min_observations=min(10, min_sample),
+        min_samples=min(10, eff_min),
+        previous_alert_active=previous_alert_active,
+        fail_closed_on_invalid=fail_closed_on_invalid,
     )
     alerts.extend(sequential["alerts"])
 
-    drift = len(alerts) > 0
+    drift = len(alerts) > 0 or bool(previous_alert_active)
     seq_triggered = bool(sequential.get("decay_detected", False))
-    if seq_triggered or len(alerts) >= 2:
+    if seq_triggered or len(alerts) >= 2 or previous_alert_active:
         stability_state = "SUSPENSO"
     elif drift:
         stability_state = "DEGRADADO"
@@ -227,6 +370,9 @@ def evaluate_execution_drift(
         "stability_state": stability_state,
         "auto_suspend": auto_suspend,
         "revalidation_required": auto_suspend,
+        "alert_persisted": bool(previous_alert_active),
+        "invalid_data_detected": False,
+        "min_samples": eff_min,
         "lifecycle_transition": lifecycle_transition,
         "drift_detected": drift,
         "sample_size": len(pnls),

@@ -325,7 +325,7 @@ class Handler(BaseHTTPRequestHandler):
             if path is None:
                 return
             if path == "/health":
-                self._send(200, {"status": "ok", "service": "prumo-engine", "version": "0.8.0"})
+                self._send(200, {"status": "ok", "service": "prumo-engine", "version": "0.8.1", "manifesto_version": "v3.1"})
                 return
             _ensure_runtime_initialized()
             if path in {"/api/v1/costs/resolve", "/api/v1/costs/resolve/"}:
@@ -854,7 +854,7 @@ def main() -> None:
     _write_token_atomically(TOKEN)
     if os.getenv("PRUMO_NEWS_AUTOREFRESH", "1") != "0":
         start_autorefresh(CONFIG_DIR)
-    record_event("engine_started", {"version": "0.8.0", "orders_enabled": False, "paper_state": "ok" if PAPER else "blocked"})
+    record_event("engine_started", {"version": "0.8.1", "manifesto_version": "v3.1", "orders_enabled": False, "paper_state": "ok" if PAPER else "blocked"})
     server = ThreadingHTTPServer((HOST, args.port), Handler)
     print(f"Prumo Engine listening on http://{HOST}:{args.port}")
     try:

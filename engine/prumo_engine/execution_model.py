@@ -14,6 +14,8 @@ from typing import Any
 
 from .storage import data_dir
 
+COST_MODEL_VERSION = "b3-cost-model-v3.1"
+
 
 @dataclass(frozen=True)
 class ContractSpec:
@@ -194,6 +196,7 @@ def run_unified_backtest(
     daily_max_loss_brl: float | None = None,
     max_consecutive_losses_per_day: int | None = None,
     latency_ms: float = 0.0,
+    conservative_limit_fill: bool = True,
 ) -> dict[str, Any]:
     """Backtest determinístico usando a MESMA matemática de custos/slippage do motor ao vivo.
 
@@ -276,6 +279,19 @@ def run_unified_backtest(
 
         ref_open = float(entry_bar["open"])
         vol_pct = float(entry_bar.get("volatility_pct", 0.05))
+        # Ordem limitada opcional na entrada: modo conservador exige rompimento >= 1 tick (nunca preenche por mero toque)
+        raw_lim_entry = sig.get("limit_entry_price")
+        if raw_lim_entry is not None:
+            lim_px = round_to_tick(float(raw_lim_entry), spec.tick_size)
+            e_hi, e_lo = float(entry_bar["high"]), float(entry_bar["low"])
+            if conservative_limit_fill:
+                filled_lim = (e_lo <= lim_px - spec.tick_size) if side == "compra" else (e_hi >= lim_px + spec.tick_size)
+            else:
+                filled_lim = (e_lo <= lim_px) if side == "compra" else (e_hi >= lim_px)
+            if not filled_lim:
+                i += 1
+                continue
+            ref_open = lim_px
         lat_in = estimate_latency_penalty_points(latency_ms, vol_pct, spec.tick_size, ref_open) if latency_ms > 0 else 0.0
         slip_in = estimate_slippage_points(spread_ticks, vol_pct, spec.tick_size, ref_open, latency_ms=latency_ms)
         entry_price = apply_execution_price(ref_open, side, True, slip_in, spec.tick_size)
@@ -327,7 +343,8 @@ def run_unified_backtest(
                 if lo <= active_stop:
                     exit_idx, exit_ref, exit_reason = j, active_stop, ("breakeven" if breakeven_armed else "stop")
                     break
-                if hi >= target_price:
+                target_hit = (hi >= target_price + spec.tick_size) if conservative_limit_fill else (hi >= target_price)
+                if target_hit:
                     exit_idx, exit_ref, exit_reason = j, target_price, "target"
                     break
                 if be_r is not None and not breakeven_armed and hi >= entry_price + (be_r * initial_risk):
@@ -340,7 +357,8 @@ def run_unified_backtest(
                 if hi >= active_stop:
                     exit_idx, exit_ref, exit_reason = j, active_stop, ("breakeven" if breakeven_armed else "stop")
                     break
-                if lo <= target_price:
+                target_hit = (lo <= target_price - spec.tick_size) if conservative_limit_fill else (lo <= target_price)
+                if target_hit:
                     exit_idx, exit_ref, exit_reason = j, target_price, "target"
                     break
                 if be_r is not None and not breakeven_armed and lo <= entry_price - (be_r * initial_risk):
@@ -389,6 +407,8 @@ def run_unified_backtest(
     pf = (gross_profit / gross_loss) if gross_loss > 0 else (float("inf") if gross_profit > 0 else 0.0)
     return {
         "symbol": spec.symbol,
+        "cost_model_version": COST_MODEL_VERSION,
+        "conservative_limit_fill": bool(conservative_limit_fill),
         "contract_spec": asdict(spec),
         "costs_validated": spec.validated,
         "orders_enabled": False,
@@ -495,12 +515,94 @@ def evaluate_cost_stress_25pct(
     profitable_25 = stressed_net > 0.0
     return {
         "symbol": base_res["symbol"],
+        "cost_model_version": COST_MODEL_VERSION,
         "costs_validated": bool(base_res["costs_validated"]),
         "stress_pct": float(stress_pct),
         "base_net_pnl_brl": round(base_net, 4),
         "stressed_net_pnl_brl": round(stressed_net, 4),
         "pnl_degradation_brl": round(base_net - stressed_net, 4),
         "profitable_at_plus_25pct": profitable_25,
+        "decision": "AGUARDAR",
+        "orders_enabled": False,
+        "fail_closed": True,
+    }
+
+
+def evaluate_cost_stress_scenarios(
+    bars: list[dict[str, Any]],
+    signals: list[dict[str, Any]],
+    *,
+    symbol: str = "WIN",
+    spec_overrides: dict[str, Any] | None = None,
+    units: int = 1,
+    spread_ticks: float = 1.0,
+    max_hold_bars: int = 20,
+    initial_capital: float = 10_000.0,
+    require_validated_costs: bool = True,
+    latency_ms: float = 80.0,
+    conservative_limit_fill: bool = True,
+) -> dict[str, Any]:
+    """Avalia três cenários padronizados de atrito/custos B3: base (1.0x), adverso (+25% / 1.25x) e severo (2.0x)."""
+    multipliers = {"base": 1.0, "adverso": 1.25, "severo": 2.0}
+    scenarios: dict[str, dict[str, Any]] = {}
+
+    base_res = run_unified_backtest(
+        bars=bars,
+        signals=signals,
+        symbol=symbol,
+        spec_overrides=spec_overrides,
+        units=units,
+        spread_ticks=spread_ticks,
+        max_hold_bars=max_hold_bars,
+        initial_capital=initial_capital,
+        require_validated_costs=require_validated_costs,
+        latency_ms=latency_ms,
+        conservative_limit_fill=conservative_limit_fill,
+    )
+    base_spec = base_res["contract_spec"]
+    scenarios["base"] = {
+        "multiplier": 1.0,
+        "net_pnl_brl": round(float(base_res["net_pnl"]), 4),
+        "trades_count": int(base_res["trades_count"]),
+        "max_drawdown_pct": float(base_res["max_drawdown_pct"]),
+        "profitable": float(base_res["net_pnl"]) > 0.0,
+    }
+
+    for name in ("adverso", "severo"):
+        mult = multipliers[name]
+        ov = dict(spec_overrides or {})
+        ov["per_contract_fee"] = round(float(base_spec["per_contract_fee"]) * mult, 6)
+        ov["validated"] = bool(base_spec["validated"])
+        res = run_unified_backtest(
+            bars=bars,
+            signals=signals,
+            symbol=symbol,
+            spec_overrides=ov,
+            units=units,
+            spread_ticks=round(float(spread_ticks) * mult, 6),
+            max_hold_bars=max_hold_bars,
+            initial_capital=initial_capital,
+            require_validated_costs=require_validated_costs,
+            latency_ms=round(float(latency_ms) * mult, 4),
+            conservative_limit_fill=conservative_limit_fill,
+        )
+        scenarios[name] = {
+            "multiplier": mult,
+            "net_pnl_brl": round(float(res["net_pnl"]), 4),
+            "trades_count": int(res["trades_count"]),
+            "max_drawdown_pct": float(res["max_drawdown_pct"]),
+            "profitable": float(res["net_pnl"]) > 0.0,
+        }
+
+    return {
+        "symbol": base_res["symbol"],
+        "cost_model_version": COST_MODEL_VERSION,
+        "conservative_limit_fill": bool(conservative_limit_fill),
+        "costs_validated": bool(base_res["costs_validated"]),
+        "scenarios": scenarios,
+        "survives_base": scenarios["base"]["profitable"],
+        "survives_adverso": scenarios["adverso"]["profitable"],
+        "survives_severo": scenarios["severo"]["profitable"],
         "decision": "AGUARDAR",
         "orders_enabled": False,
         "fail_closed": True,
