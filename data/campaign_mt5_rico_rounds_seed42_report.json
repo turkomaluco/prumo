@@ -1,0 +1,2252 @@
+{
+  "schema": "prumo-mt5-multi-hypothesis-rounds-v3.1",
+  "generated_at": "2026-12-15T21:44:48.389006+00:00",
+  "status": "COMPLETED",
+  "decision": "AGUARDAR",
+  "edge_proven": false,
+  "cumulative_win_trials_after_rounds": 73,
+  "trial_ledger_chain_valid": true,
+  "ram_rss_mb": 238.84,
+  "ram_within_v31_budget": true,
+  "wdo_status": "MANTER_BLOQUEADO (WDO.costs_validated = False)",
+  "rollover_audit_winz26_wing27": {
+    "schema": "prumo-mt5-rollover-audit-v3.1",
+    "symbol": "WIN",
+    "front_sessions": 90,
+    "next_sessions": 44,
+    "overlapping_sessions": 43,
+    "aligned_bars_count": 4628,
+    "rollover_trigger_date_causal": null,
+    "basis_median_pts": 3330.0,
+    "basis_min_pts": 2960.0,
+    "basis_max_pts": 4755.0,
+    "decision": "AGUARDAR",
+    "orders_enabled": false,
+    "fail_closed": true
+  },
+  "hypotheses": {
+    "round3_HYP-WIN-CROSS-001-v1": {
+      "hypothesis": {
+        "hypothesis_id": "HYP-WIN-CROSS-001-v1",
+        "symbol": "WIN",
+        "signal_family": "cross_asset_wdo_shock_to_win_m5",
+        "timeframe": "MT5_M5_CAUSAL",
+        "economic_rationale": "Choques agudos de fluxo cambial no WDO$N (usado apenas como preditor exógeno, sem operar WDO) reprecificam risco soberano e ativos domésticos na B3 com defasagem de microestrutura no WIN$N por correlação negativa estrutural (WDO sobe -> WIN cai).",
+        "expected_horizon_bars": 12,
+        "pre_cost_edge_claim": "Expectativa bruta positiva em 5m-60m e líquida OOS após custos/estresse 1x/1.25x/2x/3x.",
+        "cost_profile_broker": "inter",
+        "dataset_sha256": "de21cb08b8eb25b2581c9886e3c62a035646f49ff402be2a52ba0afa84084ee0",
+        "seed": 42,
+        "parameter_bounds": {
+          "shock_z_min": [
+            2.0,
+            2.5,
+            3.0
+          ],
+          "max_hold_bars": 12,
+          "v31_thresholds": {
+            "dsr_min": 0.95,
+            "pbo_max": 0.1,
+            "mintrl_oos_multiplier": 1.2,
+            "cpcv_positive_path_rate_min": 0.6
+          }
+        },
+        "hypothesis_hash": "9b0c942851944224ba5e36d4f2abcda4e048e4dbde0d10336c17ceac02edbc17",
+        "prev_chain_hash": "GENESIS_PRUMO_QUANT_SEED42",
+        "chain_hash": "0f2acdddadd93fb490b92fffd19f089e6a564d36c21a6a7f5e446386cb3a3929",
+        "created_at": "2026-12-15T21:44:45.051396+00:00",
+        "orders_enabled": false
+      },
+      "lookahead_proof": {
+        "passed": true,
+        "cutoffs_tested": 4,
+        "total_full_signals": 157,
+        "violations": [],
+        "orders_enabled": false,
+        "fail_closed": true
+      },
+      "holdout_overlap_check": {
+        "checked": true,
+        "overlaps": false,
+        "window": [
+          "2026-08-10",
+          "2026-12-15"
+        ],
+        "holdout": [
+          "2026-01-07",
+          "2026-03-13"
+        ],
+        "decision": "AGUARDAR",
+        "orders_enabled": false
+      },
+      "oos_bars_count": 3832,
+      "any_approved": false,
+      "decision": "AGUARDAR",
+      "variants": [
+        {
+          "shock_z_min": 2.0,
+          "cumulative_n_trials": 65,
+          "raw_horizons_stage1": {
+            "5m": {
+              "sample_n": 55,
+              "mean_gross_points": -12.0909,
+              "positive_raw_edge": false
+            },
+            "15m": {
+              "sample_n": 55,
+              "mean_gross_points": -19.3636,
+              "positive_raw_edge": false
+            },
+            "30m": {
+              "sample_n": 55,
+              "mean_gross_points": 57.7273,
+              "positive_raw_edge": true
+            },
+            "60m": {
+              "sample_n": 55,
+              "mean_gross_points": -8.8182,
+              "positive_raw_edge": false
+            }
+          },
+          "stress_1x_2x_3x": {
+            "symbol": "WIN",
+            "cost_model_version": "b3-cost-model-v3.1",
+            "conservative_limit_fill": true,
+            "costs_validated": true,
+            "scenarios": {
+              "1x": {
+                "slippage_multiplier": 1.0,
+                "fee_multiplier": 1.0,
+                "trades_count": 37,
+                "win_rate": 0.4595,
+                "gross_pnl_brl": -727.0,
+                "total_fees_brl": 22.2,
+                "net_pnl_brl": -749.2,
+                "max_drawdown_pct": 10.234,
+                "profitable": false
+              },
+              "1.25x_v31": {
+                "slippage_multiplier": 1.25,
+                "fee_multiplier": 1.25,
+                "trades_count": 37,
+                "win_rate": 0.4595,
+                "gross_pnl_brl": -747.0,
+                "total_fees_brl": 27.75,
+                "net_pnl_brl": -774.75,
+                "max_drawdown_pct": 10.4175,
+                "profitable": false
+              },
+              "2x": {
+                "slippage_multiplier": 2.0,
+                "fee_multiplier": 2.0,
+                "trades_count": 36,
+                "win_rate": 0.4722,
+                "gross_pnl_brl": -737.0,
+                "total_fees_brl": 43.2,
+                "net_pnl_brl": -780.2,
+                "max_drawdown_pct": 10.286,
+                "profitable": false
+              },
+              "3x": {
+                "slippage_multiplier": 3.0,
+                "fee_multiplier": 3.0,
+                "trades_count": 35,
+                "win_rate": 0.4571,
+                "gross_pnl_brl": -876.0,
+                "total_fees_brl": 63.0,
+                "net_pnl_brl": -939.0,
+                "max_drawdown_pct": 11.656,
+                "profitable": false
+              }
+            },
+            "survives_1x": false,
+            "survives_plus_25pct_v31": false,
+            "survives_2x": false,
+            "survives_3x": false,
+            "decision": "AGUARDAR",
+            "entry_permitted": false,
+            "orders_enabled": false,
+            "fail_closed": true
+          },
+          "validation_suite_v31": {
+            "approved": false,
+            "blockers": [
+              "Expectativa líquida OOS sem IC 95% inferior > 0 (mean=-0.002025, ci95_low=-0.004549)",
+              "DSR abaixo de 0.95 (3.4e-05)",
+              "MinTRL v3.1 (1.2x) não atingido (observado=37, mínimo=None)",
+              "Taxa de caminhos positivos no CPCV baixa (0.0)",
+              "PBO acima do limite v3.1 (0.9143 > 0.10)",
+              "Estratégia não sobrevive ao estresse v3.1 de +25% em custos/slippage",
+              "Concentração de lucro top-5 reprovada (non_positive_total_net, share=None)",
+              "Instabilidade paramétrica sob perturbação (insufficient_perturbation_points, pos_ratio=0.0)"
+            ],
+            "policy_sha256": "8d93d078640efc8d23e315709157710075f9af7bdde8722f15627d12b67866ac",
+            "dsr_interpretation_note": "DSR >= 0.95 é um filtro de significância estatística ajustado para múltiplos testes (avalia se o Sharpe observado excede o ruído esperado sob H0), NÃO uma probabilidade direta de lucro futuro.",
+            "v31_thresholds": {
+              "dsr_min": 0.95,
+              "pbo_max": 0.1,
+              "mintrl_multiplier": 1.2,
+              "cpcv_positive_min": 0.6,
+              "cost_stress_pct": 25.0,
+              "max_top5_share": 0.5
+            },
+            "expectancy_ci95": {
+              "mean": -0.002025,
+              "ci95_low": -0.004549,
+              "ci95_high": 0.000424,
+              "p_value_le_zero": 0.9441,
+              "positive_ci95": false,
+              "n": 37,
+              "seed": 42
+            },
+            "block_permutation": {
+              "method": "temporal_block_permutation",
+              "block_size": 5,
+              "n_blocks": 8,
+              "observed_mean": -0.002025,
+              "observed_sharpe": -0.246064,
+              "p_value": 0.8358,
+              "null_mean_sharpe": -0.008998,
+              "null_p95_sharpe": 0.295831,
+              "n_permutations": 200,
+              "passed": false,
+              "seed": 42,
+              "orders_enabled": false
+            },
+            "psr": {
+              "n": 37,
+              "sharpe": -0.246064,
+              "benchmark_sr": 0.0,
+              "skew": 0.169215,
+              "kurtosis": 1.104619,
+              "z_score": -1.445476,
+              "psr": 0.074162
+            },
+            "dsr": {
+              "n": 37,
+              "sharpe": -0.246064,
+              "benchmark_sr": 0.431724,
+              "skew": 0.169215,
+              "kurtosis": 1.104619,
+              "z_score": -3.981595,
+              "psr": 3.4e-05,
+              "n_trials": 65,
+              "trial_history_count": 3,
+              "trial_sr_std_used": 0.181768,
+              "dispersion_source": "explicit_parameter",
+              "expected_max_sr": 0.431724,
+              "dsr": 3.4e-05,
+              "interpretation_note": "DSR >= 0.95 é um filtro de significância estatística ajustado para múltiplos testes (avalia se o Sharpe observado excede o ruído esperado sob H0), NÃO uma probabilidade direta de lucro futuro."
+            },
+            "min_trl": {
+              "min_trl": null,
+              "required_oos_v31": null,
+              "oos_multiplier": 1.2,
+              "observed_n": 37,
+              "sufficient": false,
+              "confidence": 0.95
+            },
+            "cpcv": {
+              "n_paths": 15,
+              "train_selection_mode": "single_series_in_sample_gate",
+              "train_used_per_split": true,
+              "purge": 6,
+              "embargo": 1,
+              "inactive_train_paths": 11,
+              "mean_is_sharpe": -0.227701,
+              "mean_oos_sharpe": -0.1358,
+              "median_oos_sharpe": 0.0,
+              "min_oos_sharpe": -0.829437,
+              "oos_to_is_retention": 0.5964,
+              "positive_path_rate": 0.0
+            },
+            "pbo": {
+              "pbo": 0.9143,
+              "combinations_evaluated": 70,
+              "n_models": 3,
+              "n_subperiods": 8,
+              "mean_logit": -0.4865,
+              "overfitting_risk": "ALTO"
+            },
+            "profit_concentration": {
+              "passed": false,
+              "reason": "non_positive_total_net",
+              "n_trades": 37,
+              "k_removed": 5,
+              "total_net": -0.07492,
+              "top_k_sum": 0.0402,
+              "top_k_share_of_net": null,
+              "net_without_top_k": -0.11512,
+              "max_top_share": 0.5,
+              "orders_enabled": false
+            },
+            "parametric_stability": {
+              "passed": false,
+              "reason": "insufficient_perturbation_points",
+              "n_points": 2,
+              "positive_ratio": 0.0,
+              "mean_net": 0.0,
+              "median_net": 0.0,
+              "min_net": 0.0,
+              "max_net": 0.0,
+              "std_net": 0.0,
+              "cv": null,
+              "orders_enabled": false
+            },
+            "orders_enabled": false
+          },
+          "drift_monitor": {
+            "decay_detected": false,
+            "invalid_data_detected": false,
+            "alert_persisted": false,
+            "min_samples": 30,
+            "page_hinkley": {
+              "triggered": false,
+              "statistic": 180.8987,
+              "threshold": 319.6238,
+              "delta": 3.9953,
+              "trigger_index": null
+            },
+            "cusum": {
+              "triggered": false,
+              "statistic": 180.5935,
+              "threshold": 319.6238,
+              "k": 39.953,
+              "trigger_index": null
+            },
+            "alerts": [],
+            "decision": "AGUARDAR",
+            "orders_enabled": false
+          },
+          "trial_ledger_verdict": "AGUARDAR",
+          "approved_for_research_paper": false,
+          "decision": "AGUARDAR"
+        },
+        {
+          "shock_z_min": 2.5,
+          "cumulative_n_trials": 66,
+          "raw_horizons_stage1": {
+            "5m": {
+              "sample_n": 29,
+              "mean_gross_points": -15.0,
+              "positive_raw_edge": false
+            },
+            "15m": {
+              "sample_n": 29,
+              "mean_gross_points": -31.0345,
+              "positive_raw_edge": false
+            },
+            "30m": {
+              "sample_n": 29,
+              "mean_gross_points": 121.0345,
+              "positive_raw_edge": true
+            },
+            "60m": {
+              "sample_n": 29,
+              "mean_gross_points": -14.3103,
+              "positive_raw_edge": false
+            }
+          },
+          "stress_1x_2x_3x": {
+            "symbol": "WIN",
+            "cost_model_version": "b3-cost-model-v3.1",
+            "conservative_limit_fill": true,
+            "costs_validated": true,
+            "scenarios": {
+              "1x": {
+                "slippage_multiplier": 1.0,
+                "fee_multiplier": 1.0,
+                "trades_count": 24,
+                "win_rate": 0.4167,
+                "gross_pnl_brl": -650.0,
+                "total_fees_brl": 14.4,
+                "net_pnl_brl": -664.4,
+                "max_drawdown_pct": 7.91,
+                "profitable": false
+              },
+              "1.25x_v31": {
+                "slippage_multiplier": 1.25,
+                "fee_multiplier": 1.25,
+                "trades_count": 24,
+                "win_rate": 0.4167,
+                "gross_pnl_brl": -662.0,
+                "total_fees_brl": 18.0,
+                "net_pnl_brl": -680.0,
+                "max_drawdown_pct": 8.05,
+                "profitable": false
+              },
+              "2x": {
+                "slippage_multiplier": 2.0,
+                "fee_multiplier": 2.0,
+                "trades_count": 23,
+                "win_rate": 0.4348,
+                "gross_pnl_brl": -629.0,
+                "total_fees_brl": 27.6,
+                "net_pnl_brl": -656.6,
+                "max_drawdown_pct": 7.698,
+                "profitable": false
+              },
+              "3x": {
+                "slippage_multiplier": 3.0,
+                "fee_multiplier": 3.0,
+                "trades_count": 23,
+                "win_rate": 0.4348,
+                "gross_pnl_brl": -694.0,
+                "total_fees_brl": 41.4,
+                "net_pnl_brl": -735.4,
+                "max_drawdown_pct": 8.362,
+                "profitable": false
+              }
+            },
+            "survives_1x": false,
+            "survives_plus_25pct_v31": false,
+            "survives_2x": false,
+            "survives_3x": false,
+            "decision": "AGUARDAR",
+            "entry_permitted": false,
+            "orders_enabled": false,
+            "fail_closed": true
+          },
+          "validation_suite_v31": {
+            "approved": false,
+            "blockers": [
+              "Amostra OOS insuficiente (24 < 30)",
+              "Expectativa líquida OOS sem IC 95% inferior > 0 (mean=-0.002768, ci95_low=-0.005118)",
+              "DSR abaixo de 0.95 (0.000218)",
+              "MinTRL v3.1 (1.2x) não atingido (observado=24, mínimo=None)",
+              "Taxa de caminhos positivos no CPCV baixa (0.0)",
+              "PBO acima do limite v3.1 (0.9143 > 0.10)",
+              "Estratégia não sobrevive ao estresse v3.1 de +25% em custos/slippage",
+              "Concentração de lucro top-5 reprovada (non_positive_total_net, share=None)",
+              "Instabilidade paramétrica sob perturbação (insufficient_perturbation_points, pos_ratio=0.0)"
+            ],
+            "policy_sha256": "8d93d078640efc8d23e315709157710075f9af7bdde8722f15627d12b67866ac",
+            "dsr_interpretation_note": "DSR >= 0.95 é um filtro de significância estatística ajustado para múltiplos testes (avalia se o Sharpe observado excede o ruído esperado sob H0), NÃO uma probabilidade direta de lucro futuro.",
+            "v31_thresholds": {
+              "dsr_min": 0.95,
+              "pbo_max": 0.1,
+              "mintrl_multiplier": 1.2,
+              "cpcv_positive_min": 0.6,
+              "cost_stress_pct": 25.0,
+              "max_top5_share": 0.5
+            },
+            "expectancy_ci95": {
+              "mean": -0.002768,
+              "ci95_low": -0.005118,
+              "ci95_high": -5.6e-05,
+              "p_value_le_zero": 0.98,
+              "positive_ci95": false,
+              "n": 24,
+              "seed": 42
+            },
+            "block_permutation": {
+              "method": "temporal_block_permutation",
+              "block_size": 5,
+              "n_blocks": 5,
+              "observed_mean": -0.002768,
+              "observed_sharpe": -0.343475,
+              "p_value": 0.9353,
+              "null_mean_sharpe": 0.000987,
+              "null_p95_sharpe": 0.503317,
+              "n_permutations": 200,
+              "passed": false,
+              "seed": 42,
+              "orders_enabled": false
+            },
+            "psr": {
+              "n": 24,
+              "sharpe": -0.343475,
+              "benchmark_sr": 0.0,
+              "skew": 0.332556,
+              "kurtosis": 1.196824,
+              "z_score": -1.556484,
+              "psr": 0.059797
+            },
+            "dsr": {
+              "n": 24,
+              "sharpe": -0.343475,
+              "benchmark_sr": 0.432751,
+              "skew": 0.332556,
+              "kurtosis": 1.196824,
+              "z_score": -3.517529,
+              "psr": 0.000218,
+              "n_trials": 66,
+              "trial_history_count": 3,
+              "trial_sr_std_used": 0.181768,
+              "dispersion_source": "explicit_parameter",
+              "expected_max_sr": 0.432751,
+              "dsr": 0.000218,
+              "interpretation_note": "DSR >= 0.95 é um filtro de significância estatística ajustado para múltiplos testes (avalia se o Sharpe observado excede o ruído esperado sob H0), NÃO uma probabilidade direta de lucro futuro."
+            },
+            "min_trl": {
+              "min_trl": null,
+              "required_oos_v31": null,
+              "oos_multiplier": 1.2,
+              "observed_n": 24,
+              "sufficient": false,
+              "confidence": 0.95
+            },
+            "cpcv": {
+              "n_paths": 15,
+              "train_selection_mode": "single_series_in_sample_gate",
+              "train_used_per_split": true,
+              "purge": 4,
+              "embargo": 1,
+              "inactive_train_paths": 13,
+              "mean_is_sharpe": -0.26869,
+              "mean_oos_sharpe": -0.100638,
+              "median_oos_sharpe": 0.0,
+              "min_oos_sharpe": -0.779575,
+              "oos_to_is_retention": 0.3746,
+              "positive_path_rate": 0.0
+            },
+            "pbo": {
+              "pbo": 0.9143,
+              "combinations_evaluated": 70,
+              "n_models": 3,
+              "n_subperiods": 8,
+              "mean_logit": -0.4865,
+              "overfitting_risk": "ALTO"
+            },
+            "profit_concentration": {
+              "passed": false,
+              "reason": "non_positive_total_net",
+              "n_trades": 24,
+              "k_removed": 5,
+              "total_net": -0.06644,
+              "top_k_sum": 0.0378,
+              "top_k_share_of_net": null,
+              "net_without_top_k": -0.10424,
+              "max_top_share": 0.5,
+              "orders_enabled": false
+            },
+            "parametric_stability": {
+              "passed": false,
+              "reason": "insufficient_perturbation_points",
+              "n_points": 2,
+              "positive_ratio": 0.0,
+              "mean_net": 0.0,
+              "median_net": 0.0,
+              "min_net": 0.0,
+              "max_net": 0.0,
+              "std_net": 0.0,
+              "cv": null,
+              "orders_enabled": false
+            },
+            "orders_enabled": false
+          },
+          "drift_monitor": {
+            "decay_detected": false,
+            "invalid_data_detected": false,
+            "alert_persisted": false,
+            "min_samples": 30,
+            "page_hinkley": {
+              "triggered": false,
+              "statistic": 0.0,
+              "threshold": null,
+              "trigger_index": null
+            },
+            "cusum": {
+              "triggered": false,
+              "statistic": 0.0,
+              "threshold": null,
+              "trigger_index": null
+            },
+            "alerts": [],
+            "decision": "AGUARDAR",
+            "orders_enabled": false
+          },
+          "trial_ledger_verdict": "AGUARDAR",
+          "approved_for_research_paper": false,
+          "decision": "AGUARDAR"
+        },
+        {
+          "shock_z_min": 3.0,
+          "cumulative_n_trials": 67,
+          "raw_horizons_stage1": {
+            "5m": {
+              "sample_n": 16,
+              "mean_gross_points": -22.8125,
+              "positive_raw_edge": false
+            },
+            "15m": {
+              "sample_n": 16,
+              "mean_gross_points": -33.125,
+              "positive_raw_edge": false
+            },
+            "30m": {
+              "sample_n": 16,
+              "mean_gross_points": 82.8125,
+              "positive_raw_edge": true
+            },
+            "60m": {
+              "sample_n": 16,
+              "mean_gross_points": 48.4375,
+              "positive_raw_edge": true
+            }
+          },
+          "stress_1x_2x_3x": {
+            "symbol": "WIN",
+            "cost_model_version": "b3-cost-model-v3.1",
+            "conservative_limit_fill": true,
+            "costs_validated": true,
+            "scenarios": {
+              "1x": {
+                "slippage_multiplier": 1.0,
+                "fee_multiplier": 1.0,
+                "trades_count": 14,
+                "win_rate": 0.4286,
+                "gross_pnl_brl": -354.0,
+                "total_fees_brl": 8.4,
+                "net_pnl_brl": -362.4,
+                "max_drawdown_pct": 6.362,
+                "profitable": false
+              },
+              "1.25x_v31": {
+                "slippage_multiplier": 1.25,
+                "fee_multiplier": 1.25,
+                "trades_count": 14,
+                "win_rate": 0.4286,
+                "gross_pnl_brl": -361.0,
+                "total_fees_brl": 10.5,
+                "net_pnl_brl": -371.5,
+                "max_drawdown_pct": 6.4125,
+                "profitable": false
+              },
+              "2x": {
+                "slippage_multiplier": 2.0,
+                "fee_multiplier": 2.0,
+                "trades_count": 13,
+                "win_rate": 0.4615,
+                "gross_pnl_brl": -305.0,
+                "total_fees_brl": 15.6,
+                "net_pnl_brl": -320.6,
+                "max_drawdown_pct": 5.732,
+                "profitable": false
+              },
+              "3x": {
+                "slippage_multiplier": 3.0,
+                "fee_multiplier": 3.0,
+                "trades_count": 13,
+                "win_rate": 0.4615,
+                "gross_pnl_brl": -343.0,
+                "total_fees_brl": 23.4,
+                "net_pnl_brl": -366.4,
+                "max_drawdown_pct": 5.918,
+                "profitable": false
+              }
+            },
+            "survives_1x": false,
+            "survives_plus_25pct_v31": false,
+            "survives_2x": false,
+            "survives_3x": false,
+            "decision": "AGUARDAR",
+            "entry_permitted": false,
+            "orders_enabled": false,
+            "fail_closed": true
+          },
+          "validation_suite_v31": {
+            "approved": false,
+            "blockers": [
+              "Amostra OOS insuficiente (14 < 30)",
+              "Expectativa líquida OOS sem IC 95% inferior > 0 (mean=-0.002589, ci95_low=-0.007767)",
+              "DSR abaixo de 0.95 (0.004718)",
+              "MinTRL v3.1 (1.2x) não atingido (observado=14, mínimo=None)",
+              "Taxa de caminhos positivos no CPCV baixa (0.0)",
+              "PBO acima do limite v3.1 (0.9143 > 0.10)",
+              "Estratégia não sobrevive ao estresse v3.1 de +25% em custos/slippage",
+              "Concentração de lucro top-5 reprovada (non_positive_total_net, share=None)",
+              "Instabilidade paramétrica sob perturbação (insufficient_perturbation_points, pos_ratio=0.0)"
+            ],
+            "policy_sha256": "8d93d078640efc8d23e315709157710075f9af7bdde8722f15627d12b67866ac",
+            "dsr_interpretation_note": "DSR >= 0.95 é um filtro de significância estatística ajustado para múltiplos testes (avalia se o Sharpe observado excede o ruído esperado sob H0), NÃO uma probabilidade direta de lucro futuro.",
+            "v31_thresholds": {
+              "dsr_min": 0.95,
+              "pbo_max": 0.1,
+              "mintrl_multiplier": 1.2,
+              "cpcv_positive_min": 0.6,
+              "cost_stress_pct": 25.0,
+              "max_top5_share": 0.5
+            },
+            "expectancy_ci95": {
+              "mean": -0.002589,
+              "ci95_low": -0.007767,
+              "ci95_high": 0.001776,
+              "p_value_le_zero": 0.8292,
+              "positive_ci95": false,
+              "n": 14,
+              "seed": 42
+            },
+            "block_permutation": {
+              "method": "temporal_block_permutation",
+              "block_size": 5,
+              "n_blocks": 3,
+              "observed_mean": -0.002589,
+              "observed_sharpe": -0.318226,
+              "p_value": 0.791,
+              "null_mean_sharpe": 0.006454,
+              "null_p95_sharpe": 0.518498,
+              "n_permutations": 200,
+              "passed": false,
+              "seed": 42,
+              "orders_enabled": false
+            },
+            "psr": {
+              "n": 14,
+              "sharpe": -0.318226,
+              "benchmark_sr": 0.0,
+              "skew": 0.271656,
+              "kurtosis": 1.177725,
+              "z_score": -1.098512,
+              "psr": 0.13599
+            },
+            "dsr": {
+              "n": 14,
+              "sharpe": -0.318226,
+              "benchmark_sr": 0.433761,
+              "skew": 0.271656,
+              "kurtosis": 1.177725,
+              "z_score": -2.595852,
+              "psr": 0.004718,
+              "n_trials": 67,
+              "trial_history_count": 3,
+              "trial_sr_std_used": 0.181768,
+              "dispersion_source": "explicit_parameter",
+              "expected_max_sr": 0.433761,
+              "dsr": 0.004718,
+              "interpretation_note": "DSR >= 0.95 é um filtro de significância estatística ajustado para múltiplos testes (avalia se o Sharpe observado excede o ruído esperado sob H0), NÃO uma probabilidade direta de lucro futuro."
+            },
+            "min_trl": {
+              "min_trl": null,
+              "required_oos_v31": null,
+              "oos_multiplier": 1.2,
+              "observed_n": 14,
+              "sufficient": false,
+              "confidence": 0.95
+            },
+            "cpcv": {
+              "n_paths": 15,
+              "train_selection_mode": "matrix_best_in_sample",
+              "train_used_per_split": true,
+              "purge": 2,
+              "embargo": 1,
+              "inactive_train_paths": 8,
+              "mean_is_sharpe": -0.102654,
+              "mean_oos_sharpe": -0.678349,
+              "median_oos_sharpe": 0.0,
+              "min_oos_sharpe": -6.412816,
+              "oos_to_is_retention": 6.6081,
+              "positive_path_rate": 0.0,
+              "selected_candidates": [
+                2,
+                2,
+                2,
+                0,
+                0,
+                2,
+                2,
+                2,
+                2,
+                2,
+                1,
+                1,
+                0,
+                0,
+                0
+              ]
+            },
+            "pbo": {
+              "pbo": 0.9143,
+              "combinations_evaluated": 70,
+              "n_models": 3,
+              "n_subperiods": 8,
+              "mean_logit": -0.4865,
+              "overfitting_risk": "ALTO"
+            },
+            "profit_concentration": {
+              "passed": false,
+              "reason": "non_positive_total_net",
+              "n_trades": 14,
+              "k_removed": 5,
+              "total_net": -0.03624,
+              "top_k_sum": 0.0331,
+              "top_k_share_of_net": null,
+              "net_without_top_k": -0.06934,
+              "max_top_share": 0.5,
+              "orders_enabled": false
+            },
+            "parametric_stability": {
+              "passed": false,
+              "reason": "insufficient_perturbation_points",
+              "n_points": 2,
+              "positive_ratio": 0.0,
+              "mean_net": 0.0,
+              "median_net": 0.0,
+              "min_net": 0.0,
+              "max_net": 0.0,
+              "std_net": 0.0,
+              "cv": null,
+              "orders_enabled": false
+            },
+            "orders_enabled": false
+          },
+          "drift_monitor": {
+            "decay_detected": false,
+            "invalid_data_detected": false,
+            "alert_persisted": false,
+            "min_samples": 30,
+            "page_hinkley": {
+              "triggered": false,
+              "statistic": 0.0,
+              "threshold": null,
+              "trigger_index": null
+            },
+            "cusum": {
+              "triggered": false,
+              "statistic": 0.0,
+              "threshold": null,
+              "trigger_index": null
+            },
+            "alerts": [],
+            "decision": "AGUARDAR",
+            "orders_enabled": false
+          },
+          "trial_ledger_verdict": "AGUARDAR",
+          "approved_for_research_paper": false,
+          "decision": "AGUARDAR"
+        }
+      ]
+    },
+    "round4_HYP-WIN-CALSPREAD-001-v1": {
+      "hypothesis": {
+        "hypothesis_id": "HYP-WIN-CALSPREAD-001-v1",
+        "symbol": "WIN",
+        "signal_family": "calendar_spread_carry_basis_winz26_wing27_m5",
+        "timeframe": "MT5_M5_CAUSAL",
+        "economic_rationale": "Desvios intradiários agudos no spread real de vencimentos WING27 - WINZ26 em relação ao carry móvel causal (30 barras M5) refletem pressão transitória de rolagem institucional na B3, criando potencial reversão direcional no contrato front-month WINZ26.",
+        "expected_horizon_bars": 12,
+        "pre_cost_edge_claim": "Reversão de basis real após desvios >= 1.8 desvios-padrão com expectativa líquida positiva OOS.",
+        "cost_profile_broker": "inter",
+        "dataset_sha256": "b685155fea62f84ff0cf74f21af94908b0cda9b81be52db08325a01653598ad9",
+        "seed": 42,
+        "parameter_bounds": {
+          "z_threshold": [
+            1.8,
+            2.2,
+            2.6
+          ],
+          "max_hold_bars": 12,
+          "v31_thresholds": {
+            "dsr_min": 0.95,
+            "pbo_max": 0.1,
+            "mintrl_oos_multiplier": 1.2,
+            "cpcv_positive_path_rate_min": 0.6
+          }
+        },
+        "hypothesis_hash": "d311e1046bacb52bc3bc9922fbf0a59362037cf41c42a553c993041c3492fc1d",
+        "prev_chain_hash": "0f2acdddadd93fb490b92fffd19f089e6a564d36c21a6a7f5e446386cb3a3929",
+        "chain_hash": "8cbf897ccb46770776e5704199f37f948fea243a55f7de124e614f52a12c5c39",
+        "created_at": "2026-12-15T21:44:46.800794+00:00",
+        "orders_enabled": false
+      },
+      "lookahead_proof": {
+        "passed": true,
+        "cutoffs_tested": 4,
+        "total_full_signals": 330,
+        "violations": [],
+        "orders_enabled": false,
+        "fail_closed": true
+      },
+      "holdout_overlap_check": {
+        "checked": true,
+        "overlaps": false,
+        "window": [
+          "2026-09-01",
+          "2026-12-15"
+        ],
+        "holdout": [
+          "2026-01-07",
+          "2026-03-13"
+        ],
+        "decision": "AGUARDAR",
+        "orders_enabled": false
+      },
+      "oos_bars_count": 1852,
+      "any_approved": false,
+      "decision": "AGUARDAR",
+      "variants": [
+        {
+          "z_threshold": 1.8,
+          "cumulative_n_trials": 68,
+          "raw_horizons_stage1": {
+            "5m": {
+              "sample_n": 142,
+              "mean_gross_points": 8.0986,
+              "positive_raw_edge": true
+            },
+            "15m": {
+              "sample_n": 142,
+              "mean_gross_points": -4.6831,
+              "positive_raw_edge": false
+            },
+            "30m": {
+              "sample_n": 142,
+              "mean_gross_points": 7.1831,
+              "positive_raw_edge": true
+            },
+            "60m": {
+              "sample_n": 142,
+              "mean_gross_points": 30.493,
+              "positive_raw_edge": true
+            }
+          },
+          "stress_1x_2x_3x": {
+            "symbol": "WIN",
+            "cost_model_version": "b3-cost-model-v3.1",
+            "conservative_limit_fill": true,
+            "costs_validated": true,
+            "scenarios": {
+              "1x": {
+                "slippage_multiplier": 1.0,
+                "fee_multiplier": 1.0,
+                "trades_count": 42,
+                "win_rate": 0.381,
+                "gross_pnl_brl": -1290.0,
+                "total_fees_brl": 25.2,
+                "net_pnl_brl": -1315.2,
+                "max_drawdown_pct": 13.7763,
+                "profitable": false
+              },
+              "1.25x_v31": {
+                "slippage_multiplier": 1.25,
+                "fee_multiplier": 1.25,
+                "trades_count": 42,
+                "win_rate": 0.381,
+                "gross_pnl_brl": -1319.0,
+                "total_fees_brl": 31.5,
+                "net_pnl_brl": -1350.5,
+                "max_drawdown_pct": 14.1169,
+                "profitable": false
+              },
+              "2x": {
+                "slippage_multiplier": 2.0,
+                "fee_multiplier": 2.0,
+                "trades_count": 41,
+                "win_rate": 0.3902,
+                "gross_pnl_brl": -1313.0,
+                "total_fees_brl": 49.2,
+                "net_pnl_brl": -1362.2,
+                "max_drawdown_pct": 14.2122,
+                "profitable": false
+              },
+              "3x": {
+                "slippage_multiplier": 3.0,
+                "fee_multiplier": 3.0,
+                "trades_count": 40,
+                "win_rate": 0.4,
+                "gross_pnl_brl": -1326.0,
+                "total_fees_brl": 72.0,
+                "net_pnl_brl": -1398.0,
+                "max_drawdown_pct": 14.5372,
+                "profitable": false
+              }
+            },
+            "survives_1x": false,
+            "survives_plus_25pct_v31": false,
+            "survives_2x": false,
+            "survives_3x": false,
+            "decision": "AGUARDAR",
+            "entry_permitted": false,
+            "orders_enabled": false,
+            "fail_closed": true
+          },
+          "validation_suite_v31": {
+            "approved": false,
+            "blockers": [
+              "Expectativa líquida OOS sem IC 95% inferior > 0 (mean=-0.003131, ci95_low=-0.005029)",
+              "DSR abaixo de 0.95 (0.0)",
+              "MinTRL v3.1 (1.2x) não atingido (observado=42, mínimo=None)",
+              "Taxa de caminhos positivos no CPCV baixa (0.0)",
+              "PBO acima do limite v3.1 (0.1429 > 0.10)",
+              "Estratégia não sobrevive ao estresse v3.1 de +25% em custos/slippage",
+              "Concentração de lucro top-5 reprovada (non_positive_total_net, share=None)",
+              "Instabilidade paramétrica sob perturbação (insufficient_perturbation_points, pos_ratio=0.0)"
+            ],
+            "policy_sha256": "8d93d078640efc8d23e315709157710075f9af7bdde8722f15627d12b67866ac",
+            "dsr_interpretation_note": "DSR >= 0.95 é um filtro de significância estatística ajustado para múltiplos testes (avalia se o Sharpe observado excede o ruído esperado sob H0), NÃO uma probabilidade direta de lucro futuro.",
+            "v31_thresholds": {
+              "dsr_min": 0.95,
+              "pbo_max": 0.1,
+              "mintrl_multiplier": 1.2,
+              "cpcv_positive_min": 0.6,
+              "cost_stress_pct": 25.0,
+              "max_top5_share": 0.5
+            },
+            "expectancy_ci95": {
+              "mean": -0.003131,
+              "ci95_low": -0.005029,
+              "ci95_high": -0.001579,
+              "p_value_le_zero": 1.0,
+              "positive_ci95": false,
+              "n": 42,
+              "seed": 42
+            },
+            "block_permutation": {
+              "method": "temporal_block_permutation",
+              "block_size": 5,
+              "n_blocks": 9,
+              "observed_mean": -0.003131,
+              "observed_sharpe": -0.435223,
+              "p_value": 1.0,
+              "null_mean_sharpe": 0.012532,
+              "null_p95_sharpe": 0.266217,
+              "n_permutations": 200,
+              "passed": false,
+              "seed": 42,
+              "orders_enabled": false
+            },
+            "psr": {
+              "n": 42,
+              "sharpe": -0.435223,
+              "benchmark_sr": 0.0,
+              "skew": 0.404002,
+              "kurtosis": 1.456912,
+              "z_score": -2.546666,
+              "psr": 0.005438
+            },
+            "dsr": {
+              "n": 42,
+              "sharpe": -0.435223,
+              "benchmark_sr": 0.467665,
+              "skew": 0.404002,
+              "kurtosis": 1.456912,
+              "z_score": -5.283164,
+              "psr": 0.0,
+              "n_trials": 68,
+              "trial_history_count": 3,
+              "trial_sr_std_used": 0.195528,
+              "dispersion_source": "explicit_parameter",
+              "expected_max_sr": 0.467665,
+              "dsr": 0.0,
+              "interpretation_note": "DSR >= 0.95 é um filtro de significância estatística ajustado para múltiplos testes (avalia se o Sharpe observado excede o ruído esperado sob H0), NÃO uma probabilidade direta de lucro futuro."
+            },
+            "min_trl": {
+              "min_trl": null,
+              "required_oos_v31": null,
+              "oos_multiplier": 1.2,
+              "observed_n": 42,
+              "sufficient": false,
+              "confidence": 0.95
+            },
+            "cpcv": {
+              "n_paths": 15,
+              "train_selection_mode": "single_series_in_sample_gate",
+              "train_used_per_split": true,
+              "purge": 7,
+              "embargo": 1,
+              "inactive_train_paths": 15,
+              "mean_is_sharpe": -0.489406,
+              "mean_oos_sharpe": 0.0,
+              "median_oos_sharpe": 0.0,
+              "min_oos_sharpe": 0.0,
+              "oos_to_is_retention": -0.0,
+              "positive_path_rate": 0.0
+            },
+            "pbo": {
+              "pbo": 0.1429,
+              "combinations_evaluated": 70,
+              "n_models": 3,
+              "n_subperiods": 8,
+              "mean_logit": 0.8632,
+              "overfitting_risk": "BAIXO"
+            },
+            "profit_concentration": {
+              "passed": false,
+              "reason": "non_positive_total_net",
+              "n_trades": 42,
+              "k_removed": 5,
+              "total_net": -0.13152,
+              "top_k_sum": 0.0371,
+              "top_k_share_of_net": null,
+              "net_without_top_k": -0.16862,
+              "max_top_share": 0.5,
+              "orders_enabled": false
+            },
+            "parametric_stability": {
+              "passed": false,
+              "reason": "insufficient_perturbation_points",
+              "n_points": 2,
+              "positive_ratio": 0.0,
+              "mean_net": 0.0,
+              "median_net": 0.0,
+              "min_net": 0.0,
+              "max_net": 0.0,
+              "std_net": 0.0,
+              "cv": null,
+              "orders_enabled": false
+            },
+            "orders_enabled": false
+          },
+          "drift_monitor": {
+            "decay_detected": false,
+            "invalid_data_detected": false,
+            "alert_persisted": false,
+            "min_samples": 30,
+            "page_hinkley": {
+              "triggered": false,
+              "statistic": 329.4132,
+              "threshold": 309.8418,
+              "delta": 3.873,
+              "trigger_index": null
+            },
+            "cusum": {
+              "triggered": false,
+              "statistic": 180.333,
+              "threshold": 309.8418,
+              "k": 38.7302,
+              "trigger_index": null
+            },
+            "alerts": [],
+            "decision": "AGUARDAR",
+            "orders_enabled": false
+          },
+          "trial_ledger_verdict": "AGUARDAR",
+          "approved_for_research_paper": false,
+          "decision": "AGUARDAR"
+        },
+        {
+          "z_threshold": 2.2,
+          "cumulative_n_trials": 69,
+          "raw_horizons_stage1": {
+            "5m": {
+              "sample_n": 63,
+              "mean_gross_points": 29.8413,
+              "positive_raw_edge": true
+            },
+            "15m": {
+              "sample_n": 63,
+              "mean_gross_points": 30.5556,
+              "positive_raw_edge": true
+            },
+            "30m": {
+              "sample_n": 63,
+              "mean_gross_points": 43.8095,
+              "positive_raw_edge": true
+            },
+            "60m": {
+              "sample_n": 63,
+              "mean_gross_points": 52.8571,
+              "positive_raw_edge": true
+            }
+          },
+          "stress_1x_2x_3x": {
+            "symbol": "WIN",
+            "cost_model_version": "b3-cost-model-v3.1",
+            "conservative_limit_fill": true,
+            "costs_validated": true,
+            "scenarios": {
+              "1x": {
+                "slippage_multiplier": 1.0,
+                "fee_multiplier": 1.0,
+                "trades_count": 29,
+                "win_rate": 0.4138,
+                "gross_pnl_brl": -623.0,
+                "total_fees_brl": 17.4,
+                "net_pnl_brl": -640.4,
+                "max_drawdown_pct": 8.4768,
+                "profitable": false
+              },
+              "1.25x_v31": {
+                "slippage_multiplier": 1.25,
+                "fee_multiplier": 1.25,
+                "trades_count": 29,
+                "win_rate": 0.4138,
+                "gross_pnl_brl": -650.0,
+                "total_fees_brl": 21.75,
+                "net_pnl_brl": -671.75,
+                "max_drawdown_pct": 8.719,
+                "profitable": false
+              },
+              "2x": {
+                "slippage_multiplier": 2.0,
+                "fee_multiplier": 2.0,
+                "trades_count": 29,
+                "win_rate": 0.4138,
+                "gross_pnl_brl": -709.0,
+                "total_fees_brl": 34.8,
+                "net_pnl_brl": -743.8,
+                "max_drawdown_pct": 9.2516,
+                "profitable": false
+              },
+              "3x": {
+                "slippage_multiplier": 3.0,
+                "fee_multiplier": 3.0,
+                "trades_count": 29,
+                "win_rate": 0.4138,
+                "gross_pnl_brl": -775.0,
+                "total_fees_brl": 52.2,
+                "net_pnl_brl": -827.2,
+                "max_drawdown_pct": 9.831,
+                "profitable": false
+              }
+            },
+            "survives_1x": false,
+            "survives_plus_25pct_v31": false,
+            "survives_2x": false,
+            "survives_3x": false,
+            "decision": "AGUARDAR",
+            "entry_permitted": false,
+            "orders_enabled": false,
+            "fail_closed": true
+          },
+          "validation_suite_v31": {
+            "approved": false,
+            "blockers": [
+              "Amostra OOS insuficiente (29 < 30)",
+              "Expectativa líquida OOS sem IC 95% inferior > 0 (mean=-0.002208, ci95_low=-0.004277)",
+              "DSR abaixo de 0.95 (4.1e-05)",
+              "MinTRL v3.1 (1.2x) não atingido (observado=29, mínimo=None)",
+              "Taxa de caminhos positivos no CPCV baixa (0.0)",
+              "PBO acima do limite v3.1 (0.1429 > 0.10)",
+              "Estratégia não sobrevive ao estresse v3.1 de +25% em custos/slippage",
+              "Concentração de lucro top-5 reprovada (non_positive_total_net, share=None)",
+              "Instabilidade paramétrica sob perturbação (insufficient_perturbation_points, pos_ratio=0.0)"
+            ],
+            "policy_sha256": "8d93d078640efc8d23e315709157710075f9af7bdde8722f15627d12b67866ac",
+            "dsr_interpretation_note": "DSR >= 0.95 é um filtro de significância estatística ajustado para múltiplos testes (avalia se o Sharpe observado excede o ruído esperado sob H0), NÃO uma probabilidade direta de lucro futuro.",
+            "v31_thresholds": {
+              "dsr_min": 0.95,
+              "pbo_max": 0.1,
+              "mintrl_multiplier": 1.2,
+              "cpcv_positive_min": 0.6,
+              "cost_stress_pct": 25.0,
+              "max_top5_share": 0.5
+            },
+            "expectancy_ci95": {
+              "mean": -0.002208,
+              "ci95_low": -0.004277,
+              "ci95_high": 6.8e-05,
+              "p_value_le_zero": 0.97,
+              "positive_ci95": false,
+              "n": 29,
+              "seed": 42
+            },
+            "block_permutation": {
+              "method": "temporal_block_permutation",
+              "block_size": 5,
+              "n_blocks": 6,
+              "observed_mean": -0.002208,
+              "observed_sharpe": -0.303435,
+              "p_value": 0.9254,
+              "null_mean_sharpe": -0.011669,
+              "null_p95_sharpe": 0.303435,
+              "n_permutations": 200,
+              "passed": false,
+              "seed": 42,
+              "orders_enabled": false
+            },
+            "psr": {
+              "n": 29,
+              "sharpe": -0.303435,
+              "benchmark_sr": 0.0,
+              "skew": 0.222765,
+              "kurtosis": 1.380268,
+              "z_score": -1.547635,
+              "psr": 0.060855
+            },
+            "dsr": {
+              "n": 29,
+              "sharpe": -0.303435,
+              "benchmark_sr": 0.468716,
+              "skew": 0.222765,
+              "kurtosis": 1.380268,
+              "z_score": -3.938264,
+              "psr": 4.1e-05,
+              "n_trials": 69,
+              "trial_history_count": 3,
+              "trial_sr_std_used": 0.195528,
+              "dispersion_source": "explicit_parameter",
+              "expected_max_sr": 0.468716,
+              "dsr": 4.1e-05,
+              "interpretation_note": "DSR >= 0.95 é um filtro de significância estatística ajustado para múltiplos testes (avalia se o Sharpe observado excede o ruído esperado sob H0), NÃO uma probabilidade direta de lucro futuro."
+            },
+            "min_trl": {
+              "min_trl": null,
+              "required_oos_v31": null,
+              "oos_multiplier": 1.2,
+              "observed_n": 29,
+              "sufficient": false,
+              "confidence": 0.95
+            },
+            "cpcv": {
+              "n_paths": 15,
+              "train_selection_mode": "single_series_in_sample_gate",
+              "train_used_per_split": true,
+              "purge": 4,
+              "embargo": 1,
+              "inactive_train_paths": 14,
+              "mean_is_sharpe": -0.241449,
+              "mean_oos_sharpe": -0.040749,
+              "median_oos_sharpe": 0.0,
+              "min_oos_sharpe": -0.611237,
+              "oos_to_is_retention": 0.1688,
+              "positive_path_rate": 0.0
+            },
+            "pbo": {
+              "pbo": 0.1429,
+              "combinations_evaluated": 70,
+              "n_models": 3,
+              "n_subperiods": 8,
+              "mean_logit": 0.8632,
+              "overfitting_risk": "BAIXO"
+            },
+            "profit_concentration": {
+              "passed": false,
+              "reason": "non_positive_total_net",
+              "n_trades": 29,
+              "k_removed": 5,
+              "total_net": -0.06404,
+              "top_k_sum": 0.0379,
+              "top_k_share_of_net": null,
+              "net_without_top_k": -0.10194,
+              "max_top_share": 0.5,
+              "orders_enabled": false
+            },
+            "parametric_stability": {
+              "passed": false,
+              "reason": "insufficient_perturbation_points",
+              "n_points": 2,
+              "positive_ratio": 0.0,
+              "mean_net": 0.0,
+              "median_net": 0.0,
+              "min_net": 0.0,
+              "max_net": 0.0,
+              "std_net": 0.0,
+              "cv": null,
+              "orders_enabled": false
+            },
+            "orders_enabled": false
+          },
+          "drift_monitor": {
+            "decay_detected": false,
+            "invalid_data_detected": false,
+            "alert_persisted": false,
+            "min_samples": 30,
+            "page_hinkley": {
+              "triggered": false,
+              "statistic": 0.0,
+              "threshold": null,
+              "trigger_index": null
+            },
+            "cusum": {
+              "triggered": false,
+              "statistic": 0.0,
+              "threshold": null,
+              "trigger_index": null
+            },
+            "alerts": [],
+            "decision": "AGUARDAR",
+            "orders_enabled": false
+          },
+          "trial_ledger_verdict": "AGUARDAR",
+          "approved_for_research_paper": false,
+          "decision": "AGUARDAR"
+        },
+        {
+          "z_threshold": 2.6,
+          "cumulative_n_trials": 70,
+          "raw_horizons_stage1": {
+            "5m": {
+              "sample_n": 31,
+              "mean_gross_points": -11.4516,
+              "positive_raw_edge": false
+            },
+            "15m": {
+              "sample_n": 31,
+              "mean_gross_points": -60.0,
+              "positive_raw_edge": false
+            },
+            "30m": {
+              "sample_n": 31,
+              "mean_gross_points": -40.1613,
+              "positive_raw_edge": false
+            },
+            "60m": {
+              "sample_n": 31,
+              "mean_gross_points": -33.5484,
+              "positive_raw_edge": false
+            }
+          },
+          "stress_1x_2x_3x": {
+            "symbol": "WIN",
+            "cost_model_version": "b3-cost-model-v3.1",
+            "conservative_limit_fill": true,
+            "costs_validated": true,
+            "scenarios": {
+              "1x": {
+                "slippage_multiplier": 1.0,
+                "fee_multiplier": 1.0,
+                "trades_count": 19,
+                "win_rate": 0.3684,
+                "gross_pnl_brl": -584.0,
+                "total_fees_brl": 11.4,
+                "net_pnl_brl": -595.4,
+                "max_drawdown_pct": 6.6552,
+                "profitable": false
+              },
+              "1.25x_v31": {
+                "slippage_multiplier": 1.25,
+                "fee_multiplier": 1.25,
+                "trades_count": 19,
+                "win_rate": 0.3684,
+                "gross_pnl_brl": -594.0,
+                "total_fees_brl": 14.25,
+                "net_pnl_brl": -608.25,
+                "max_drawdown_pct": 6.749,
+                "profitable": false
+              },
+              "2x": {
+                "slippage_multiplier": 2.0,
+                "fee_multiplier": 2.0,
+                "trades_count": 19,
+                "win_rate": 0.3684,
+                "gross_pnl_brl": -636.0,
+                "total_fees_brl": 22.8,
+                "net_pnl_brl": -658.8,
+                "max_drawdown_pct": 7.1711,
+                "profitable": false
+              },
+              "3x": {
+                "slippage_multiplier": 3.0,
+                "fee_multiplier": 3.0,
+                "trades_count": 19,
+                "win_rate": 0.3684,
+                "gross_pnl_brl": -682.0,
+                "total_fees_brl": 34.2,
+                "net_pnl_brl": -716.2,
+                "max_drawdown_pct": 7.6081,
+                "profitable": false
+              }
+            },
+            "survives_1x": false,
+            "survives_plus_25pct_v31": false,
+            "survives_2x": false,
+            "survives_3x": false,
+            "decision": "AGUARDAR",
+            "entry_permitted": false,
+            "orders_enabled": false,
+            "fail_closed": true
+          },
+          "validation_suite_v31": {
+            "approved": false,
+            "blockers": [
+              "Amostra OOS insuficiente (19 < 30)",
+              "Expectativa líquida OOS sem IC 95% inferior > 0 (mean=-0.003134, ci95_low=-0.005365)",
+              "DSR abaixo de 0.95 (0.000243)",
+              "MinTRL v3.1 (1.2x) não atingido (observado=19, mínimo=None)",
+              "Taxa de caminhos positivos no CPCV baixa (0.0667)",
+              "PBO acima do limite v3.1 (0.1429 > 0.10)",
+              "Estratégia não sobrevive ao estresse v3.1 de +25% em custos/slippage",
+              "Concentração de lucro top-5 reprovada (non_positive_total_net, share=None)",
+              "Instabilidade paramétrica sob perturbação (insufficient_perturbation_points, pos_ratio=0.0)"
+            ],
+            "policy_sha256": "8d93d078640efc8d23e315709157710075f9af7bdde8722f15627d12b67866ac",
+            "dsr_interpretation_note": "DSR >= 0.95 é um filtro de significância estatística ajustado para múltiplos testes (avalia se o Sharpe observado excede o ruído esperado sob H0), NÃO uma probabilidade direta de lucro futuro.",
+            "v31_thresholds": {
+              "dsr_min": 0.95,
+              "pbo_max": 0.1,
+              "mintrl_multiplier": 1.2,
+              "cpcv_positive_min": 0.6,
+              "cost_stress_pct": 25.0,
+              "max_top5_share": 0.5
+            },
+            "expectancy_ci95": {
+              "mean": -0.003134,
+              "ci95_low": -0.005365,
+              "ci95_high": -0.00096,
+              "p_value_le_zero": 1.0,
+              "positive_ci95": false,
+              "n": 19,
+              "seed": 42
+            },
+            "block_permutation": {
+              "method": "temporal_block_permutation",
+              "block_size": 5,
+              "n_blocks": 4,
+              "observed_mean": -0.003134,
+              "observed_sharpe": -0.446845,
+              "p_value": 1.0,
+              "null_mean_sharpe": -0.018896,
+              "null_p95_sharpe": 0.446845,
+              "n_permutations": 200,
+              "passed": false,
+              "seed": 42,
+              "orders_enabled": false
+            },
+            "psr": {
+              "n": 19,
+              "sharpe": -0.446845,
+              "benchmark_sr": 0.0,
+              "skew": 0.470626,
+              "kurtosis": 1.650657,
+              "z_score": -1.700578,
+              "psr": 0.044511
+            },
+            "dsr": {
+              "n": 19,
+              "sharpe": -0.446845,
+              "benchmark_sr": 0.469749,
+              "skew": 0.470626,
+              "kurtosis": 1.650657,
+              "z_score": -3.488325,
+              "psr": 0.000243,
+              "n_trials": 70,
+              "trial_history_count": 3,
+              "trial_sr_std_used": 0.195528,
+              "dispersion_source": "explicit_parameter",
+              "expected_max_sr": 0.469749,
+              "dsr": 0.000243,
+              "interpretation_note": "DSR >= 0.95 é um filtro de significância estatística ajustado para múltiplos testes (avalia se o Sharpe observado excede o ruído esperado sob H0), NÃO uma probabilidade direta de lucro futuro."
+            },
+            "min_trl": {
+              "min_trl": null,
+              "required_oos_v31": null,
+              "oos_multiplier": 1.2,
+              "observed_n": 19,
+              "sufficient": false,
+              "confidence": 0.95
+            },
+            "cpcv": {
+              "n_paths": 15,
+              "train_selection_mode": "matrix_best_in_sample",
+              "train_used_per_split": true,
+              "purge": 3,
+              "embargo": 1,
+              "inactive_train_paths": 11,
+              "mean_is_sharpe": -0.093732,
+              "mean_oos_sharpe": -0.074553,
+              "median_oos_sharpe": 0.0,
+              "min_oos_sharpe": -0.484438,
+              "oos_to_is_retention": 0.7954,
+              "positive_path_rate": 0.0667,
+              "selected_candidates": [
+                1,
+                1,
+                1,
+                1,
+                1,
+                1,
+                0,
+                1,
+                1,
+                1,
+                1,
+                2,
+                1,
+                1,
+                1
+              ]
+            },
+            "pbo": {
+              "pbo": 0.1429,
+              "combinations_evaluated": 70,
+              "n_models": 3,
+              "n_subperiods": 8,
+              "mean_logit": 0.8632,
+              "overfitting_risk": "BAIXO"
+            },
+            "profit_concentration": {
+              "passed": false,
+              "reason": "non_positive_total_net",
+              "n_trades": 19,
+              "k_removed": 5,
+              "total_net": -0.05954,
+              "top_k_sum": 0.0331,
+              "top_k_share_of_net": null,
+              "net_without_top_k": -0.09264,
+              "max_top_share": 0.5,
+              "orders_enabled": false
+            },
+            "parametric_stability": {
+              "passed": false,
+              "reason": "insufficient_perturbation_points",
+              "n_points": 2,
+              "positive_ratio": 0.0,
+              "mean_net": 0.0,
+              "median_net": 0.0,
+              "min_net": 0.0,
+              "max_net": 0.0,
+              "std_net": 0.0,
+              "cv": null,
+              "orders_enabled": false
+            },
+            "orders_enabled": false
+          },
+          "drift_monitor": {
+            "decay_detected": false,
+            "invalid_data_detected": false,
+            "alert_persisted": false,
+            "min_samples": 30,
+            "page_hinkley": {
+              "triggered": false,
+              "statistic": 0.0,
+              "threshold": null,
+              "trigger_index": null
+            },
+            "cusum": {
+              "triggered": false,
+              "statistic": 0.0,
+              "threshold": null,
+              "trigger_index": null
+            },
+            "alerts": [],
+            "decision": "AGUARDAR",
+            "orders_enabled": false
+          },
+          "trial_ledger_verdict": "AGUARDAR",
+          "approved_for_research_paper": false,
+          "decision": "AGUARDAR"
+        }
+      ]
+    },
+    "round5_HYP-WIN-SESS-001-v1": {
+      "hypothesis": {
+        "hypothesis_id": "HYP-WIN-SESS-001-v1",
+        "symbol": "WIN",
+        "signal_family": "intraday_seasonality_b3_cash_open_10h_m5",
+        "timeframe": "MT5_M5_CAUSAL",
+        "economic_rationale": "A abertura do mercado à vista B3 às 10:00 BRT após 60 minutos de formação isolada do futuro dispara fluxos institucionais de arbitragem cesta-futuro e rebalanceamento de ETFs; quando a primeira hora exibe alta eficiência direcional (>= 0.55), o fluxo institucional tende a estender.",
+        "expected_horizon_bars": 78,
+        "pre_cost_edge_claim": "Expectativa líquida OOS positiva após custos reais e estresse 1x/1.25x/2x/3x sem look-ahead.",
+        "cost_profile_broker": "inter",
+        "dataset_sha256": "de21cb08b8eb25b2581c9886e3c62a035646f49ff402be2a52ba0afa84084ee0",
+        "seed": 42,
+        "parameter_bounds": {
+          "efficiency_min": [
+            0.55,
+            0.65,
+            0.75
+          ],
+          "max_hold_bars": 78,
+          "v31_thresholds": {
+            "dsr_min": 0.95,
+            "pbo_max": 0.1,
+            "mintrl_oos_multiplier": 1.2,
+            "cpcv_positive_path_rate_min": 0.6
+          }
+        },
+        "hypothesis_hash": "2b6a4137ae6dd246edff5d54332eb9eda365759261ad5ecbea286565253f1050",
+        "prev_chain_hash": "8cbf897ccb46770776e5704199f37f948fea243a55f7de124e614f52a12c5c39",
+        "chain_hash": "7d45250fb1ab5e8629ee46a7242597007a1bb2e34bde95f7853f6a8221e2719c",
+        "created_at": "2026-12-15T21:44:47.767840+00:00",
+        "orders_enabled": false
+      },
+      "lookahead_proof": {
+        "passed": true,
+        "cutoffs_tested": 4,
+        "total_full_signals": 34,
+        "violations": [],
+        "orders_enabled": false,
+        "fail_closed": true
+      },
+      "holdout_overlap_check": {
+        "checked": true,
+        "overlaps": false,
+        "window": [
+          "2026-08-07",
+          "2026-12-15"
+        ],
+        "holdout": [
+          "2026-01-07",
+          "2026-03-13"
+        ],
+        "decision": "AGUARDAR",
+        "orders_enabled": false
+      },
+      "oos_bars_count": 3877,
+      "any_approved": false,
+      "decision": "AGUARDAR",
+      "variants": [
+        {
+          "efficiency_min": 0.55,
+          "cumulative_n_trials": 71,
+          "raw_horizons_stage1": {
+            "5m": {
+              "sample_n": 13,
+              "mean_gross_points": 78.8462,
+              "positive_raw_edge": true
+            },
+            "15m": {
+              "sample_n": 13,
+              "mean_gross_points": 90.3846,
+              "positive_raw_edge": true
+            },
+            "30m": {
+              "sample_n": 13,
+              "mean_gross_points": 10.0,
+              "positive_raw_edge": true
+            },
+            "60m": {
+              "sample_n": 13,
+              "mean_gross_points": 183.0769,
+              "positive_raw_edge": true
+            }
+          },
+          "stress_1x_2x_3x": {
+            "symbol": "WIN",
+            "cost_model_version": "b3-cost-model-v3.1",
+            "conservative_limit_fill": true,
+            "costs_validated": true,
+            "scenarios": {
+              "1x": {
+                "slippage_multiplier": 1.0,
+                "fee_multiplier": 1.0,
+                "trades_count": 13,
+                "win_rate": 0.4615,
+                "gross_pnl_brl": -233.0,
+                "total_fees_brl": 7.8,
+                "net_pnl_brl": -240.8,
+                "max_drawdown_pct": 5.732,
+                "profitable": false
+              },
+              "1.25x_v31": {
+                "slippage_multiplier": 1.25,
+                "fee_multiplier": 1.25,
+                "trades_count": 13,
+                "win_rate": 0.4615,
+                "gross_pnl_brl": -244.0,
+                "total_fees_brl": 9.75,
+                "net_pnl_brl": -253.75,
+                "max_drawdown_pct": 5.8125,
+                "profitable": false
+              },
+              "2x": {
+                "slippage_multiplier": 2.0,
+                "fee_multiplier": 2.0,
+                "trades_count": 13,
+                "win_rate": 0.4615,
+                "gross_pnl_brl": -273.0,
+                "total_fees_brl": 15.6,
+                "net_pnl_brl": -288.6,
+                "max_drawdown_pct": 5.984,
+                "profitable": false
+              },
+              "3x": {
+                "slippage_multiplier": 3.0,
+                "fee_multiplier": 3.0,
+                "trades_count": 13,
+                "win_rate": 0.4615,
+                "gross_pnl_brl": -306.0,
+                "total_fees_brl": 23.4,
+                "net_pnl_brl": -329.4,
+                "max_drawdown_pct": 6.206,
+                "profitable": false
+              }
+            },
+            "survives_1x": false,
+            "survives_plus_25pct_v31": false,
+            "survives_2x": false,
+            "survives_3x": false,
+            "decision": "AGUARDAR",
+            "entry_permitted": false,
+            "orders_enabled": false,
+            "fail_closed": true
+          },
+          "validation_suite_v31": {
+            "approved": false,
+            "blockers": [
+              "Amostra OOS insuficiente (13 < 30)",
+              "Expectativa líquida OOS sem IC 95% inferior > 0 (mean=-0.001852, ci95_low=-0.006398)",
+              "DSR abaixo de 0.95 (1e-06)",
+              "MinTRL v3.1 (1.2x) não atingido (observado=13, mínimo=None)",
+              "Taxa de caminhos positivos no CPCV baixa (0.0)",
+              "Matriz de candidatos (T x M) ausente: PBO <= 0.10 não verificado (fail-closed)",
+              "Estratégia não sobrevive ao estresse v3.1 de +25% em custos/slippage",
+              "Concentração de lucro top-5 reprovada (non_positive_total_net, share=None)",
+              "Instabilidade paramétrica sob perturbação (insufficient_perturbation_points, pos_ratio=0.0)"
+            ],
+            "policy_sha256": "8d93d078640efc8d23e315709157710075f9af7bdde8722f15627d12b67866ac",
+            "dsr_interpretation_note": "DSR >= 0.95 é um filtro de significância estatística ajustado para múltiplos testes (avalia se o Sharpe observado excede o ruído esperado sob H0), NÃO uma probabilidade direta de lucro futuro.",
+            "v31_thresholds": {
+              "dsr_min": 0.95,
+              "pbo_max": 0.1,
+              "mintrl_multiplier": 1.2,
+              "cpcv_positive_min": 0.6,
+              "cost_stress_pct": 25.0,
+              "max_top5_share": 0.5
+            },
+            "expectancy_ci95": {
+              "mean": -0.001852,
+              "ci95_low": -0.006398,
+              "ci95_high": 0.002717,
+              "p_value_le_zero": 0.8142,
+              "positive_ci95": false,
+              "n": 13,
+              "seed": 42
+            },
+            "block_permutation": {
+              "method": "temporal_block_permutation",
+              "block_size": 5,
+              "n_blocks": 3,
+              "observed_mean": -0.001852,
+              "observed_sharpe": -0.178486,
+              "p_value": 0.6418,
+              "null_mean_sharpe": 0.00577,
+              "null_p95_sharpe": 0.362321,
+              "n_permutations": 200,
+              "passed": false,
+              "seed": 42,
+              "orders_enabled": false
+            },
+            "psr": {
+              "n": 13,
+              "sharpe": -0.178486,
+              "benchmark_sr": 0.0,
+              "skew": 0.155759,
+              "kurtosis": 1.032254,
+              "z_score": -0.609797,
+              "psr": 0.270998
+            },
+            "dsr": {
+              "n": 13,
+              "sharpe": -0.178486,
+              "benchmark_sr": 1.203831,
+              "skew": 0.155759,
+              "kurtosis": 1.032254,
+              "z_score": -4.72269,
+              "psr": 1e-06,
+              "n_trials": 71,
+              "trial_history_count": 0,
+              "trial_sr_std_used": 0.5,
+              "dispersion_source": "conservative_fallback_default",
+              "expected_max_sr": 1.203831,
+              "dsr": 1e-06,
+              "interpretation_note": "DSR >= 0.95 é um filtro de significância estatística ajustado para múltiplos testes (avalia se o Sharpe observado excede o ruído esperado sob H0), NÃO uma probabilidade direta de lucro futuro."
+            },
+            "min_trl": {
+              "min_trl": null,
+              "required_oos_v31": null,
+              "oos_multiplier": 1.2,
+              "observed_n": 13,
+              "sufficient": false,
+              "confidence": 0.95
+            },
+            "cpcv": {
+              "n_paths": 15,
+              "train_selection_mode": "single_series_in_sample_gate",
+              "train_used_per_split": true,
+              "purge": 2,
+              "embargo": 1,
+              "inactive_train_paths": 12,
+              "mean_is_sharpe": -0.289365,
+              "mean_oos_sharpe": -1.673422,
+              "median_oos_sharpe": 0.0,
+              "min_oos_sharpe": -23.699501,
+              "oos_to_is_retention": 5.7831,
+              "positive_path_rate": 0.0
+            },
+            "pbo": null,
+            "profit_concentration": {
+              "passed": false,
+              "reason": "non_positive_total_net",
+              "n_trades": 13,
+              "k_removed": 5,
+              "total_net": -0.02408,
+              "top_k_sum": 0.0452,
+              "top_k_share_of_net": null,
+              "net_without_top_k": -0.06928,
+              "max_top_share": 0.5,
+              "orders_enabled": false
+            },
+            "parametric_stability": {
+              "passed": false,
+              "reason": "insufficient_perturbation_points",
+              "n_points": 2,
+              "positive_ratio": 0.0,
+              "mean_net": 0.0,
+              "median_net": 0.0,
+              "min_net": 0.0,
+              "max_net": 0.0,
+              "std_net": 0.0,
+              "cv": null,
+              "orders_enabled": false
+            },
+            "orders_enabled": false
+          },
+          "drift_monitor": {
+            "decay_detected": false,
+            "invalid_data_detected": false,
+            "alert_persisted": false,
+            "min_samples": 30,
+            "page_hinkley": {
+              "triggered": false,
+              "statistic": 0.0,
+              "threshold": null,
+              "trigger_index": null
+            },
+            "cusum": {
+              "triggered": false,
+              "statistic": 0.0,
+              "threshold": null,
+              "trigger_index": null
+            },
+            "alerts": [],
+            "decision": "AGUARDAR",
+            "orders_enabled": false
+          },
+          "trial_ledger_verdict": "AGUARDAR",
+          "approved_for_research_paper": false,
+          "decision": "AGUARDAR"
+        },
+        {
+          "efficiency_min": 0.65,
+          "cumulative_n_trials": 72,
+          "raw_horizons_stage1": {
+            "5m": {
+              "sample_n": 8,
+              "mean_gross_points": 136.25,
+              "positive_raw_edge": false
+            },
+            "15m": {
+              "sample_n": 8,
+              "mean_gross_points": 76.875,
+              "positive_raw_edge": false
+            },
+            "30m": {
+              "sample_n": 8,
+              "mean_gross_points": 156.25,
+              "positive_raw_edge": false
+            },
+            "60m": {
+              "sample_n": 8,
+              "mean_gross_points": 513.75,
+              "positive_raw_edge": false
+            }
+          },
+          "stress_1x_2x_3x": {
+            "symbol": "WIN",
+            "cost_model_version": "b3-cost-model-v3.1",
+            "conservative_limit_fill": true,
+            "costs_validated": true,
+            "scenarios": {
+              "1x": {
+                "slippage_multiplier": 1.0,
+                "fee_multiplier": 1.0,
+                "trades_count": 8,
+                "win_rate": 0.625,
+                "gross_pnl_brl": 114.0,
+                "total_fees_brl": 4.8,
+                "net_pnl_brl": 109.2,
+                "max_drawdown_pct": 2.404,
+                "profitable": true
+              },
+              "1.25x_v31": {
+                "slippage_multiplier": 1.25,
+                "fee_multiplier": 1.25,
+                "trades_count": 8,
+                "win_rate": 0.625,
+                "gross_pnl_brl": 108.0,
+                "total_fees_brl": 6.0,
+                "net_pnl_brl": 102.0,
+                "max_drawdown_pct": 2.45,
+                "profitable": true
+              },
+              "2x": {
+                "slippage_multiplier": 2.0,
+                "fee_multiplier": 2.0,
+                "trades_count": 8,
+                "win_rate": 0.625,
+                "gross_pnl_brl": 91.0,
+                "total_fees_brl": 9.6,
+                "net_pnl_brl": 81.4,
+                "max_drawdown_pct": 2.548,
+                "profitable": true
+              },
+              "3x": {
+                "slippage_multiplier": 3.0,
+                "fee_multiplier": 3.0,
+                "trades_count": 8,
+                "win_rate": 0.625,
+                "gross_pnl_brl": 70.0,
+                "total_fees_brl": 14.4,
+                "net_pnl_brl": 55.6,
+                "max_drawdown_pct": 2.672,
+                "profitable": true
+              }
+            },
+            "survives_1x": true,
+            "survives_plus_25pct_v31": true,
+            "survives_2x": true,
+            "survives_3x": true,
+            "decision": "AGUARDAR",
+            "entry_permitted": false,
+            "orders_enabled": false,
+            "fail_closed": true
+          },
+          "validation_suite_v31": {
+            "approved": false,
+            "blockers": [
+              "Amostra OOS insuficiente (8 < 30)",
+              "Expectativa líquida OOS sem IC 95% inferior > 0 (mean=0.001365, ci95_low=-0.00351)",
+              "DSR abaixo de 0.95 (0.003034)",
+              "MinTRL v3.1 (1.2x) não atingido (observado=8, mínimo=197)",
+              "Taxa de caminhos positivos no CPCV baixa (0.3333)",
+              "Matriz de candidatos (T x M) ausente: PBO <= 0.10 não verificado (fail-closed)",
+              "Concentração de lucro top-5 reprovada (net_collapses_without_top_k, share=4.011)",
+              "Instabilidade paramétrica sob perturbação (insufficient_perturbation_points, pos_ratio=0.0)"
+            ],
+            "policy_sha256": "8d93d078640efc8d23e315709157710075f9af7bdde8722f15627d12b67866ac",
+            "dsr_interpretation_note": "DSR >= 0.95 é um filtro de significância estatística ajustado para múltiplos testes (avalia se o Sharpe observado excede o ruído esperado sob H0), NÃO uma probabilidade direta de lucro futuro.",
+            "v31_thresholds": {
+              "dsr_min": 0.95,
+              "pbo_max": 0.1,
+              "mintrl_multiplier": 1.2,
+              "cpcv_positive_min": 0.6,
+              "cost_stress_pct": 25.0,
+              "max_top5_share": 0.5
+            },
+            "expectancy_ci95": {
+              "mean": 0.001365,
+              "ci95_low": -0.00351,
+              "ci95_high": 0.006203,
+              "p_value_le_zero": 0.3157,
+              "positive_ci95": false,
+              "n": 8,
+              "seed": 42
+            },
+            "block_permutation": {
+              "method": "temporal_block_permutation",
+              "block_size": 4,
+              "n_blocks": 2,
+              "observed_mean": 0.001365,
+              "observed_sharpe": 0.133628,
+              "p_value": 0.5274,
+              "null_mean_sharpe": 0.094364,
+              "null_p95_sharpe": 1.107881,
+              "n_permutations": 200,
+              "passed": false,
+              "seed": 42,
+              "orders_enabled": false
+            },
+            "psr": {
+              "n": 8,
+              "sharpe": 0.133628,
+              "benchmark_sr": 0.0,
+              "skew": -0.51372,
+              "kurtosis": 1.271363,
+              "z_score": 0.341808,
+              "psr": 0.633752
+            },
+            "dsr": {
+              "n": 8,
+              "sharpe": 0.133628,
+              "benchmark_sr": 1.206391,
+              "skew": -0.51372,
+              "kurtosis": 1.271363,
+              "z_score": -2.744035,
+              "psr": 0.003034,
+              "n_trials": 72,
+              "trial_history_count": 0,
+              "trial_sr_std_used": 0.5,
+              "dispersion_source": "conservative_fallback_default",
+              "expected_max_sr": 1.206391,
+              "dsr": 0.003034,
+              "interpretation_note": "DSR >= 0.95 é um filtro de significância estatística ajustado para múltiplos testes (avalia se o Sharpe observado excede o ruído esperado sob H0), NÃO uma probabilidade direta de lucro futuro."
+            },
+            "min_trl": {
+              "min_trl": 164,
+              "required_oos_v31": 197,
+              "oos_multiplier": 1.2,
+              "observed_n": 8,
+              "sufficient": false,
+              "confidence": 0.95
+            },
+            "cpcv": {
+              "n_paths": 3,
+              "train_selection_mode": "single_series_in_sample_gate",
+              "train_used_per_split": true,
+              "purge": 1,
+              "embargo": 1,
+              "inactive_train_paths": 0,
+              "mean_is_sharpe": 4.469574,
+              "mean_oos_sharpe": -0.256306,
+              "median_oos_sharpe": -0.345216,
+              "min_oos_sharpe": -0.606741,
+              "oos_to_is_retention": -0.0573,
+              "positive_path_rate": 0.3333
+            },
+            "pbo": null,
+            "profit_concentration": {
+              "passed": false,
+              "reason": "net_collapses_without_top_k",
+              "n_trades": 8,
+              "k_removed": 5,
+              "total_net": 0.01092,
+              "top_k_sum": 0.0438,
+              "top_k_share_of_net": 4.011,
+              "net_without_top_k": -0.03288,
+              "max_top_share": 0.5,
+              "orders_enabled": false
+            },
+            "parametric_stability": {
+              "passed": false,
+              "reason": "insufficient_perturbation_points",
+              "n_points": 2,
+              "positive_ratio": 0.0,
+              "mean_net": 0.0,
+              "median_net": 0.0,
+              "min_net": 0.0,
+              "max_net": 0.0,
+              "std_net": 0.0,
+              "cv": null,
+              "orders_enabled": false
+            },
+            "orders_enabled": false
+          },
+          "drift_monitor": {
+            "decay_detected": false,
+            "invalid_data_detected": false,
+            "alert_persisted": false,
+            "min_samples": 30,
+            "page_hinkley": {
+              "triggered": false,
+              "statistic": 0.0,
+              "threshold": null,
+              "trigger_index": null
+            },
+            "cusum": {
+              "triggered": false,
+              "statistic": 0.0,
+              "threshold": null,
+              "trigger_index": null
+            },
+            "alerts": [],
+            "decision": "AGUARDAR",
+            "orders_enabled": false
+          },
+          "trial_ledger_verdict": "AGUARDAR",
+          "approved_for_research_paper": false,
+          "decision": "AGUARDAR"
+        },
+        {
+          "efficiency_min": 0.75,
+          "cumulative_n_trials": 73,
+          "raw_horizons_stage1": {
+            "5m": {
+              "sample_n": 4,
+              "mean_gross_points": 137.5,
+              "positive_raw_edge": false
+            },
+            "15m": {
+              "sample_n": 4,
+              "mean_gross_points": -167.5,
+              "positive_raw_edge": false
+            },
+            "30m": {
+              "sample_n": 4,
+              "mean_gross_points": -178.75,
+              "positive_raw_edge": false
+            },
+            "60m": {
+              "sample_n": 4,
+              "mean_gross_points": 86.25,
+              "positive_raw_edge": false
+            }
+          },
+          "stress_1x_2x_3x": {
+            "symbol": "WIN",
+            "cost_model_version": "b3-cost-model-v3.1",
+            "conservative_limit_fill": true,
+            "costs_validated": true,
+            "scenarios": {
+              "1x": {
+                "slippage_multiplier": 1.0,
+                "fee_multiplier": 1.0,
+                "trades_count": 4,
+                "win_rate": 0.5,
+                "gross_pnl_brl": -46.0,
+                "total_fees_brl": 2.4,
+                "net_pnl_brl": -48.4,
+                "max_drawdown_pct": 1.308,
+                "profitable": false
+              },
+              "1.25x_v31": {
+                "slippage_multiplier": 1.25,
+                "fee_multiplier": 1.25,
+                "trades_count": 4,
+                "win_rate": 0.5,
+                "gross_pnl_brl": -49.0,
+                "total_fees_brl": 3.0,
+                "net_pnl_brl": -52.0,
+                "max_drawdown_pct": 1.3425,
+                "profitable": false
+              },
+              "2x": {
+                "slippage_multiplier": 2.0,
+                "fee_multiplier": 2.0,
+                "trades_count": 4,
+                "win_rate": 0.5,
+                "gross_pnl_brl": -58.0,
+                "total_fees_brl": 4.8,
+                "net_pnl_brl": -62.8,
+                "max_drawdown_pct": 1.426,
+                "profitable": false
+              },
+              "3x": {
+                "slippage_multiplier": 3.0,
+                "fee_multiplier": 3.0,
+                "trades_count": 4,
+                "win_rate": 0.5,
+                "gross_pnl_brl": -69.0,
+                "total_fees_brl": 7.2,
+                "net_pnl_brl": -76.2,
+                "max_drawdown_pct": 1.514,
+                "profitable": false
+              }
+            },
+            "survives_1x": false,
+            "survives_plus_25pct_v31": false,
+            "survives_2x": false,
+            "survives_3x": false,
+            "decision": "AGUARDAR",
+            "entry_permitted": false,
+            "orders_enabled": false,
+            "fail_closed": true
+          },
+          "validation_suite_v31": null,
+          "drift_monitor": {
+            "decay_detected": false,
+            "invalid_data_detected": false,
+            "alert_persisted": false,
+            "min_samples": 30,
+            "page_hinkley": {
+              "triggered": false,
+              "statistic": 0.0,
+              "threshold": null,
+              "trigger_index": null
+            },
+            "cusum": {
+              "triggered": false,
+              "statistic": 0.0,
+              "threshold": null,
+              "trigger_index": null
+            },
+            "alerts": [],
+            "decision": "AGUARDAR",
+            "orders_enabled": false
+          },
+          "trial_ledger_verdict": "AGUARDAR",
+          "approved_for_research_paper": false,
+          "decision": "AGUARDAR"
+        }
+      ]
+    }
+  },
+  "safety_locks": {
+    "prumo_seed": 42,
+    "pythonhashseed": 42,
+    "fail_closed": true,
+    "orders_enabled": false,
+    "entry_permitted": false
+  }
+}

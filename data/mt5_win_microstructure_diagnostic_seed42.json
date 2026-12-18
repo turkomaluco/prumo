@@ -1,0 +1,2122 @@
+{
+  "schema": "prumo-mt5-win-diagnostic-v3.1",
+  "generated_at": "2026-12-15T23:12:57.828483+00:00",
+  "read_only": true,
+  "rico_prd_cost_audit": {
+    "schema": "prumo-rico-prd-cost-audit-v3.1",
+    "broker": "rico",
+    "server": "Rico-PRD",
+    "all_rico_specs_match_b3": true,
+    "wdo_costs_validated": false,
+    "wdo_blocked_fail_closed": true,
+    "wdo_readiness": {
+      "symbol": "WDO",
+      "broker": "rico",
+      "wdo_decision": "MANTER_BLOQUEADO",
+      "allowed_decisions": [
+        "MANTER_BLOQUEADO",
+        "LIBERAR_PESQUISA_PAPER",
+        "DESCARTAR"
+      ],
+      "costs_validated": false,
+      "b3_spec_matches_official": true,
+      "official_spec": {
+        "tick_size": 0.5,
+        "point_value": 10.0,
+        "tick_value_brl": 5.0,
+        "regular_session_brt": "09:00-18:30"
+      },
+      "rationale": "WDO permanece bloqueado (validated=false) até auditoria tarifária por nota SINACOR real.",
+      "operational_decision": "AGUARDAR",
+      "entry_permitted": false,
+      "orders_enabled": false,
+      "fail_closed": true
+    },
+    "contracts": {
+      "WIN": {
+        "symbol": "WIN",
+        "rico_prd_confirmed_spec": {
+          "broker": "rico",
+          "server": "Rico-PRD",
+          "tick_size": 5.0,
+          "point_value": 0.2,
+          "tick_value_brl": 1.0,
+          "regular_session_brt": "09:00-18:25",
+          "compulsory_flat_brt": "18:10"
+        },
+        "matches_official_b3_and_config": true,
+        "rico_profile_per_side_fee_brl": 0.3,
+        "rico_profile_validated": false,
+        "contract_spec_validated": true,
+        "inter_reference_validated": true,
+        "fail_closed_blocked": false,
+        "stress_matrix": {
+          "1x": {
+            "multiplier": 1.0,
+            "round_turn_fee_brl": 0.6,
+            "round_turn_slippage_brl": 2.0,
+            "total_round_turn_friction_brl": 2.6,
+            "breakeven_points_per_trade": 13.0,
+            "breakeven_ticks_per_trade": 2.6
+          },
+          "1.25x": {
+            "multiplier": 1.25,
+            "round_turn_fee_brl": 0.75,
+            "round_turn_slippage_brl": 2.5,
+            "total_round_turn_friction_brl": 3.25,
+            "breakeven_points_per_trade": 16.25,
+            "breakeven_ticks_per_trade": 3.25
+          },
+          "2x": {
+            "multiplier": 2.0,
+            "round_turn_fee_brl": 0.6,
+            "round_turn_slippage_brl": 4.0,
+            "total_round_turn_friction_brl": 4.6,
+            "breakeven_points_per_trade": 23.0,
+            "breakeven_ticks_per_trade": 4.6
+          },
+          "3x": {
+            "multiplier": 3.0,
+            "round_turn_fee_brl": 0.6,
+            "round_turn_slippage_brl": 6.0,
+            "total_round_turn_friction_brl": 6.6,
+            "breakeven_points_per_trade": 33.0,
+            "breakeven_ticks_per_trade": 6.6
+          }
+        }
+      },
+      "WDO": {
+        "symbol": "WDO",
+        "rico_prd_confirmed_spec": {
+          "broker": "rico",
+          "server": "Rico-PRD",
+          "tick_size": 0.5,
+          "point_value": 10.0,
+          "tick_value_brl": 5.0,
+          "regular_session_brt": "09:00-18:30",
+          "compulsory_flat_brt": "18:15"
+        },
+        "matches_official_b3_and_config": true,
+        "rico_profile_per_side_fee_brl": 1.15,
+        "rico_profile_validated": false,
+        "contract_spec_validated": false,
+        "inter_reference_validated": false,
+        "fail_closed_blocked": true,
+        "stress_matrix": {
+          "1x": {
+            "multiplier": 1.0,
+            "round_turn_fee_brl": 2.3,
+            "round_turn_slippage_brl": 10.0,
+            "total_round_turn_friction_brl": 12.3,
+            "breakeven_points_per_trade": 1.23,
+            "breakeven_ticks_per_trade": 2.46
+          },
+          "1.25x": {
+            "multiplier": 1.25,
+            "round_turn_fee_brl": 2.875,
+            "round_turn_slippage_brl": 12.5,
+            "total_round_turn_friction_brl": 15.375,
+            "breakeven_points_per_trade": 1.5375,
+            "breakeven_ticks_per_trade": 3.075
+          },
+          "2x": {
+            "multiplier": 2.0,
+            "round_turn_fee_brl": 2.3,
+            "round_turn_slippage_brl": 20.0,
+            "total_round_turn_friction_brl": 22.3,
+            "breakeven_points_per_trade": 2.23,
+            "breakeven_ticks_per_trade": 4.46
+          },
+          "3x": {
+            "multiplier": 3.0,
+            "round_turn_fee_brl": 2.3,
+            "round_turn_slippage_brl": 30.0,
+            "total_round_turn_friction_brl": 32.3,
+            "breakeven_points_per_trade": 3.23,
+            "breakeven_ticks_per_trade": 6.46
+          }
+        }
+      }
+    },
+    "decision": "AGUARDAR",
+    "orders_enabled": false,
+    "entry_permitted": false,
+    "fail_closed": true
+  },
+  "wdo_status": "MANTER_BLOQUEADO (WDO.costs_validated = False)",
+  "ohlcv_directory_status": "AUDITED_OK",
+  "ohlcv_symbols_found": [
+    "WDO$N",
+    "WDOF27",
+    "WIN$N",
+    "WING27",
+    "WINZ26"
+  ],
+  "win_m5_hourly_liquidity_profile": {
+    "09:00": {
+      "bars_m5": 1018,
+      "median_real_volume": 229580.0,
+      "median_tick_volume": 79191.0,
+      "median_lot_intensity": 2.8266,
+      "median_spread_pts": 5.0,
+      "median_range_pts": 350.0,
+      "range_to_breakeven_1x": 26.923,
+      "range_to_breakeven_2x": 15.217
+    },
+    "10:00": {
+      "bars_m5": 1020,
+      "median_real_volume": 324531.0,
+      "median_tick_volume": 106147.0,
+      "median_lot_intensity": 3.0552,
+      "median_spread_pts": 5.0,
+      "median_range_pts": 455.0,
+      "range_to_breakeven_1x": 35.0,
+      "range_to_breakeven_2x": 19.783
+    },
+    "11:00": {
+      "bars_m5": 1031,
+      "median_real_volume": 249280.0,
+      "median_tick_volume": 76758.0,
+      "median_lot_intensity": 3.2658,
+      "median_spread_pts": 5.0,
+      "median_range_pts": 380.0,
+      "range_to_breakeven_1x": 29.231,
+      "range_to_breakeven_2x": 16.522
+    },
+    "12:00": {
+      "bars_m5": 1032,
+      "median_real_volume": 162698.5,
+      "median_tick_volume": 47881.0,
+      "median_lot_intensity": 3.3724,
+      "median_spread_pts": 5.0,
+      "median_range_pts": 267.5,
+      "range_to_breakeven_1x": 20.577,
+      "range_to_breakeven_2x": 11.63
+    },
+    "13:00": {
+      "bars_m5": 1032,
+      "median_real_volume": 126077.5,
+      "median_tick_volume": 36372.5,
+      "median_lot_intensity": 3.4514,
+      "median_spread_pts": 5.0,
+      "median_range_pts": 215.0,
+      "range_to_breakeven_1x": 16.538,
+      "range_to_breakeven_2x": 9.348
+    },
+    "14:00": {
+      "bars_m5": 1032,
+      "median_real_volume": 119663.0,
+      "median_tick_volume": 33807.0,
+      "median_lot_intensity": 3.5137,
+      "median_spread_pts": 5.0,
+      "median_range_pts": 200.0,
+      "range_to_breakeven_1x": 15.385,
+      "range_to_breakeven_2x": 8.696
+    },
+    "15:00": {
+      "bars_m5": 1032,
+      "median_real_volume": 112183.5,
+      "median_tick_volume": 31486.0,
+      "median_lot_intensity": 3.4963,
+      "median_spread_pts": 5.0,
+      "median_range_pts": 185.0,
+      "range_to_breakeven_1x": 14.231,
+      "range_to_breakeven_2x": 8.043
+    },
+    "16:00": {
+      "bars_m5": 1032,
+      "median_real_volume": 100949.5,
+      "median_tick_volume": 28359.0,
+      "median_lot_intensity": 3.5265,
+      "median_spread_pts": 5.0,
+      "median_range_pts": 175.0,
+      "range_to_breakeven_1x": 13.462,
+      "range_to_breakeven_2x": 7.609
+    },
+    "17:00": {
+      "bars_m5": 1032,
+      "median_real_volume": 56730.0,
+      "median_tick_volume": 16225.5,
+      "median_lot_intensity": 3.3379,
+      "median_spread_pts": 5.0,
+      "median_range_pts": 140.0,
+      "range_to_breakeven_1x": 10.769,
+      "range_to_breakeven_2x": 6.087
+    },
+    "18:00": {
+      "bars_m5": 431,
+      "median_real_volume": 36652.0,
+      "median_tick_volume": 11980.0,
+      "median_lot_intensity": 2.8143,
+      "median_spread_pts": 5.0,
+      "median_range_pts": 160.0,
+      "range_to_breakeven_1x": 12.308,
+      "range_to_breakeven_2x": 6.957
+    }
+  },
+  "rollover_winz26_wing27": {
+    "schema": "prumo-mt5-rollover-audit-v3.1",
+    "symbol": "WIN",
+    "front_sessions": 90,
+    "next_sessions": 44,
+    "overlapping_sessions": 43,
+    "aligned_bars_count": 4628,
+    "rollover_trigger_date_causal": null,
+    "basis_median_pts": 3330.0,
+    "basis_min_pts": 2960.0,
+    "basis_max_pts": 4755.0,
+    "decision": "AGUARDAR",
+    "orders_enabled": false,
+    "fail_closed": true
+  },
+  "ticks_dom_directory_audit": {
+    "schema": "prumo-mt5-ticks-dom-directory-audit-v3.1",
+    "ticks_dom_dir": "C:\\Projetos\\prumo\\data\\mt5_raw\\ticks_dom",
+    "status": "PARTIAL_FAIL_CLOSED",
+    "integrity_ok": false,
+    "win_ticks_ready": true,
+    "win_dom_ready": true,
+    "ticks_files_audited": [
+      {
+        "schema": "prumo-mt5-ticks-audit-v3.1",
+        "source_file": "C:\\Projetos\\prumo\\data\\mt5_raw\\ticks_dom\\WDO$N_ticks.parquet",
+        "file_name": "WDO$N_ticks.parquet",
+        "dataset_sha256": "f829ad2d7cf7a730c48df8e5e0123d9ac127cf761913fd0bf637b6b093900cbd",
+        "generated_at": "2026-12-15T23:12:52.291025+00:00",
+        "mt5_symbol": "WDO$N",
+        "canonical_symbol": "WDO",
+        "source_timezone_requested": "MT5_BROKER_BRT",
+        "source_timezone": "MT5_BROKER_BRT",
+        "total_raw_ticks": 25000,
+        "valid_ticks_count": 25000,
+        "trade_ticks_count": 25000,
+        "out_of_order_count": 0,
+        "crossed_quote_count": 0,
+        "crossed_quote_ratio": 0.0,
+        "spread_pts_median": null,
+        "spread_pts_p90": null,
+        "spread_ticks_median": null,
+        "aggressor_buy_volume": 409484.0,
+        "aggressor_sell_volume": 0.0,
+        "order_flow_imbalance": 1.0,
+        "removed_records_total": 0,
+        "removed_by_reason": {},
+        "removed_records_log": [],
+        "integrity_ok": true,
+        "fail_closed_reasons": [
+          "wdo_costs_validated_false"
+        ],
+        "decision": "BLOQUEADO",
+        "orders_enabled": false,
+        "entry_permitted": false,
+        "fail_closed": true,
+        "contract_cost_blocked": true
+      },
+      {
+        "schema": "prumo-mt5-ticks-audit-v3.1",
+        "source_file": "C:\\Projetos\\prumo\\data\\mt5_raw\\ticks_dom\\WDOF27_ticks.parquet",
+        "file_name": "WDOF27_ticks.parquet",
+        "dataset_sha256": "3890a7d118de5daf866d78a959abdd95bfff1092cb8f6f96aad94897163153c0",
+        "generated_at": "2026-12-15T23:12:52.943666+00:00",
+        "mt5_symbol": "WDOF27",
+        "canonical_symbol": "WDO",
+        "source_timezone_requested": "MT5_BROKER_BRT",
+        "source_timezone": "MT5_BROKER_BRT",
+        "total_raw_ticks": 25000,
+        "valid_ticks_count": 24990,
+        "trade_ticks_count": 24990,
+        "out_of_order_count": 0,
+        "crossed_quote_count": 10,
+        "crossed_quote_ratio": 0.0004,
+        "spread_pts_median": 0.5,
+        "spread_pts_p90": 0.5,
+        "spread_ticks_median": 1.0,
+        "aggressor_buy_volume": 211861.0,
+        "aggressor_sell_volume": 206996.0,
+        "order_flow_imbalance": 0.011615,
+        "removed_records_total": 10,
+        "removed_by_reason": {
+          "crossed_bid_ask_tick": 10
+        },
+        "removed_records_log": [
+          {
+            "row_number": 169,
+            "raw_timestamp": "1797349191985",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 572,
+            "raw_timestamp": "1797349265444",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 1051,
+            "raw_timestamp": "1797349330581",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 2108,
+            "raw_timestamp": "1797349598678",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 4072,
+            "raw_timestamp": "1797350246137",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 7518,
+            "raw_timestamp": "1797351483084",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 11585,
+            "raw_timestamp": "1797352684884",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 18568,
+            "raw_timestamp": "1797355945559",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 21025,
+            "raw_timestamp": "1797357318986",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 23169,
+            "raw_timestamp": "1797358431614",
+            "reason": "crossed_bid_ask_tick"
+          }
+        ],
+        "integrity_ok": false,
+        "fail_closed_reasons": [
+          "ticks_bid_ask_cruzados(10)",
+          "wdo_costs_validated_false"
+        ],
+        "decision": "BLOQUEADO",
+        "orders_enabled": false,
+        "entry_permitted": false,
+        "fail_closed": true,
+        "contract_cost_blocked": true
+      },
+      {
+        "schema": "prumo-mt5-ticks-audit-v3.1",
+        "source_file": "C:\\Projetos\\prumo\\data\\mt5_raw\\ticks_dom\\WIN$N_ticks.parquet",
+        "file_name": "WIN$N_ticks.parquet",
+        "dataset_sha256": "4af23909c83674e8508e49103b1c287ffc82b37621519ed2216a3d1805d26d35",
+        "generated_at": "2026-12-15T23:12:53.628006+00:00",
+        "mt5_symbol": "WIN$N",
+        "canonical_symbol": "WIN",
+        "source_timezone_requested": "MT5_BROKER_BRT",
+        "source_timezone": "MT5_BROKER_BRT",
+        "total_raw_ticks": 25000,
+        "valid_ticks_count": 24972,
+        "trade_ticks_count": 24972,
+        "out_of_order_count": 0,
+        "crossed_quote_count": 0,
+        "crossed_quote_ratio": 0.0,
+        "spread_pts_median": null,
+        "spread_pts_p90": null,
+        "spread_ticks_median": null,
+        "aggressor_buy_volume": 192488.0,
+        "aggressor_sell_volume": 0.0,
+        "order_flow_imbalance": 1.0,
+        "removed_records_total": 28,
+        "removed_by_reason": {
+          "outside_regular_session_brt": 28
+        },
+        "removed_records_log": [
+          {
+            "row_number": 24973,
+            "raw_timestamp": "1797359487621",
+            "reason": "outside_regular_session_brt"
+          },
+          {
+            "row_number": 24974,
+            "raw_timestamp": "1797359487622",
+            "reason": "outside_regular_session_brt"
+          },
+          {
+            "row_number": 24975,
+            "raw_timestamp": "1797359487622",
+            "reason": "outside_regular_session_brt"
+          },
+          {
+            "row_number": 24976,
+            "raw_timestamp": "1797359487622",
+            "reason": "outside_regular_session_brt"
+          },
+          {
+            "row_number": 24977,
+            "raw_timestamp": "1797359487622",
+            "reason": "outside_regular_session_brt"
+          },
+          {
+            "row_number": 24978,
+            "raw_timestamp": "1797359487622",
+            "reason": "outside_regular_session_brt"
+          },
+          {
+            "row_number": 24979,
+            "raw_timestamp": "1797359487622",
+            "reason": "outside_regular_session_brt"
+          },
+          {
+            "row_number": 24980,
+            "raw_timestamp": "1797359487622",
+            "reason": "outside_regular_session_brt"
+          },
+          {
+            "row_number": 24981,
+            "raw_timestamp": "1797359487622",
+            "reason": "outside_regular_session_brt"
+          },
+          {
+            "row_number": 24982,
+            "raw_timestamp": "1797359487622",
+            "reason": "outside_regular_session_brt"
+          },
+          {
+            "row_number": 24983,
+            "raw_timestamp": "1797359487622",
+            "reason": "outside_regular_session_brt"
+          },
+          {
+            "row_number": 24984,
+            "raw_timestamp": "1797359487622",
+            "reason": "outside_regular_session_brt"
+          },
+          {
+            "row_number": 24985,
+            "raw_timestamp": "1797359487622",
+            "reason": "outside_regular_session_brt"
+          },
+          {
+            "row_number": 24986,
+            "raw_timestamp": "1797359487623",
+            "reason": "outside_regular_session_brt"
+          },
+          {
+            "row_number": 24987,
+            "raw_timestamp": "1797359487623",
+            "reason": "outside_regular_session_brt"
+          },
+          {
+            "row_number": 24988,
+            "raw_timestamp": "1797359487623",
+            "reason": "outside_regular_session_brt"
+          },
+          {
+            "row_number": 24989,
+            "raw_timestamp": "1797359487623",
+            "reason": "outside_regular_session_brt"
+          },
+          {
+            "row_number": 24990,
+            "raw_timestamp": "1797359487623",
+            "reason": "outside_regular_session_brt"
+          },
+          {
+            "row_number": 24991,
+            "raw_timestamp": "1797359487623",
+            "reason": "outside_regular_session_brt"
+          },
+          {
+            "row_number": 24992,
+            "raw_timestamp": "1797359487623",
+            "reason": "outside_regular_session_brt"
+          },
+          {
+            "row_number": 24993,
+            "raw_timestamp": "1797359487624",
+            "reason": "outside_regular_session_brt"
+          },
+          {
+            "row_number": 24994,
+            "raw_timestamp": "1797359487624",
+            "reason": "outside_regular_session_brt"
+          },
+          {
+            "row_number": 24995,
+            "raw_timestamp": "1797359487624",
+            "reason": "outside_regular_session_brt"
+          },
+          {
+            "row_number": 24996,
+            "raw_timestamp": "1797359487624",
+            "reason": "outside_regular_session_brt"
+          },
+          {
+            "row_number": 24997,
+            "raw_timestamp": "1797359487624",
+            "reason": "outside_regular_session_brt"
+          },
+          {
+            "row_number": 24998,
+            "raw_timestamp": "1797359487624",
+            "reason": "outside_regular_session_brt"
+          },
+          {
+            "row_number": 24999,
+            "raw_timestamp": "1797359487624",
+            "reason": "outside_regular_session_brt"
+          },
+          {
+            "row_number": 25000,
+            "raw_timestamp": "1797359487625",
+            "reason": "outside_regular_session_brt"
+          }
+        ],
+        "integrity_ok": true,
+        "fail_closed_reasons": [],
+        "decision": "AGUARDAR",
+        "orders_enabled": false,
+        "entry_permitted": false,
+        "fail_closed": true,
+        "contract_cost_blocked": false
+      },
+      {
+        "schema": "prumo-mt5-ticks-audit-v3.1",
+        "source_file": "C:\\Projetos\\prumo\\data\\mt5_raw\\ticks_dom\\WING27_ticks.parquet",
+        "file_name": "WING27_ticks.parquet",
+        "dataset_sha256": "65adf7da5ea1cfa3a31333c53acd6bb7376de401ec6a0de4d89d6fc4ac9adbff",
+        "generated_at": "2026-12-15T23:12:54.322772+00:00",
+        "mt5_symbol": "WING27",
+        "canonical_symbol": "WIN",
+        "source_timezone_requested": "MT5_BROKER_BRT",
+        "source_timezone": "MT5_BROKER_BRT",
+        "total_raw_ticks": 25000,
+        "valid_ticks_count": 24850,
+        "trade_ticks_count": 24850,
+        "out_of_order_count": 0,
+        "crossed_quote_count": 129,
+        "crossed_quote_ratio": 0.00516,
+        "spread_pts_median": 5.0,
+        "spread_pts_p90": 10.0,
+        "spread_ticks_median": 1.0,
+        "aggressor_buy_volume": 42138.0,
+        "aggressor_sell_volume": 50481.0,
+        "order_flow_imbalance": -0.090079,
+        "removed_records_total": 150,
+        "removed_by_reason": {
+          "crossed_bid_ask_tick": 129,
+          "outside_regular_session_brt": 21
+        },
+        "removed_records_log": [
+          {
+            "row_number": 128,
+            "raw_timestamp": "1797354000638",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 176,
+            "raw_timestamp": "1797354007286",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 195,
+            "raw_timestamp": "1797354007929",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 224,
+            "raw_timestamp": "1797354008337",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 253,
+            "raw_timestamp": "1797354011106",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 279,
+            "raw_timestamp": "1797354011833",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 318,
+            "raw_timestamp": "1797354013529",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 601,
+            "raw_timestamp": "1797354049251",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 611,
+            "raw_timestamp": "1797354050295",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 1004,
+            "raw_timestamp": "1797354117187",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 1162,
+            "raw_timestamp": "1797354160565",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 1587,
+            "raw_timestamp": "1797354275727",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 1676,
+            "raw_timestamp": "1797354307210",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 1680,
+            "raw_timestamp": "1797354307553",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 1783,
+            "raw_timestamp": "1797354345727",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 2245,
+            "raw_timestamp": "1797354516880",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 2504,
+            "raw_timestamp": "1797354599000",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 2768,
+            "raw_timestamp": "1797354673687",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 2853,
+            "raw_timestamp": "1797354694326",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 2871,
+            "raw_timestamp": "1797354697483",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 2878,
+            "raw_timestamp": "1797354698166",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 3427,
+            "raw_timestamp": "1797354856334",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 3489,
+            "raw_timestamp": "1797354870378",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 3807,
+            "raw_timestamp": "1797354938282",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 3921,
+            "raw_timestamp": "1797354980984",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 3967,
+            "raw_timestamp": "1797354988636",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 4084,
+            "raw_timestamp": "1797355013447",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 4093,
+            "raw_timestamp": "1797355014233",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 4375,
+            "raw_timestamp": "1797355085918",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 4431,
+            "raw_timestamp": "1797355100683",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 4709,
+            "raw_timestamp": "1797355182931",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 4768,
+            "raw_timestamp": "1797355208414",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 4983,
+            "raw_timestamp": "1797355255593",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 5134,
+            "raw_timestamp": "1797355302619",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 5163,
+            "raw_timestamp": "1797355310662",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 5638,
+            "raw_timestamp": "1797355418474",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 6033,
+            "raw_timestamp": "1797355550335",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 6434,
+            "raw_timestamp": "1797355687611",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 6540,
+            "raw_timestamp": "1797355715946",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 6944,
+            "raw_timestamp": "1797355866833",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 6954,
+            "raw_timestamp": "1797355867853",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 7110,
+            "raw_timestamp": "1797355919200",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 7273,
+            "raw_timestamp": "1797355953246",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 7297,
+            "raw_timestamp": "1797355958520",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 7521,
+            "raw_timestamp": "1797356008909",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 7816,
+            "raw_timestamp": "1797356071548",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 7861,
+            "raw_timestamp": "1797356079592",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 7983,
+            "raw_timestamp": "1797356111106",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 8061,
+            "raw_timestamp": "1797356127915",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 8773,
+            "raw_timestamp": "1797356361726",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 8871,
+            "raw_timestamp": "1797356382014",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 9363,
+            "raw_timestamp": "1797356493685",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 9575,
+            "raw_timestamp": "1797356585736",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 9644,
+            "raw_timestamp": "1797356607727",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 9678,
+            "raw_timestamp": "1797356614075",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 9738,
+            "raw_timestamp": "1797356641021",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 9821,
+            "raw_timestamp": "1797356649398",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 9925,
+            "raw_timestamp": "1797356656061",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 10754,
+            "raw_timestamp": "1797356882507",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 11010,
+            "raw_timestamp": "1797356966537",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 11196,
+            "raw_timestamp": "1797357004329",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 11219,
+            "raw_timestamp": "1797357007412",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 11735,
+            "raw_timestamp": "1797357107218",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 11881,
+            "raw_timestamp": "1797357142526",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 12231,
+            "raw_timestamp": "1797357234173",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 12314,
+            "raw_timestamp": "1797357238487",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 12375,
+            "raw_timestamp": "1797357240230",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 12774,
+            "raw_timestamp": "1797357304580",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 12993,
+            "raw_timestamp": "1797357328746",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 13224,
+            "raw_timestamp": "1797357348378",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 13354,
+            "raw_timestamp": "1797357361674",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 13532,
+            "raw_timestamp": "1797357390013",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 13642,
+            "raw_timestamp": "1797357420135",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 13832,
+            "raw_timestamp": "1797357450898",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 14257,
+            "raw_timestamp": "1797357505845",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 14390,
+            "raw_timestamp": "1797357513233",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 14490,
+            "raw_timestamp": "1797357523011",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 14606,
+            "raw_timestamp": "1797357539095",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 15070,
+            "raw_timestamp": "1797357607376",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 15161,
+            "raw_timestamp": "1797357617486",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 15613,
+            "raw_timestamp": "1797357685044",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 16055,
+            "raw_timestamp": "1797357734082",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 16097,
+            "raw_timestamp": "1797357740015",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 16456,
+            "raw_timestamp": "1797357785183",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 16491,
+            "raw_timestamp": "1797357786555",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 16499,
+            "raw_timestamp": "1797357786873",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 17172,
+            "raw_timestamp": "1797357854837",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 17783,
+            "raw_timestamp": "1797357916789",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 18087,
+            "raw_timestamp": "1797357922683",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 18191,
+            "raw_timestamp": "1797357927278",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 18198,
+            "raw_timestamp": "1797357927637",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 18255,
+            "raw_timestamp": "1797357932885",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 18376,
+            "raw_timestamp": "1797357942683",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 18432,
+            "raw_timestamp": "1797357947236",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 18887,
+            "raw_timestamp": "1797358020341",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 19193,
+            "raw_timestamp": "1797358060913",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 19232,
+            "raw_timestamp": "1797358066589",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 19294,
+            "raw_timestamp": "1797358069723",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 19373,
+            "raw_timestamp": "1797358074955",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 19396,
+            "raw_timestamp": "1797358078126",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 19989,
+            "raw_timestamp": "1797358193284",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 20039,
+            "raw_timestamp": "1797358195031",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 20198,
+            "raw_timestamp": "1797358206583",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 20626,
+            "raw_timestamp": "1797358244039",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 20783,
+            "raw_timestamp": "1797358264248",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 20846,
+            "raw_timestamp": "1797358278676",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 21430,
+            "raw_timestamp": "1797358412383",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 21911,
+            "raw_timestamp": "1797358454733",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 21926,
+            "raw_timestamp": "1797358455084",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 21961,
+            "raw_timestamp": "1797358456139",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 21993,
+            "raw_timestamp": "1797358456419",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 22243,
+            "raw_timestamp": "1797358467688",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 22485,
+            "raw_timestamp": "1797358494247",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 22607,
+            "raw_timestamp": "1797358500220",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 22656,
+            "raw_timestamp": "1797358501810",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 22870,
+            "raw_timestamp": "1797358517721",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 23102,
+            "raw_timestamp": "1797358561316",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 23203,
+            "raw_timestamp": "1797358574423",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 23267,
+            "raw_timestamp": "1797358583848",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 23477,
+            "raw_timestamp": "1797358644000",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 23711,
+            "raw_timestamp": "1797358730528",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 24972,
+            "raw_timestamp": "1797359111416",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 24973,
+            "raw_timestamp": "1797359114739",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 24974,
+            "raw_timestamp": "1797359116272",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 24975,
+            "raw_timestamp": "1797359123000",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 24976,
+            "raw_timestamp": "1797359126531",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 24977,
+            "raw_timestamp": "1797359137332",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 24978,
+            "raw_timestamp": "1797359142804",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 24979,
+            "raw_timestamp": "1797359148025",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 24980,
+            "raw_timestamp": "1797359160336",
+            "reason": "outside_regular_session_brt"
+          },
+          {
+            "row_number": 24981,
+            "raw_timestamp": "1797359207435",
+            "reason": "outside_regular_session_brt"
+          },
+          {
+            "row_number": 24982,
+            "raw_timestamp": "1797359222267",
+            "reason": "outside_regular_session_brt"
+          },
+          {
+            "row_number": 24983,
+            "raw_timestamp": "1797359276596",
+            "reason": "outside_regular_session_brt"
+          },
+          {
+            "row_number": 24984,
+            "raw_timestamp": "1797359279581",
+            "reason": "outside_regular_session_brt"
+          },
+          {
+            "row_number": 24985,
+            "raw_timestamp": "1797359282353",
+            "reason": "outside_regular_session_brt"
+          },
+          {
+            "row_number": 24986,
+            "raw_timestamp": "1797359341000",
+            "reason": "outside_regular_session_brt"
+          },
+          {
+            "row_number": 24987,
+            "raw_timestamp": "1797359377530",
+            "reason": "outside_regular_session_brt"
+          },
+          {
+            "row_number": 24988,
+            "raw_timestamp": "1797359432729",
+            "reason": "outside_regular_session_brt"
+          },
+          {
+            "row_number": 24989,
+            "raw_timestamp": "1797359461391",
+            "reason": "outside_regular_session_brt"
+          },
+          {
+            "row_number": 24990,
+            "raw_timestamp": "1797359477581",
+            "reason": "outside_regular_session_brt"
+          },
+          {
+            "row_number": 24991,
+            "raw_timestamp": "1797359477581",
+            "reason": "outside_regular_session_brt"
+          },
+          {
+            "row_number": 24992,
+            "raw_timestamp": "1797359477581",
+            "reason": "outside_regular_session_brt"
+          },
+          {
+            "row_number": 24993,
+            "raw_timestamp": "1797359477581",
+            "reason": "outside_regular_session_brt"
+          },
+          {
+            "row_number": 24994,
+            "raw_timestamp": "1797359477581",
+            "reason": "outside_regular_session_brt"
+          },
+          {
+            "row_number": 24995,
+            "raw_timestamp": "1797359477582",
+            "reason": "outside_regular_session_brt"
+          },
+          {
+            "row_number": 24996,
+            "raw_timestamp": "1797359477582",
+            "reason": "outside_regular_session_brt"
+          },
+          {
+            "row_number": 24997,
+            "raw_timestamp": "1797359477582",
+            "reason": "outside_regular_session_brt"
+          },
+          {
+            "row_number": 24998,
+            "raw_timestamp": "1797359477582",
+            "reason": "outside_regular_session_brt"
+          },
+          {
+            "row_number": 24999,
+            "raw_timestamp": "1797359477582",
+            "reason": "outside_regular_session_brt"
+          },
+          {
+            "row_number": 25000,
+            "raw_timestamp": "1797359477582",
+            "reason": "outside_regular_session_brt"
+          }
+        ],
+        "integrity_ok": false,
+        "fail_closed_reasons": [
+          "ticks_bid_ask_cruzados(129)"
+        ],
+        "decision": "BLOQUEADO",
+        "orders_enabled": false,
+        "entry_permitted": false,
+        "fail_closed": true,
+        "contract_cost_blocked": false
+      },
+      {
+        "schema": "prumo-mt5-ticks-audit-v3.1",
+        "source_file": "C:\\Projetos\\prumo\\data\\mt5_raw\\ticks_dom\\WINZ26_ticks.parquet",
+        "file_name": "WINZ26_ticks.parquet",
+        "dataset_sha256": "4f85aee2d81d91272f68e9ad53d7f3d63d5ea983a0e114ef2b2478e92c52353a",
+        "generated_at": "2026-12-15T23:12:54.872708+00:00",
+        "mt5_symbol": "WINZ26",
+        "canonical_symbol": "WIN",
+        "source_timezone_requested": "MT5_BROKER_BRT",
+        "source_timezone": "MT5_BROKER_BRT",
+        "total_raw_ticks": 25000,
+        "valid_ticks_count": 24914,
+        "trade_ticks_count": 24914,
+        "out_of_order_count": 0,
+        "crossed_quote_count": 49,
+        "crossed_quote_ratio": 0.00196,
+        "spread_pts_median": 5.0,
+        "spread_pts_p90": 5.0,
+        "spread_ticks_median": 1.0,
+        "aggressor_buy_volume": 90711.0,
+        "aggressor_sell_volume": 91391.0,
+        "order_flow_imbalance": -0.003734,
+        "removed_records_total": 86,
+        "removed_by_reason": {
+          "crossed_bid_ask_tick": 49,
+          "outside_regular_session_brt": 37
+        },
+        "removed_records_log": [
+          {
+            "row_number": 872,
+            "raw_timestamp": "1797357719029",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 1775,
+            "raw_timestamp": "1797357740032",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 3368,
+            "raw_timestamp": "1797357785187",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 3478,
+            "raw_timestamp": "1797357786587",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 3501,
+            "raw_timestamp": "1797357786936",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 4588,
+            "raw_timestamp": "1797357819484",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 5302,
+            "raw_timestamp": "1797357854801",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 5481,
+            "raw_timestamp": "1797357864277",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 6730,
+            "raw_timestamp": "1797357922736",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 6731,
+            "raw_timestamp": "1797357922736",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 7024,
+            "raw_timestamp": "1797357927277",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 7055,
+            "raw_timestamp": "1797357927625",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 7620,
+            "raw_timestamp": "1797357942675",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 7757,
+            "raw_timestamp": "1797357947218",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 8957,
+            "raw_timestamp": "1797358020330",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 9705,
+            "raw_timestamp": "1797358066589",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 9815,
+            "raw_timestamp": "1797358069733",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 11464,
+            "raw_timestamp": "1797358193284",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 11518,
+            "raw_timestamp": "1797358195026",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 11767,
+            "raw_timestamp": "1797358200289",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 12009,
+            "raw_timestamp": "1797358206560",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 15478,
+            "raw_timestamp": "1797358393463",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 15659,
+            "raw_timestamp": "1797358412348",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 16078,
+            "raw_timestamp": "1797358433585",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 16745,
+            "raw_timestamp": "1797358455087",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 16868,
+            "raw_timestamp": "1797358456135",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 16999,
+            "raw_timestamp": "1797358456470",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 17763,
+            "raw_timestamp": "1797358482321",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 18016,
+            "raw_timestamp": "1797358494286",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 18109,
+            "raw_timestamp": "1797358496002",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 18311,
+            "raw_timestamp": "1797358500191",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 18451,
+            "raw_timestamp": "1797358502675",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 19003,
+            "raw_timestamp": "1797358517727",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 19164,
+            "raw_timestamp": "1797358520180",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 20011,
+            "raw_timestamp": "1797358561470",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 20179,
+            "raw_timestamp": "1797358566005",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 20424,
+            "raw_timestamp": "1797358574421",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 20606,
+            "raw_timestamp": "1797358583887",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 21204,
+            "raw_timestamp": "1797358644030",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 24346,
+            "raw_timestamp": "1797359017520",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 24859,
+            "raw_timestamp": "1797359093752",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 24881,
+            "raw_timestamp": "1797359094188",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 24957,
+            "raw_timestamp": "1797359100135",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 24958,
+            "raw_timestamp": "1797359100135",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 24959,
+            "raw_timestamp": "1797359100469",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 24960,
+            "raw_timestamp": "1797359100469",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 24961,
+            "raw_timestamp": "1797359101180",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 24962,
+            "raw_timestamp": "1797359101525",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 24963,
+            "raw_timestamp": "1797359104318",
+            "reason": "crossed_bid_ask_tick"
+          },
+          {
+            "row_number": 24964,
+            "raw_timestamp": "1797359160330",
+            "reason": "outside_regular_session_brt"
+          },
+          {
+            "row_number": 24965,
+            "raw_timestamp": "1797359190644",
+            "reason": "outside_regular_session_brt"
+          },
+          {
+            "row_number": 24966,
+            "raw_timestamp": "1797359264727",
+            "reason": "outside_regular_session_brt"
+          },
+          {
+            "row_number": 24967,
+            "raw_timestamp": "1797359320277",
+            "reason": "outside_regular_session_brt"
+          },
+          {
+            "row_number": 24968,
+            "raw_timestamp": "1797359332000",
+            "reason": "outside_regular_session_brt"
+          },
+          {
+            "row_number": 24969,
+            "raw_timestamp": "1797359343000",
+            "reason": "outside_regular_session_brt"
+          },
+          {
+            "row_number": 24970,
+            "raw_timestamp": "1797359419127",
+            "reason": "outside_regular_session_brt"
+          },
+          {
+            "row_number": 24971,
+            "raw_timestamp": "1797359487621",
+            "reason": "outside_regular_session_brt"
+          },
+          {
+            "row_number": 24972,
+            "raw_timestamp": "1797359487622",
+            "reason": "outside_regular_session_brt"
+          },
+          {
+            "row_number": 24973,
+            "raw_timestamp": "1797359487622",
+            "reason": "outside_regular_session_brt"
+          },
+          {
+            "row_number": 24974,
+            "raw_timestamp": "1797359487622",
+            "reason": "outside_regular_session_brt"
+          },
+          {
+            "row_number": 24975,
+            "raw_timestamp": "1797359487622",
+            "reason": "outside_regular_session_brt"
+          },
+          {
+            "row_number": 24976,
+            "raw_timestamp": "1797359487622",
+            "reason": "outside_regular_session_brt"
+          },
+          {
+            "row_number": 24977,
+            "raw_timestamp": "1797359487622",
+            "reason": "outside_regular_session_brt"
+          },
+          {
+            "row_number": 24978,
+            "raw_timestamp": "1797359487622",
+            "reason": "outside_regular_session_brt"
+          },
+          {
+            "row_number": 24979,
+            "raw_timestamp": "1797359487622",
+            "reason": "outside_regular_session_brt"
+          },
+          {
+            "row_number": 24980,
+            "raw_timestamp": "1797359487622",
+            "reason": "outside_regular_session_brt"
+          },
+          {
+            "row_number": 24981,
+            "raw_timestamp": "1797359487622",
+            "reason": "outside_regular_session_brt"
+          },
+          {
+            "row_number": 24982,
+            "raw_timestamp": "1797359487622",
+            "reason": "outside_regular_session_brt"
+          },
+          {
+            "row_number": 24983,
+            "raw_timestamp": "1797359487622",
+            "reason": "outside_regular_session_brt"
+          },
+          {
+            "row_number": 24984,
+            "raw_timestamp": "1797359487623",
+            "reason": "outside_regular_session_brt"
+          },
+          {
+            "row_number": 24985,
+            "raw_timestamp": "1797359487623",
+            "reason": "outside_regular_session_brt"
+          },
+          {
+            "row_number": 24986,
+            "raw_timestamp": "1797359487623",
+            "reason": "outside_regular_session_brt"
+          },
+          {
+            "row_number": 24987,
+            "raw_timestamp": "1797359487623",
+            "reason": "outside_regular_session_brt"
+          },
+          {
+            "row_number": 24988,
+            "raw_timestamp": "1797359487623",
+            "reason": "outside_regular_session_brt"
+          },
+          {
+            "row_number": 24989,
+            "raw_timestamp": "1797359487623",
+            "reason": "outside_regular_session_brt"
+          },
+          {
+            "row_number": 24990,
+            "raw_timestamp": "1797359487623",
+            "reason": "outside_regular_session_brt"
+          },
+          {
+            "row_number": 24991,
+            "raw_timestamp": "1797359487624",
+            "reason": "outside_regular_session_brt"
+          },
+          {
+            "row_number": 24992,
+            "raw_timestamp": "1797359487624",
+            "reason": "outside_regular_session_brt"
+          },
+          {
+            "row_number": 24993,
+            "raw_timestamp": "1797359487624",
+            "reason": "outside_regular_session_brt"
+          },
+          {
+            "row_number": 24994,
+            "raw_timestamp": "1797359487624",
+            "reason": "outside_regular_session_brt"
+          },
+          {
+            "row_number": 24995,
+            "raw_timestamp": "1797359487624",
+            "reason": "outside_regular_session_brt"
+          },
+          {
+            "row_number": 24996,
+            "raw_timestamp": "1797359487624",
+            "reason": "outside_regular_session_brt"
+          },
+          {
+            "row_number": 24997,
+            "raw_timestamp": "1797359487624",
+            "reason": "outside_regular_session_brt"
+          },
+          {
+            "row_number": 24998,
+            "raw_timestamp": "1797359487625",
+            "reason": "outside_regular_session_brt"
+          },
+          {
+            "row_number": 24999,
+            "raw_timestamp": "1797359487625",
+            "reason": "outside_regular_session_brt"
+          },
+          {
+            "row_number": 25000,
+            "raw_timestamp": "1797359487625",
+            "reason": "outside_regular_session_brt"
+          }
+        ],
+        "integrity_ok": false,
+        "fail_closed_reasons": [
+          "ticks_bid_ask_cruzados(49)"
+        ],
+        "decision": "BLOQUEADO",
+        "orders_enabled": false,
+        "entry_permitted": false,
+        "fail_closed": true,
+        "contract_cost_blocked": false
+      }
+    ],
+    "dom_files_audited": [
+      {
+        "schema": "prumo-mt5-dom-audit-v3.1",
+        "source_file": "C:\\Projetos\\prumo\\data\\mt5_raw\\ticks_dom\\WDOF27_dom.parquet",
+        "file_name": "WDOF27_dom.parquet",
+        "dataset_sha256": "56e6d85a5936a8454764cdd74be6d7c76e6b284f7da228e00422855d7c991fa1",
+        "generated_at": "2026-12-15T23:12:54.951179+00:00",
+        "mt5_symbol": "WDOF27",
+        "canonical_symbol": "WDO",
+        "total_raw_rows": 60,
+        "total_snapshots_seen": 3,
+        "valid_snapshots_count": 3,
+        "dom_available": true,
+        "one_sided_count": 0,
+        "crossed_count": 0,
+        "shallow_count": 0,
+        "spread_pts_median": 0.5,
+        "spread_ticks_median": 1.0,
+        "obi_l1_mean": 0.058824,
+        "obi_depth_mean": -0.347319,
+        "removed_records_total": 0,
+        "removed_by_reason": {},
+        "integrity_ok": true,
+        "fail_closed_reasons": [
+          "wdo_costs_validated_false"
+        ],
+        "decision": "BLOQUEADO",
+        "orders_enabled": false,
+        "entry_permitted": false,
+        "fail_closed": true,
+        "contract_cost_blocked": true
+      },
+      {
+        "schema": "prumo-mt5-dom-audit-v3.1",
+        "source_file": "C:\\Projetos\\prumo\\data\\mt5_raw\\ticks_dom\\WING27_dom.parquet",
+        "file_name": "WING27_dom.parquet",
+        "dataset_sha256": "d0b2cd0d3f49892fd894d4bf2c55bb71b86ac735017a0f401a6da1e7b8d1b8ef",
+        "generated_at": "2026-12-15T23:12:55.024454+00:00",
+        "mt5_symbol": "WING27",
+        "canonical_symbol": "WIN",
+        "total_raw_rows": 60,
+        "total_snapshots_seen": 3,
+        "valid_snapshots_count": 3,
+        "dom_available": true,
+        "one_sided_count": 0,
+        "crossed_count": 0,
+        "shallow_count": 0,
+        "spread_pts_median": 5.0,
+        "spread_ticks_median": 1.0,
+        "obi_l1_mean": -0.759494,
+        "obi_depth_mean": -0.482625,
+        "removed_records_total": 0,
+        "removed_by_reason": {},
+        "integrity_ok": true,
+        "fail_closed_reasons": [],
+        "decision": "AGUARDAR",
+        "orders_enabled": false,
+        "entry_permitted": false,
+        "fail_closed": true,
+        "contract_cost_blocked": false
+      },
+      {
+        "schema": "prumo-mt5-dom-audit-v3.1",
+        "source_file": "C:\\Projetos\\prumo\\data\\mt5_raw\\ticks_dom\\WINZ26_dom.parquet",
+        "file_name": "WINZ26_dom.parquet",
+        "dataset_sha256": "eb055a6c9270c53beb593205f90103e89357bf0926becb318a67846c49bbed3e",
+        "generated_at": "2026-12-15T23:12:55.087871+00:00",
+        "mt5_symbol": "WINZ26",
+        "canonical_symbol": "WIN",
+        "total_raw_rows": 60,
+        "total_snapshots_seen": 3,
+        "valid_snapshots_count": 3,
+        "dom_available": true,
+        "one_sided_count": 0,
+        "crossed_count": 0,
+        "shallow_count": 0,
+        "spread_pts_median": 10.0,
+        "spread_ticks_median": 2.0,
+        "obi_l1_mean": -0.891892,
+        "obi_depth_mean": -0.918699,
+        "removed_records_total": 0,
+        "removed_by_reason": {},
+        "integrity_ok": true,
+        "fail_closed_reasons": [],
+        "decision": "AGUARDAR",
+        "orders_enabled": false,
+        "entry_permitted": false,
+        "fail_closed": true,
+        "contract_cost_blocked": false
+      }
+    ],
+    "wdo_blocked": true,
+    "wdo_readiness": {
+      "symbol": "WDO",
+      "broker": "rico",
+      "wdo_decision": "MANTER_BLOQUEADO",
+      "allowed_decisions": [
+        "MANTER_BLOQUEADO",
+        "LIBERAR_PESQUISA_PAPER",
+        "DESCARTAR"
+      ],
+      "costs_validated": false,
+      "b3_spec_matches_official": true,
+      "official_spec": {
+        "tick_size": 0.5,
+        "point_value": 10.0,
+        "tick_value_brl": 5.0,
+        "regular_session_brt": "09:00-18:30"
+      },
+      "rationale": "WDO permanece bloqueado (validated=false) até auditoria tarifária por nota SINACOR real.",
+      "operational_decision": "AGUARDAR",
+      "entry_permitted": false,
+      "orders_enabled": false,
+      "fail_closed": true
+    },
+    "data_gate_decision": "BLOQUEADO",
+    "decision": "AGUARDAR",
+    "blockers": [
+      "WDOF27_ticks.parquet: ticks_bid_ask_cruzados(10), wdo_costs_validated_false",
+      "WING27_ticks.parquet: ticks_bid_ask_cruzados(129)",
+      "WINZ26_ticks.parquet: ticks_bid_ask_cruzados(49)"
+    ],
+    "ram_rss_mb": 266.75,
+    "orders_enabled": false,
+    "entry_permitted": false,
+    "fail_closed": true
+  },
+  "microstructure_research_sufficiency_win": {
+    "schema": "prumo-ticks-dom-sufficiency-gate-v3.1",
+    "symbol": "WIN",
+    "chosen_ticker": "WINZ26",
+    "sufficient_for_microstructure_research": false,
+    "data_gate_decision": "BLOQUEADO",
+    "decision": "AGUARDAR",
+    "metrics": {
+      "total_sessions_seen": 1,
+      "sessions_outside_near_expiry": [],
+      "sessions_in_near_expiry": [
+        "2026-12-15"
+      ],
+      "quote_ticks_with_bid_ask": 24914,
+      "crossed_quote_count": 49,
+      "liquid_minutes_0915_1645_outside_expiry": 0.0,
+      "pre_flat_minutes_total": 9.0,
+      "dom_snapshots_total": 3,
+      "dom_snapshots_in_regular_session_outside_expiry": 0
+    },
+    "thresholds": {
+      "min_regular_sessions": 5,
+      "min_liquid_minutes_total": 180.0,
+      "min_dom_snapshots_in_session": 50,
+      "exclude_near_expiry": true
+    },
+    "blockers": [
+      "ticks:ticks_bid_ask_cruzados(49)",
+      "amostra_exclusiva_em_janela_near_expiry(['2026-12-15'])",
+      "pregoes_regulares_insuficientes(0<5)",
+      "minutos_liquidos_0915_1645_insuficientes(0.0<180.0)",
+      "snapshots_dom_em_pregao_regular_insuficientes(0<50,total=3)"
+    ],
+    "orders_enabled": false,
+    "entry_permitted": false,
+    "fail_closed": true
+  },
+  "incremental_progress_wing27": {
+    "schema": "prumo-incremental-ticks-dom-progress-v3.1",
+    "symbol": "WIN",
+    "target_ticker": "WING27",
+    "recommended_front_month": "WING27",
+    "reference_date": "2026-12-15",
+    "tick_files_scanned": 2,
+    "dom_files_scanned": 1,
+    "eligible_regular_sessions_count": 0,
+    "eligible_regular_sessions": [],
+    "excluded_near_expiry_sessions": [
+      "2026-12-15"
+    ],
+    "total_liquid_minutes_0915_1645": 0.0,
+    "total_dom_snapshots_in_regular": 0,
+    "remaining_sessions_needed": 5,
+    "remaining_liquid_minutes_needed": 180.0,
+    "remaining_dom_snapshots_needed": 50,
+    "ready_for_preregistration": false,
+    "data_gate_decision": "BLOQUEADO",
+    "decision": "AGUARDAR",
+    "blockers": [
+      "pregoes_regulares_limpos_insuficientes(0<5)",
+      "minutos_liquidos_0915_1645_insuficientes(0.0<180.0)",
+      "snapshots_dom_regulares_insuficientes(0<50)"
+    ],
+    "sessions_detail": {
+      "2026-12-15": {
+        "session_date": "2026-12-15",
+        "near_expiry": true,
+        "ticks_count": 24850,
+        "quote_ticks_count": 24850,
+        "crossed_quote_count": 129,
+        "liquid_minutes_0915_1645": 0,
+        "dom_snapshots_in_regular": 0,
+        "dom_snapshots_total": 3,
+        "ticks_integrity_ok": false,
+        "dom_integrity_ok": true,
+        "eligible_for_research": false
+      }
+    },
+    "recommended_capture_command": ".\\.venv-mt5\\Scripts\\python.exe tools\\export_mt5_ticks_dom.py --symbols WING27 --incremental --enforce-liquid-window --lookback-minutes 60 --max-ticks 50000 --dom-snapshots 15 --dom-interval-ms 1000",
+    "orders_enabled": false,
+    "entry_permitted": false,
+    "fail_closed": true
+  },
+  "microstructure_bridge_winz26": {
+    "schema": "prumo-mt5-microstructure-bridge-v3.1",
+    "symbol": "WIN",
+    "ticks_fed": 500,
+    "dom_snapshots_fed": 3,
+    "has_both_ticks_and_dom": true,
+    "microstructure_snapshot": {
+      "flow": {
+        "symbol": "WIN",
+        "tick_count": 100,
+        "buy_volume": 726.0,
+        "sell_volume": 98.0,
+        "cvd": 628.0,
+        "ofi": 0.762136,
+        "price_displacement_ticks": 11.0,
+        "absorption_detected": false,
+        "absorption_side": null,
+        "orders_enabled": false
+      },
+      "book": {
+        "valid": true,
+        "reason": "ok",
+        "levels_used": 5,
+        "best_bid": 162740.0,
+        "best_ask": 162750.0,
+        "bid_liquidity": 20.0,
+        "ask_liquidity": 473.0,
+        "obi_l1": -0.891892,
+        "obi_depth": -0.918864,
+        "spread_pts": 10.0,
+        "spread_ticks": 2.0,
+        "orders_enabled": false
+      }
+    },
+    "gate_decision": {
+      "decision": "AGUARDAR",
+      "decision_v31": "AGUARDAR",
+      "entry_permitted": false,
+      "order_execution_enabled": false,
+      "blockers": [
+        "Estratégia sem validação fora da amostra aprovada",
+        "Probabilidade não calibrada",
+        "Vantagem líquida positiva não demonstrada",
+        "Autorização manual não armada"
+      ],
+      "server_notes": [],
+      "evidence": {
+        "real_market_data": true,
+        "feed_healthy": true,
+        "feed_age_ms": 50,
+        "max_feed_age_ms": 2000,
+        "out_of_sample_validated": false,
+        "calibrated_probability": false,
+        "positive_net_edge": false,
+        "costs_validated_for_contract": true,
+        "risk_limits_ok": true,
+        "kill_switch_active": false,
+        "manual_arming_active": false,
+        "drift_clear": true,
+        "data_integrity_ok": true
+      }
+    },
+    "decision": "AGUARDAR",
+    "orders_enabled": false,
+    "entry_permitted": false,
+    "fail_closed": true
+  },
+  "ram_rss_mb": 267.77,
+  "ram_within_v31_budget": true,
+  "decision": "AGUARDAR",
+  "orders_enabled": false,
+  "entry_permitted": false,
+  "fail_closed": true
+}
