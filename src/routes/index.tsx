@@ -4,6 +4,7 @@ import {
   PrumoFocusView,
   type ActivePosition,
   type JournalEntry,
+  type DriftStabilityState,
   type SessionState,
 } from "@/components/prumo/PrumoFocusView";
 import { ProCandleChart } from "@/components/prumo/ProCandleChart";
@@ -56,7 +57,8 @@ function Home() {
   const [dailyPnlBrl, setDailyPnlBrl] = useState<number>(0);
   const [position, setPosition] = useState<ActivePosition | null>(null);
   const [journal, setJournal] = useState<JournalEntry[]>([]);
-  const [sessionState, setSessionState] = useState<SessionState>("IDLE");
+  const [sessionState, setSessionState] = useState<SessionState>("AGUARDAR");
+  const [driftStabilityState, setDriftStabilityState] = useState<DriftStabilityState>("NORMAL");
   const [specValidated, setSpecValidated] = useState<boolean>(false);
 
   const syncEngine = useCallback(async () => {
@@ -78,19 +80,29 @@ function Home() {
       if (statusRes.status === "fulfilled" && statusRes.value) {
         const st = statusRes.value as Record<string, unknown>;
         const origParams = st.original_parameters as { ok?: boolean } | undefined;
+        const rawDrift = String(st.drift_stability_state ?? "").toUpperCase();
+        const resolvedDrift: DriftStabilityState =
+          rawDrift === "ALERTA" || rawDrift === "DEGRADADO" || rawDrift === "SUSPENSO" || rawDrift === "NORMAL"
+            ? (rawDrift as DriftStabilityState)
+            : st.drift_alert_active === true
+              ? "SUSPENSO"
+              : "NORMAL";
+        setDriftStabilityState(resolvedDrift);
+
         const blockedByEngine =
           st.kill_switch_active === true ||
           st.drift_alert_active === true ||
+          resolvedDrift === "SUSPENSO" ||
           st.paper_state === "blocked" ||
           st.order_execution !== "disabled" ||
           (origParams !== undefined && origParams.ok === false);
         if (blockedByEngine) {
-          setSessionState("OUT_OF_WINDOW");
-        } else if (st.service === "online") {
-          setSessionState((prev) => (prev === "IDLE" ? "MONITORING" : prev));
+          setSessionState("BLOQUEADO");
+        } else {
+          setSessionState("AGUARDAR");
         }
       } else {
-        setSessionState("IDLE");
+        setSessionState("AGUARDAR");
       }
 
       if (simRes.status === "fulfilled" && simRes.value) {
@@ -137,7 +149,7 @@ function Home() {
     } catch {
       // Mantém estado seguro e fail-closed caso o motor esteja desligado
       setSpecValidated(false);
-      setSessionState("IDLE");
+      setSessionState("AGUARDAR");
     }
   }, []);
 
@@ -160,12 +172,12 @@ function Home() {
       await setEngineKillSwitch(!nextActive);
       // Nunca promove estado otimisticamente na UI: apenas a resposta autoritativa do Python define sessionState.
       if (!nextActive) {
-        setSessionState("OUT_OF_WINDOW");
+        setSessionState("BLOQUEADO");
       }
       await syncEngine();
     } catch {
       // Fail-closed em caso de falha de comunicação com o motor Python
-      setSessionState("IDLE");
+      setSessionState("AGUARDAR");
     }
   };
 
@@ -178,6 +190,7 @@ function Home() {
       dailyPnlBrl={dailyPnlBrl}
       dailyMaxLossBrl={75}
       sessionState={sessionState}
+      driftStabilityState={driftStabilityState}
       position={position}
       journal={journal}
       onToggleSession={handleToggleSession}

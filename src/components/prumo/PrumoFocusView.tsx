@@ -1,7 +1,12 @@
 import React, { useMemo, useState } from "react";
 import "./PrumoFocusView.css";
 
+export type DriftStabilityState = "NORMAL" | "ALERTA" | "DEGRADADO" | "SUSPENSO";
+
 export type SessionState =
+  | "AGUARDAR"
+  | "BLOQUEADO"
+  | "SINAL_APROVADO"
   | "IDLE"
   | "MONITORING"
   | "OUT_OF_WINDOW"
@@ -36,6 +41,7 @@ export interface PrumoFocusProps {
   dailyPnlBrl?: number;
   dailyMaxLossBrl?: number;
   sessionState?: SessionState;
+  driftStabilityState?: DriftStabilityState;
   position?: ActivePosition | null;
   journal?: JournalEntry[];
   onToggleSession?: (nextActive: boolean) => void;
@@ -55,7 +61,8 @@ export const PrumoFocusView: React.FC<PrumoFocusProps> = ({
   initialCapitalBrl = 1000,
   dailyPnlBrl = 0,
   dailyMaxLossBrl = 75,
-  sessionState = "IDLE",
+  sessionState = "AGUARDAR",
+  driftStabilityState = "NORMAL",
   position = null,
   journal = [],
   onToggleSession,
@@ -73,11 +80,17 @@ export const PrumoFocusView: React.FC<PrumoFocusProps> = ({
     sessionState === "DAILY_LOCKED" || dailyPnlBrl <= -Math.abs(dailyMaxLossBrl);
 
   const effectiveState: SessionState = useMemo(() => {
-    if (!specValidated && sessionState === "IDLE") return "SPEC_UNVALIDATED";
+    if (sessionState === "BLOQUEADO" || sessionState === "OUT_OF_WINDOW" || driftStabilityState === "SUSPENSO") {
+      return "BLOQUEADO";
+    }
+    if (!specValidated && (sessionState === "IDLE" || sessionState === "AGUARDAR")) {
+      return "SPEC_UNVALIDATED";
+    }
     if (isDailyLocked) return "DAILY_LOCKED";
     if (position) return "IN_POSITION";
+    if (sessionState === "IDLE" || sessionState === "MONITORING") return "AGUARDAR";
     return sessionState;
-  }, [specValidated, sessionState, isDailyLocked, position]);
+  }, [specValidated, sessionState, driftStabilityState, isDailyLocked, position]);
 
   const lossUsedPct = useMemo(() => {
     if (dailyPnlBrl >= 0) return 0;
@@ -89,20 +102,21 @@ export const PrumoFocusView: React.FC<PrumoFocusProps> = ({
 
   const statusBadgeText = useMemo(() => {
     switch (effectiveState) {
-      case "SPEC_UNVALIDATED":
-        return "CUSTOS PENDENTES • PAPER";
-      case "DAILY_LOCKED":
-        return `TRAVA DIÁRIA (-R$ ${dailyMaxLossBrl.toFixed(0)})`;
-      case "IN_POSITION":
-        return `POSICIONADO • 1 ${symbol}`;
+      case "BLOQUEADO":
       case "OUT_OF_WINDOW":
-        return "FORA DA JANELA";
-      case "MONITORING":
-        return "MONITORANDO • PAPER";
+        return `BLOQUEADO ? DRIFT ${driftStabilityState}`;
+      case "SINAL_APROVADO":
+        return `SINAL_APROVADO ? PAPER ? DRIFT ${driftStabilityState}`;
+      case "SPEC_UNVALIDATED":
+        return `AGUARDAR ? CUSTOS PENDENTES ? DRIFT ${driftStabilityState}`;
+      case "DAILY_LOCKED":
+        return `BLOQUEADO ? TRAVA DI?RIA (-R$ ${dailyMaxLossBrl.toFixed(0)})`;
+      case "IN_POSITION":
+        return `POSICIONADO ? 1 ${symbol} ? DRIFT ${driftStabilityState}`;
       default:
-        return "PRONTO • FAIL-CLOSED";
+        return `AGUARDAR ? FAIL-CLOSED ? DRIFT ${driftStabilityState}`;
     }
-  }, [effectiveState, dailyMaxLossBrl, symbol]);
+  }, [effectiveState, driftStabilityState, dailyMaxLossBrl, symbol]);
 
   const handlePrimaryAction = () => {
     if (position && onFlattenPosition) {
