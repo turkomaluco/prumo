@@ -2161,3 +2161,27 @@ Foram detectados e formalmente resolvidos **2 conflitos** entre `PLANO_ALPHA_PRU
   - Suíte completa `pytest` (`engine\tests`): **`239 passed in 80.88s`**.
   - Recorte `pytest -k "safety or manifesto or invariant"`: **`23 passed, 216 deselected in 5.57s`**.
   - **Estado final:** **`AGUARDAR`**, `orders_enabled = false`, `fail_closed = true`, `WDO.costs_validated = false`, `main` intocada.
+
+
+---
+
+## Ciclo 70 — Verificação do Ledger Consolidado (Reconciliação Ciclo 69) e Alinhamento Mínimo de Drift/Ciclo de Vida na UI
+- **Data/Horário:** 2026-12-18 06:51 BRT
+- **Branch de desenvolvimento isolada:** `dev/quant-autonomo-v081` (`main` preservada intacta em `e863f46`)
+- **Escopo:** ciclo curto de governança e verificação sem nova família de alpha e sem alteração de arquivos constitucionais (`MANIFESTO_PRUMO_QUANT.md`, `governance/policies/validation_thresholds.yaml`, `config/params.yaml`, `config/original-parameters.json` 100% intactos).
+- **1. Auditoria do Trial Ledger Consolidado (`data/research_campaigns/*/prumo.sqlite3`, `mode=ro`, `RAM RSS = 27,297 MB`):**
+  - **WIN (15 bancos SQLite):** `global_n_trials = 89`, `unique_recorded_rows = 55`, `sharpe_history_count = 33`, `consolidation_sha256 = 17aef7a3ce699bc380f9ae0f8bde4b1f46185394ced8c087a0e35a07ff6d39f5`.
+  - **WDO (6 bancos SQLite):** `global_n_trials = 15`, `sharpe_history_count = 2`, `consolidation_sha256 = b9010922fcb3752936c4981a10f5bdd58831f9e0f612820515bc2d5f5f8be0e7` (`costs_validated = false`, mantido `BLOQUEADO`).
+  - **Reconciliação com `data/campaign_hyp_win_atrnorm_001_v1_seed42_report.json`:** **100% consistente** com os bancos SQLite (`global_n_before = 87`, `global_n_after = 89`, `sharpe_history_count_before = 31`, `sharpe_history_count_after = 33`, mesmo `consolidation_sha256_after`, `local_chain_valid = true`).
+  - **Divergência residual identificada (exclusivamente documental no texto do Ciclo 69 acima):** o texto do Ciclo 69 havia registrado os números da 1ª execução (`2026-12-16T15:51:32Z`: `N = 83 -> 85`, `sharpe_history = 27 -> 29`), enquanto o banco append-only `campaign_hyp_win_atrnorm_001_v1_seed42/prumo.sqlite3` preserva integralmente 6 registros de 3 execuções determinísticas idênticas (`15:51:32Z` [`N=84..85`], `21:30:36Z` [`N=86..87`] e `21:30:43Z` [`N=88..89`], todas com Sharpes `-0,483107` / `-0,265735` e veredito `AGUARDAR`). Pela regra append-only do Manifesto v3.1, nenhum registro histórico foi removido; a referência vigente consolidada do WIN é **`N = 89`** e **`33` Sharpes**.
+- **2. Alinhamento Mínimo Somente-Leitura na UI (4 Estados de Drift + Ciclo de Vida v3.1):**
+  - `src/lib/prumo/governance.ts`: adicionados tipos/constantes canônicos `CANONICAL_DRIFT_STATES` (`NORMAL`, `ALERTA`, `DEGRADADO`, `SUSPENSO`) e `CANONICAL_STRATEGY_STATES` (`IDEA..SUSPENDED..RETIRED`), helpers `normalizeDriftStabilityState()` e `deriveStrategyLifecycleView()`, e `driftStabilityState` em `GovernanceViewState` (mantendo `entryPermitted = false`, `ordersEnabled = false`, fail-closed em `AGUARDAR`/`BLOQUEADO`).
+  - `src/lib/engine/client.ts`: adicionado `getStrategyLifecycle()` (`/api/v1/strategies/lifecycle`) e tipagem opcional de `drift_stability_state`/`drift_alert_active` em `EngineStatus`.
+  - `src/components/prumo/ProductionOpsPanel.tsx`: substituído o badge binário `DRIFT ALERT`/`DRIFT CLEAR` pelo estado canônico `DRIFT: {NORMAL|ALERTA|DEGRADADO|SUSPENSO}` e exibido o resumo somente-leitura do ciclo de vida das estratégias (`/api/v1/strategies/lifecycle` + cadeia SHA-256).
+  - `src/components/prumo/PrumoFocusView.tsx` e `src/routes/index.tsx`: unificados os tipos de drift/ciclo de vida via `@/lib/prumo/governance` e conectada a leitura fail-closed de `/api/v1/strategies/lifecycle` na rota principal.
+  - `src/lib/prumo/governance.test.ts`: adicionado teste cobrindo os 4 estados canônicos de drift, estágios de ciclo de vida (`IDEA`, `SUSPENDED`, `RETIRED`), fail-closed offline e contrato read-only da UI.
+- **3. Verificações Executadas (`seed=42`, `PYTHONDONTWRITEBYTECODE=1`, `-p no:cacheprovider`):**
+  - `pytest -k "safety or manifesto or invariant or drift or global_trials"`: **`36 passed, 203 deselected in 10.11s`**.
+  - `node --experimental-strip-types --test src/lib/prumo/governance.test.ts`: **`8 pass / 0 fail`** (`765,8 ms`).
+  - `npm run build` (`tsc --noEmit && vite build`): **OK** (`1699 modules transformed`, `built in 11.08s`).
+  - **Estado final:** **`AGUARDAR`**, `orders_enabled = false`, `entry_permitted = false`, `fail_closed = true`, `WDO.costs_validated = false`, `main` intocada.

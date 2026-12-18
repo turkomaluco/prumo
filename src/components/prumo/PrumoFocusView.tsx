@@ -1,7 +1,8 @@
 import React, { useMemo, useState } from "react";
+import type { DriftStabilityState, StrategyLifecycleState } from "@/lib/prumo/governance";
 import "./PrumoFocusView.css";
 
-export type DriftStabilityState = "NORMAL" | "ALERTA" | "DEGRADADO" | "SUSPENSO";
+export type { DriftStabilityState, StrategyLifecycleState };
 
 export type SessionState =
   | "AGUARDAR"
@@ -42,6 +43,7 @@ export interface PrumoFocusProps {
   dailyMaxLossBrl?: number;
   sessionState?: SessionState;
   driftStabilityState?: DriftStabilityState;
+  lifecycleStage?: StrategyLifecycleState | null;
   position?: ActivePosition | null;
   journal?: JournalEntry[];
   onToggleSession?: (nextActive: boolean) => void;
@@ -63,6 +65,7 @@ export const PrumoFocusView: React.FC<PrumoFocusProps> = ({
   dailyMaxLossBrl = 75,
   sessionState = "AGUARDAR",
   driftStabilityState = "NORMAL",
+  lifecycleStage = null,
   position = null,
   journal = [],
   onToggleSession,
@@ -133,7 +136,9 @@ export const PrumoFocusView: React.FC<PrumoFocusProps> = ({
       <header className="prumo-topbar">
         <div className="prumo-brand">
           <span className="prumo-logo">PRUMO</span>
-          <span className="prumo-pill">{symbol} • 1 Contrato</span>
+          <span className="prumo-pill">
+            {symbol} • 1 Contrato{lifecycleStage ? ` • ${lifecycleStage}` : ""}
+          </span>
         </div>
 
         <div className="prumo-mode-tag safe">

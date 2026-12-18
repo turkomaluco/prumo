@@ -3,6 +3,62 @@
  * A interface NUNCA aprova operações, NUNCA altera limites de risco e NUNCA contorna o motor Python.
  */
 
+export const CANONICAL_DRIFT_STATES = ["NORMAL", "ALERTA", "DEGRADADO", "SUSPENSO"] as const;
+export type DriftStabilityState = (typeof CANONICAL_DRIFT_STATES)[number];
+
+export const CANONICAL_STRATEGY_STATES = [
+  "IDEA",
+  "RESEARCH",
+  "REJECTED",
+  "INCONCLUSIVE",
+  "VALIDATING",
+  "APPROVED_RESEARCH",
+  "PAPER_TRADING",
+  "MONITORING",
+  "DEGRADED",
+  "SUSPENDED",
+  "RETIRED",
+] as const;
+export type StrategyLifecycleState = (typeof CANONICAL_STRATEGY_STATES)[number];
+
+const DRIFT_STATE_SET = new Set<string>(CANONICAL_DRIFT_STATES);
+const STRATEGY_STATE_SET = new Set<string>(CANONICAL_STRATEGY_STATES);
+const BLOCKED_STRATEGY_STATE_SET = new Set<string>(["REJECTED", "INCONCLUSIVE", "DEGRADED", "SUSPENDED", "RETIRED"]);
+
+export type StrategyLifecycleTransition = {
+  transition_id?: number;
+  strategy_id: string;
+  from_state: string | null;
+  to_state: string;
+  reason?: string;
+  actor?: string;
+  created_at?: string;
+};
+
+export type StrategyLifecycleSummary = {
+  strategy_id: string | null;
+  current_state: string | null;
+  transitions: StrategyLifecycleTransition[];
+  chain?: { valid?: boolean; count?: number };
+  orders_enabled: boolean;
+};
+
+export type StrategyLifecycleItemView = {
+  readonly strategyId: string;
+  readonly state: StrategyLifecycleState;
+  readonly blocked: boolean;
+  readonly updatedAt: string | null;
+};
+
+export type StrategyLifecycleViewState = {
+  readonly available: boolean;
+  readonly chainValid: boolean;
+  readonly ordersEnabled: false;
+  readonly primaryState: StrategyLifecycleState | null;
+  readonly strategies: StrategyLifecycleItemView[];
+  readonly totalTransitions: number;
+};
+
 export type GovernanceBrokerRow = {
   broker: string;
   symbol: "WIN" | "WDO" | string;
@@ -62,6 +118,9 @@ export type GovernanceSummary = {
   drift_latch: {
     active: boolean;
     drift_clear: boolean;
+    stability_state?: DriftStabilityState | string | null;
+    auto_suspend?: boolean;
+    revalidation_required?: boolean;
     alerts: string[];
     updated_at: string | null;
   };
@@ -90,10 +149,80 @@ export type GovernanceViewState = {
   readonly ledgerChainValid: boolean;
   readonly wdoBlocked: boolean;
   readonly driftAlertActive: boolean;
+  readonly driftStabilityState: DriftStabilityState;
   readonly blockers: string[];
   readonly winInterFrictionPts: number | null;
   readonly wdoInterFrictionPts: number | null;
 };
+
+export function normalizeDriftStabilityState(
+  rawState?: string | null,
+  driftAlertActive?: boolean,
+): DriftStabilityState {
+  const upper = String(rawState ?? "").trim().toUpperCase();
+  if (DRIFT_STATE_SET.has(upper)) {
+    return upper as DriftStabilityState;
+  }
+  return driftAlertActive === true ? "SUSPENSO" : "NORMAL";
+}
+
+export function normalizeStrategyLifecycleState(rawState?: string | null): StrategyLifecycleState | null {
+  const upper = String(rawState ?? "").trim().toUpperCase();
+  return STRATEGY_STATE_SET.has(upper) ? (upper as StrategyLifecycleState) : null;
+}
+
+export function deriveStrategyLifecycleView(
+  summary: StrategyLifecycleSummary | null | undefined,
+): StrategyLifecycleViewState {
+  if (!summary || typeof summary !== "object") {
+    return {
+      available: false,
+      chainValid: false,
+      ordersEnabled: false,
+      primaryState: null,
+      strategies: [],
+      totalTransitions: 0,
+    };
+  }
+
+  const transitions = Array.isArray(summary.transitions) ? summary.transitions : [];
+  const latestByStrategy = new Map<string, StrategyLifecycleItemView>();
+
+  for (const tr of transitions) {
+    const sid = String(tr?.strategy_id ?? "").trim();
+    const state = normalizeStrategyLifecycleState(tr?.to_state);
+    if (!sid || !state) continue;
+    latestByStrategy.set(sid, {
+      strategyId: sid,
+      state,
+      blocked: BLOCKED_STRATEGY_STATE_SET.has(state),
+      updatedAt: tr?.created_at ?? null,
+    });
+  }
+
+  const directState = normalizeStrategyLifecycleState(summary.current_state);
+  if (summary.strategy_id && directState && !latestByStrategy.has(summary.strategy_id)) {
+    latestByStrategy.set(summary.strategy_id, {
+      strategyId: summary.strategy_id,
+      state: directState,
+      blocked: BLOCKED_STRATEGY_STATE_SET.has(directState),
+      updatedAt: null,
+    });
+  }
+
+  const strategies = Array.from(latestByStrategy.values());
+  const primaryState =
+    directState ?? (strategies.length > 0 ? strategies[strategies.length - 1].state : null);
+
+  return {
+    available: true,
+    chainValid: summary.chain?.valid !== false && summary.orders_enabled === false,
+    ordersEnabled: false,
+    primaryState,
+    strategies,
+    totalTransitions: transitions.length,
+  };
+}
 
 /**
  * Converte o resumo autoritativo do Python em estado de exibição estritamente fail-closed.
@@ -112,6 +241,7 @@ export function deriveGovernanceViewState(summary: GovernanceSummary | null | un
       ledgerChainValid: false,
       wdoBlocked: true,
       driftAlertActive: false,
+      driftStabilityState: "NORMAL",
       blockers,
       winInterFrictionPts: null,
       wdoInterFrictionPts: null,
@@ -143,7 +273,12 @@ export function deriveGovernanceViewState(summary: GovernanceSummary | null | un
   if (wdoBlocked) blockers.push("WDO bloqueado: costs_validated=false (auditoria tarifária pendente)");
 
   const driftAlertActive = summary.drift_latch?.active === true || summary.drift_latch?.drift_clear === false;
-  if (driftAlertActive) blockers.push("Edge decay ativo (Page-Hinkley / CUSUM latch)");
+  const driftStabilityState = normalizeDriftStabilityState(summary.drift_latch?.stability_state, driftAlertActive);
+  if (driftAlertActive || driftStabilityState === "SUSPENSO") {
+    blockers.push(`Edge decay ativo (${driftStabilityState} — Page-Hinkley / CUSUM latch)`);
+  } else if (driftStabilityState === "ALERTA" || driftStabilityState === "DEGRADADO") {
+    blockers.push(`Monitor de drift em estado ${driftStabilityState}`);
+  }
 
   if (!summary.microstructure?.live_l2_feed_active) {
     blockers.push("Feed L2/Times&Trades ao vivo não conectado (microestrutura em espera)");
@@ -153,7 +288,7 @@ export function deriveGovernanceViewState(summary: GovernanceSummary | null | un
   const winInter = matrix.find((r) => r.broker === "inter" && r.symbol === "WIN");
   const wdoInter = matrix.find((r) => r.broker === "inter" && r.symbol === "WDO");
 
-  const hardBlocked = !locksHealthy || driftAlertActive;
+  const hardBlocked = !locksHealthy || driftAlertActive || driftStabilityState === "SUSPENSO";
 
   return {
     decision: hardBlocked ? "BLOQUEADO" : "AGUARDAR",
@@ -163,6 +298,7 @@ export function deriveGovernanceViewState(summary: GovernanceSummary | null | un
     ledgerChainValid,
     wdoBlocked,
     driftAlertActive,
+    driftStabilityState,
     blockers,
     winInterFrictionPts: winInter ? winInter.breakeven_points_per_trade : null,
     wdoInterFrictionPts: wdoInter ? wdoInter.breakeven_points_per_trade : null,

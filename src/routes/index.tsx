@@ -6,14 +6,21 @@ import {
   type JournalEntry,
   type DriftStabilityState,
   type SessionState,
+  type StrategyLifecycleState,
 } from "@/components/prumo/PrumoFocusView";
 import { ProCandleChart } from "@/components/prumo/ProCandleChart";
 import {
   engineRequest,
   getEngineStatus,
   getOrderLifecycleStatus,
+  getStrategyLifecycle,
   setEngineKillSwitch,
 } from "@/lib/engine/client";
+import {
+  deriveStrategyLifecycleView,
+  normalizeDriftStabilityState,
+  type StrategyLifecycleSummary,
+} from "@/lib/prumo/governance";
 
 export const Route = createFileRoute("/")({
   component: Home,
@@ -59,17 +66,26 @@ function Home() {
   const [journal, setJournal] = useState<JournalEntry[]>([]);
   const [sessionState, setSessionState] = useState<SessionState>("AGUARDAR");
   const [driftStabilityState, setDriftStabilityState] = useState<DriftStabilityState>("NORMAL");
+  const [lifecycleStage, setLifecycleStage] = useState<StrategyLifecycleState | null>(null);
   const [specValidated, setSpecValidated] = useState<boolean>(false);
 
   const syncEngine = useCallback(async () => {
     try {
-      const [statusRes, ordersRes, simRes, journalRes, costsRes] = await Promise.allSettled([
+      const [statusRes, ordersRes, simRes, journalRes, costsRes, lifecycleRes] = await Promise.allSettled([
         getEngineStatus(),
         getOrderLifecycleStatus(),
         engineRequest<Record<string, unknown>>("/api/v1/simulation/status"),
         engineRequest<unknown>("/api/v1/journal/decisions?symbol=WIN&limit=20"),
         engineRequest<{ validated?: boolean }>("/api/v1/costs/resolve?symbol=WIN"),
+        getStrategyLifecycle() as Promise<StrategyLifecycleSummary>,
       ]);
+
+      if (lifecycleRes.status === "fulfilled" && lifecycleRes.value) {
+        const lcView = deriveStrategyLifecycleView(lifecycleRes.value);
+        setLifecycleStage(lcView.primaryState);
+      } else {
+        setLifecycleStage(null);
+      }
 
       if (costsRes.status === "fulfilled" && costsRes.value) {
         setSpecValidated(costsRes.value.validated === true);
@@ -80,13 +96,10 @@ function Home() {
       if (statusRes.status === "fulfilled" && statusRes.value) {
         const st = statusRes.value as Record<string, unknown>;
         const origParams = st.original_parameters as { ok?: boolean } | undefined;
-        const rawDrift = String(st.drift_stability_state ?? "").toUpperCase();
-        const resolvedDrift: DriftStabilityState =
-          rawDrift === "ALERTA" || rawDrift === "DEGRADADO" || rawDrift === "SUSPENSO" || rawDrift === "NORMAL"
-            ? (rawDrift as DriftStabilityState)
-            : st.drift_alert_active === true
-              ? "SUSPENSO"
-              : "NORMAL";
+        const resolvedDrift = normalizeDriftStabilityState(
+          st.drift_stability_state != null ? String(st.drift_stability_state) : null,
+          st.drift_alert_active === true,
+        );
         setDriftStabilityState(resolvedDrift);
 
         const blockedByEngine =
@@ -191,6 +204,7 @@ function Home() {
       dailyMaxLossBrl={75}
       sessionState={sessionState}
       driftStabilityState={driftStabilityState}
+      lifecycleStage={lifecycleStage}
       position={position}
       journal={journal}
       onToggleSession={handleToggleSession}

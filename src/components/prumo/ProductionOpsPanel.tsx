@@ -8,10 +8,16 @@ import {
   getGovernanceSummary,
   getLatencyTelemetry,
   getOrderLifecycleStatus,
+  getStrategyLifecycle,
   runHotpathBenchmark,
   runValidationSuite,
 } from "@/lib/engine/client";
-import { deriveGovernanceViewState, type GovernanceSummary } from "@/lib/prumo/governance";
+import {
+  deriveGovernanceViewState,
+  deriveStrategyLifecycleView,
+  type GovernanceSummary,
+  type StrategyLifecycleSummary,
+} from "@/lib/prumo/governance";
 
 type LatencyStage = {
   count: number;
@@ -84,17 +90,19 @@ export function ProductionOpsPanel({ oosReturns, nTrials = 4 }: Props) {
   const [reactionInst, setReactionInst] = useState<"WIN" | "WDO">("WIN");
   const [serverVal, setServerVal] = useState<ValidationResult | null>(null);
   const [governance, setGovernance] = useState<GovernanceSummary | null>(null);
+  const [lifecycle, setLifecycle] = useState<StrategyLifecycleSummary | null>(null);
 
   const refreshAll = useCallback(async () => {
     setBusy(true);
     try {
-      const [ord, lat, feed, jr, reac, gov] = await Promise.all([
+      const [ord, lat, feed, jr, reac, gov, lc] = await Promise.all([
         getOrderLifecycleStatus() as Promise<OrderStatus>,
         getLatencyTelemetry() as Promise<{ stages?: Record<string, LatencyStage> }>,
         getFeedStatus() as Promise<{ active_adapter?: string }>,
         engineRequest<{ items: JournalItem[] }>("/api/v1/journal/decisions?limit=8"),
         getConditionalReactions(reactionInst) as Promise<ReactionSummary>,
         (getGovernanceSummary() as Promise<GovernanceSummary>).catch(() => null),
+        (getStrategyLifecycle() as Promise<StrategyLifecycleSummary>).catch(() => null),
       ]);
       setOrderStatus(ord);
       setStages(lat.stages ?? {});
@@ -102,9 +110,11 @@ export function ProductionOpsPanel({ oosReturns, nTrials = 4 }: Props) {
       setJournal(jr.items ?? []);
       setReactions(reac);
       setGovernance(gov);
+      setLifecycle(lc);
       setOffline(false);
     } catch {
       setGovernance(null);
+      setLifecycle(null);
       setOffline(true);
     } finally {
       setBusy(false);
@@ -165,8 +175,15 @@ export function ProductionOpsPanel({ oosReturns, nTrials = 4 }: Props) {
   };
 
   const govView = deriveGovernanceViewState(governance);
+  const lifecycleView = deriveStrategyLifecycleView(lifecycle);
   const winManifest = governance?.data_quality?.manifests?.WIN;
   const wdoManifest = governance?.data_quality?.manifests?.WDO;
+  const driftBadgeTone =
+    govView.driftStabilityState === "NORMAL"
+      ? "bg-pine text-bg"
+      : govView.driftStabilityState === "ALERTA"
+        ? "bg-ink text-bg"
+        : "bg-oxide text-bg";
 
   return (
     <section aria-label="Governança, Telemetria e Operação do Motor" className="space-y-4 rounded-2xl bg-surface p-4 ring-1 ring-line">
@@ -343,12 +360,8 @@ export function ProductionOpsPanel({ oosReturns, nTrials = 4 }: Props) {
             >
               {govView.locksHealthy ? "TRAVAS SEED=42 OK" : "FAIL-CLOSED ATIVO"}
             </span>
-            <span
-              className={`rounded px-2 py-0.5 text-[10px] font-semibold ${
-                govView.driftAlertActive ? "bg-oxide text-bg" : "bg-pine text-bg"
-              }`}
-            >
-              {govView.driftAlertActive ? "DRIFT ALERT" : "DRIFT CLEAR"}
+            <span className={`rounded px-2 py-0.5 text-[10px] font-semibold ${driftBadgeTone}`}>
+              DRIFT: {govView.driftStabilityState}
             </span>
             <span
               className={`rounded px-2 py-0.5 text-[10px] font-semibold ${
@@ -359,7 +372,7 @@ export function ProductionOpsPanel({ oosReturns, nTrials = 4 }: Props) {
             </span>
           </div>
         </div>
-        <dl className="mt-2 grid grid-cols-2 gap-2 text-xs tabular-nums md:grid-cols-4">
+        <dl className="mt-2 grid grid-cols-2 gap-2 text-xs tabular-nums md:grid-cols-5">
           <div>
             <dt className="text-[11px] text-muted">Custos B3 (Inter 1-tick)</dt>
             <dd className="font-medium text-ink">
@@ -395,7 +408,33 @@ export function ProductionOpsPanel({ oosReturns, nTrials = 4 }: Props) {
                 : "PRONTA · AGUARDANDO FEED"}
             </dd>
           </div>
+          <div>
+            <dt className="text-[11px] text-muted">Ciclo de Vida (v3.1)</dt>
+            <dd className="font-medium text-ink">
+              {lifecycleView.available
+                ? lifecycleView.strategies.length > 0
+                  ? `${lifecycleView.primaryState ?? "RESEARCH"} (${lifecycleView.strategies.length} est. · ${
+                      lifecycleView.chainValid ? "SHA-256 OK" : "CADEIA INVÁLIDA"
+                    })`
+                  : `SEM TRANSIÇÕES (${lifecycleView.chainValid ? "SHA-256 OK" : "OFFLINE"})`
+                : "—"}
+            </dd>
+          </div>
         </dl>
+        {lifecycleView.strategies.length > 0 && (
+          <div className="mt-2 flex flex-wrap gap-1.5 text-[11px]">
+            {lifecycleView.strategies.slice(0, 6).map((st) => (
+              <span
+                key={st.strategyId}
+                className={`rounded px-2 py-0.5 font-medium ${
+                  st.blocked ? "bg-oxide/15 text-oxide" : "bg-surface text-ink ring-1 ring-line"
+                }`}
+              >
+                {st.strategyId}: {st.state}
+              </span>
+            ))}
+          </div>
+        )}
         {govView.blockers.length > 0 && (
           <p className="mt-2 text-[11px] text-muted">
             Guardas ativos: {govView.blockers.join(" · ")}

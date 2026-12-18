@@ -1,6 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { deriveGovernanceViewState, type GovernanceSummary } from "./governance.ts";
+import {
+  CANONICAL_DRIFT_STATES,
+  CANONICAL_STRATEGY_STATES,
+  deriveGovernanceViewState,
+  deriveStrategyLifecycleView,
+  normalizeDriftStabilityState,
+  type GovernanceSummary,
+} from "./governance.ts";
 
 function makeValidSummary(overrides: Partial<GovernanceSummary> = {}): GovernanceSummary {
   return {
@@ -228,4 +235,64 @@ test("alinhamento Manifesto: MIN_DSR_PROBABILITY >= 0.95, seed=42 padrão e rela
   assert.ok(!md.includes("APROVADO (ao menos um cabeçote)"), "Relatório consultivo não deve simular aprovação do gate Python");
   assert.ok(md.includes("orders_enabled=false"), "Relatório deve registrar orders_enabled=false");
   assert.ok(md.includes("evaluate_gate"), "Relatório deve atribuir autoridade exclusiva ao evaluate_gate Python");
+});
+
+test("alinhamento UI v3.1: 4 estados canônicos de drift e estágios de ciclo de vida somente-leitura", async () => {
+  assert.deepEqual([...CANONICAL_DRIFT_STATES], ["NORMAL", "ALERTA", "DEGRADADO", "SUSPENSO"]);
+  assert.ok(CANONICAL_STRATEGY_STATES.includes("IDEA"));
+  assert.ok(CANONICAL_STRATEGY_STATES.includes("SUSPENDED"));
+  assert.ok(CANONICAL_STRATEGY_STATES.includes("RETIRED"));
+
+  for (const state of CANONICAL_DRIFT_STATES) {
+    assert.equal(normalizeDriftStabilityState(state.toLowerCase(), false), state);
+    const view = deriveGovernanceViewState(
+      makeValidSummary({
+        drift_latch: {
+          active: state === "SUSPENSO",
+          drift_clear: state !== "SUSPENSO",
+          stability_state: state,
+          alerts: state === "SUSPENSO" ? ["EDGE_DECAY"] : [],
+          updated_at: "2026-12-18T09:00:00Z",
+        },
+      }),
+    );
+    assert.equal(view.driftStabilityState, state);
+    assert.equal(view.entryPermitted, false);
+    assert.equal(view.ordersEnabled, false);
+    assert.equal(view.decision, state === "SUSPENSO" ? "BLOQUEADO" : "AGUARDAR");
+  }
+
+  assert.equal(normalizeDriftStabilityState(null, true), "SUSPENSO");
+  assert.equal(normalizeDriftStabilityState("UNKNOWN", false), "NORMAL");
+
+  const offlineLc = deriveStrategyLifecycleView(null);
+  assert.equal(offlineLc.available, false);
+  assert.equal(offlineLc.chainValid, false);
+  assert.equal(offlineLc.ordersEnabled, false);
+
+  const lcView = deriveStrategyLifecycleView({
+    strategy_id: null,
+    current_state: null,
+    transitions: [
+      { strategy_id: "HYP-WIN-ATRNORM-001-v1", from_state: null, to_state: "IDEA", created_at: "2026-12-16T10:00:00Z" },
+      { strategy_id: "HYP-WIN-ATRNORM-001-v1", from_state: "IDEA", to_state: "SUSPENDED", created_at: "2026-12-16T11:00:00Z" },
+      { strategy_id: "HYP-WIN-FLOW-001-v1", from_state: "RESEARCH", to_state: "RETIRED", created_at: "2026-12-16T12:00:00Z" },
+    ],
+    chain: { valid: true, count: 3 },
+    orders_enabled: false,
+  });
+  assert.equal(lcView.available, true);
+  assert.equal(lcView.chainValid, true);
+  assert.equal(lcView.ordersEnabled, false);
+  assert.equal(lcView.strategies.length, 2);
+  assert.equal(lcView.strategies[0].state, "SUSPENDED");
+  assert.equal(lcView.strategies[0].blocked, true);
+  assert.equal(lcView.primaryState, "RETIRED");
+
+  const { readFileSync } = await import("node:fs");
+  const opsSrc = readFileSync(new URL("../../components/prumo/ProductionOpsPanel.tsx", import.meta.url), "utf8");
+  const routeSrc = readFileSync(new URL("../../routes/index.tsx", import.meta.url), "utf8");
+  assert.ok(opsSrc.includes("DRIFT: {govView.driftStabilityState}"), "ProductionOpsPanel deve exibir os 4 estados canônicos de drift");
+  assert.ok(opsSrc.includes("getStrategyLifecycle"), "ProductionOpsPanel deve ler /api/v1/strategies/lifecycle");
+  assert.ok(routeSrc.includes("getStrategyLifecycle"), "Rota principal deve ler /api/v1/strategies/lifecycle");
 });

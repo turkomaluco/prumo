@@ -13,6 +13,8 @@ export type EngineStatus = {
   risk_policy_approved?: boolean;
   kill_switch_active?: boolean;
   paper_state?: "ok" | "blocked";
+  drift_alert_active?: boolean;
+  drift_stability_state?: "NORMAL" | "ALERTA" | "DEGRADADO" | "SUSPENSO" | string;
 };
 
 export class EngineError extends Error {
@@ -110,6 +112,8 @@ export const getResearchLedger = (symbol?: "WIN" | "WDO", limit = 50) =>
 export const getDriftStatus = () => engineRequest("/api/v1/monitoring/drift/status");
 export const getMicrostructureStatus = () => engineRequest("/api/v1/microstructure/status");
 export const getGovernanceSummary = () => engineRequest("/api/v1/governance/summary");
+export const getStrategyLifecycle = (strategyId?: string) =>
+  engineRequest(`/api/v1/strategies/lifecycle${strategyId ? `?strategy_id=${encodeURIComponent(strategyId)}` : ""}`);
 export const verifyResearchLedger = () => engineRequest("/api/v1/research/ledger/verify");
 export const getReproducibilityManifest = () => engineRequest("/api/v1/reproducibility");
 export const getB3Contracts = (dateIso?: string) =>
