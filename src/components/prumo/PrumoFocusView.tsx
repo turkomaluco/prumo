@@ -103,18 +103,17 @@ export const PrumoFocusView: React.FC<PrumoFocusProps> = ({
   const statusBadgeText = useMemo(() => {
     switch (effectiveState) {
       case "BLOQUEADO":
-      case "OUT_OF_WINDOW":
-        return `BLOQUEADO ? DRIFT ${driftStabilityState}`;
+        return `BLOQUEADO • DRIFT ${driftStabilityState}`;
       case "SINAL_APROVADO":
-        return `SINAL_APROVADO ? PAPER ? DRIFT ${driftStabilityState}`;
+        return `SINAL_APROVADO • PAPER • DRIFT ${driftStabilityState}`;
       case "SPEC_UNVALIDATED":
-        return `AGUARDAR ? CUSTOS PENDENTES ? DRIFT ${driftStabilityState}`;
+        return `AGUARDAR • CUSTOS PENDENTES • DRIFT ${driftStabilityState}`;
       case "DAILY_LOCKED":
-        return `BLOQUEADO ? TRAVA DI?RIA (-R$ ${dailyMaxLossBrl.toFixed(0)})`;
+        return `BLOQUEADO • TRAVA DIÁRIA (-R$ ${dailyMaxLossBrl.toFixed(0)})`;
       case "IN_POSITION":
-        return `POSICIONADO ? 1 ${symbol} ? DRIFT ${driftStabilityState}`;
+        return `POSICIONADO • 1 ${symbol} • DRIFT ${driftStabilityState}`;
       default:
-        return `AGUARDAR ? FAIL-CLOSED ? DRIFT ${driftStabilityState}`;
+        return `AGUARDAR • FAIL-CLOSED • DRIFT ${driftStabilityState}`;
     }
   }, [effectiveState, driftStabilityState, dailyMaxLossBrl, symbol]);
 
