@@ -1,0 +1,36 @@
+meta:
+  schema: "prumo-holdout-policy-v2"
+  manifesto_version: "v3.1"
+  updated: "2026-12-16"
+  policy_rule: "Fronteiras temporais congeladas e assinadas por SHA-256 (treino/CPCV, embargo >= horizonte maximo e Holdout cego); leitura sem flag explicita e justificativa auditada falha em fail-closed (AGUARDAR)."
+
+holdout:
+  fail_closed_on_overlap: true
+  require_explicit_audit_flag: true
+  min_audit_reason_len: 15
+  sealed_ranges: [["2026-01-07", "2026-03-13"]]
+  protected_path_tokens: ["holdout", "holdouts"]
+  train_cpcv_end: "2026-01-02"
+  embargo_start: "2026-01-05"
+  embargo_end: "2026-01-06"
+  embargo_sessions: 2
+  embargo_bars: 565
+  max_horizon_bars: 390
+  oos_holdout_start: "2026-01-07"
+  oos_holdout_end: "2026-03-13"
+
+expanded_m1_win:
+  dataset_path: "data/mt5_raw/win_m1_partitioned"
+  dataset_sha256: "248848e38368a914843390425f80f976da6ddb955d89e046ec6585555f73d6c3"
+  train_cpcv_start: "2026-08-07"
+  train_cpcv_end: "2026-11-18"
+  embargo_start: "2026-11-19"
+  embargo_end: "2026-11-23"
+  embargo_sessions: 2
+  embargo_bars: 1127
+  max_horizon_bars: 390
+  oos_holdout_start: "2026-11-24"
+  oos_holdout_end: "2026-12-16"
+
+signature:
+  boundary_sha256: "5e9289f792efd985cad461acf9e6bab1dda4f7711a906e81b58d5a7b562bb8be"

@@ -1798,3 +1798,366 @@
   - Ledger SQLite imutável (`chain valid = true`): `data/research_campaigns/campaign_hyp_win_gap1005_001_v1_seed42/prumo.sqlite3`.
   - Relatório JSON completo: `data/campaign_hyp_win_gap1005_001_v1_seed42_report.json`.
 - **Travas de segurança confirmadas:** `PRUMO_SEED=42`, `PYTHONHASHSEED=42`, `FAIL_CLOSED=True`, `ORDERS_ENABLED=False`, `entry_permitted=False`, `WDO.costs_validated=False` (`MANTER_BLOQUEADO`), estado final **`AGUARDAR`**.
+
+
+---
+
+## Ciclo 56 — Pipeline Parquet MT5 (Rico-PRD), Auditoria de Custos `1x/1.25x/2x/3x`, Conflitos Constitucionais e Pré-Registro `HYP-WIN-MICRO-001-v1`
+- **Data/Horário:** 2026-12-15 18:22 BRT
+- **Branch de desenvolvimento isolada:** `dev/quant-autonomo-v081` (`main` preservada intacta em `e863f46`)
+- **Commit de origem:** `9ca1672` (`dev/quant-autonomo-v081`)
+
+### Protocolo Obrigatório de Conflito Constitucional (AGENTS.md vs. `PLANO_ALPHA_PRUMO.md`)
+Foram detectados e formalmente resolvidos **2 conflitos** entre `PLANO_ALPHA_PRUMO.md` e a constituição congelada (`MANIFESTO_PRUMO_QUANT.md` v3.1 + `governance/policies/validation_thresholds.yaml`):
+1. **Conflito de Limiar `PBO`:** `PLANO_ALPHA_PRUMO.md` (Seção 1) especificou `PBO < 0.40`, mas o `MANIFESTO_PRUMO_QUANT.md` v3.1 (Seção 8) e `governance/policies/validation_thresholds.yaml` congelam **`PBO <= 0.10`** (*"podem ser endurecidos, mas nunca afrouxados"*). **Resolução:** qualquer afrouxamento para `0.40` foi imediatamente bloqueado; o motor mantém estritamente **`PBO <= 0.10`** (verificado em teste automatizado rejeitando `PBO = 0.25`).
+2. **Conflito de Nomenclatura de Decisão:** `PLANO_ALPHA_PRUMO.md` (Seções 2.3 e 2.4) menciona status `EDGE` ou `AGUARDAR`, enquanto o `MANIFESTO_PRUMO_QUANT.md` v3.1 (Seção 2) padroniza exclusivamente **`AGUARDAR` / `SINAL_APROVADO` / `BLOQUEADO`** sem sinônimos paralelos no núcleo ou logs. **Resolução:** o núcleo Python preserva os estados canônicos v3.1 (`AGUARDAR` como padrão), expondo o indicador booleano auxiliar `edge_proven` nos relatórios de pesquisa.
+
+### Arquivos Criados e Modificados
+- **Criados:**
+  - `PLANO_ALPHA_PRUMO.md` — plano da rodada registrado na raiz do repositório.
+  - `engine/prumo_engine/mt5_parquet_ingest.py` — ingestão e auditoria fail-closed de `data/mt5_raw/*.parquet` (`WINZ26`, `WING27`, `WDOF27`, `WIN$N`, `WDO$N`) via DuckDB (`memory_limit='1GB'`, `threads=2`, orçamento RAM `<= 2.5 GB`), suporte OHLCV e ticks, conversão/validação UTC → B3 BRT (`09:00-18:25` WIN / `09:00-18:30` WDO), detecção de gaps, duplicidades, timestamps fora de ordem, hierarquia OHLC, janela crítica de vencimento B3, log de registros removidos com justificativa, prova matemática anti-look-ahead (`verify_no_lookahead_bias`) e regra causal pré-registrada `generate_mt5_microstructure_absorption_signals`.
+  - `scripts/run_mt5_alpha_round_seed42.py` — runner determinístico (`seed=42`) integrando auditoria de custos Rico-PRD, ingestão Parquet MT5, pré-registro SHA-256 de `HYP-WIN-MICRO-001-v1` no Trial Ledger imutável, prova anti-look-ahead, estresse `1x/1.25x/2x/3x` e validação v3.1.
+  - `engine/tests/test_mt5_parquet_and_rico_costs.py` — 6 testes automatizados cobrindo resolução MT5, ingestão Parquet OHLCV/ticks UTC→BRT, falhas de gaps/duplicatas/fora-de-ordem/OHLC, prova anti-look-ahead (positiva e negativa), auditoria Rico-PRD + estresse `1x/1.25x/2x/3x` com `WDO` bloqueado, teto `PBO <= 0.10`, travas de ambiente/risco intradiário e execução ponta-a-ponta do runner.
+  - `data/campaign_hyp_win_micro_001_v1_seed42_report.json` — relatório auditável da rodada.
+- **Modificados:**
+  - `config/broker-cost-profiles.json` — incluído perfil `rico` (`Rico Investimentos (Rico-PRD MT5)`) mantendo `active_broker: "inter"` e `WDO.validated: false`.
+  - `engine/prumo_engine/broker_costs.py` — adicionados `RICO_PRD_CONFIRMED_CONTRACT_PARAMS` e `audit_rico_prd_costs()` com matriz de fricção `1x/1.25x/2x/3x` e confirmação de bloqueio `WDO` (`MANTER_BLOQUEADO`).
+  - `engine/prumo_engine/execution_model.py` — adicionada `evaluate_slippage_stress_1x_2x_3x()` cobrindo `1x`, `1.25x` (+25% v3.1), `2x` e `3x` com bloqueio fail-closed para contratos não validados (`WDO`).
+  - `RELATORIO_EVOLUCAO_PRUMO.md`.
+- **Excluídos:** Nenhum. Todos os arquivos constitucionais (`MANIFESTO_PRUMO_QUANT.md`, `governance/policies/validation_thresholds.yaml`, `config/params.yaml`, `config/original-parameters.json`) e o holdout selado do Ciclo 55 (`2026-01-07..2026-03-13`) permanecem 100% intactos.
+
+### Auditoria de Dados MT5 e Resultado da Rodada Pré-Registrada (`HYP-WIN-MICRO-001-v1`)
+- **Diretório `data/mt5_raw/`:** ausente nesta máquina no momento da execução (`0` arquivos `*.parquet` encontrados para `WINZ26`, `WING27`, `WDOF27`, `WIN$N`, `WDO$N`). Em obediência estrita ao `FAIL_CLOSED = True`, **nenhum dado sintético ou falso foi fabricado** e nenhum holdout anterior foi tocado.
+- **Auditoria Rico-PRD:** especificações confirmadas 1:1 com a B3 (`WIN`: tick `5.0`, `R$ 0,20/pt`, `R$ 1,00/tick`; `WDO`: tick `0.5`, `R$ 10,00/pt`, `R$ 5,00/tick`). `WDO` mantido estritamente bloqueado (`WDO.costs_validated = False`, `wdo_decision = MANTER_BLOQUEADO`).
+- **Pré-registro imutável:** `HYP-WIN-MICRO-001-v1` registrada com `hypothesis_hash = 8149685a121bfae73ed7b3ac263d17f266f6107ac44999e15a40025d915c6069` e cadeia SQLite íntegra (`trial_ledger_chain_valid = true`).
+- **Veredito da rodada:** **`AGUARDAR`** (`data_gate_decision = BLOQUEADO`, `edge_proven = false`, `orders_enabled = false`, `entry_permitted = false`).
+- **Testes executados:** `.\engine\.venv\Scripts\pytest.exe -q engine\tests` — **204 passed in 49.15s** (+6 novos testes em `test_mt5_parquet_and_rico_costs.py`); `python -m compileall -q engine\prumo_engine engine\tests scripts` — **PASS**.
+- **Dependências adicionadas:** Nenhuma (zero dependências pesadas ou pagas).
+- **Travas de segurança confirmadas:** `PRUMO_SEED=42`, `PYTHONHASHSEED=42`, `FAIL_CLOSED=True`, `ORDERS_ENABLED=False`, `entry_permitted=False`, `WDO.costs_validated=False`, `main` intacta em `e863f46`.
+
+
+---
+
+## Ciclo 56B — Coleta Real MT5 Rico-PRD (`data/mt5_raw/*.parquet`) e Execução Empírica Pré-Registrada `HYP-WIN-MICRO-001-v2`
+- **Data/Horário:** 2026-12-15 18:38 BRT
+- **Branch de desenvolvimento isolada:** `dev/quant-autonomo-v081` (`main` preservada intacta em `e863f46`)
+- **Coleta Real Somente Leitura (`tools/export_mt5_parquets.py` via `.venv-mt5` conectado ao servidor `Rico-PRD`):**
+  - Ajuste operacional documentado: `terminal_info().maxbars == 50000` exige `count = maxbars - 1` (`49999`) em `mt5.copy_rates_from_pos()` (com `50000` exato o terminal retorna `(-2, 'Terminal: Invalid params')`).
+  - **Achado empírico de fuso horário (`MT5_BROKER_BRT`):** o servidor `Rico-PRD` grava o relógio local B3 (`09:00..18:31`) diretamente no epoch `time`. Implementada resolução determinística `AUTO -> MT5_BROKER_BRT` em `engine/prumo_engine/mt5_parquet_ingest.py` (com teste dedicado `test_mt5_broker_brt_auto_timezone_matches_rico_prd_export`) e cache diário da janela crítica de vencimento B3 (orçamento Celeron 6305 / 8 GB RAM).
+  - **Arquivos reais exportados e auditados em `data/mt5_raw/` (`186.277` barras M1 no total):**
+    - `WIN$N.parquet`: `49.999` brutas → `48.328` limpas, `86` pregões limpos / `3` bloqueados (`2026-08-07..2026-12-15`, `AGUARDAR`).
+    - `WINZ26.parquet`: `46.456` brutas → `43.684` limpas, `90` pregões limpos / `59` bloqueados (`2026-05-12..2026-12-15`, `AGUARDAR`).
+    - `WING27.parquet`: `23.384` brutas → `21.992` limpas, `44` pregões limpos / `42` bloqueados (`2026-09-01..2026-12-15`, `AGUARDAR`).
+    - `WDO$N.parquet`: `49.999` brutas → `49.446` limpas, `87` pregões limpos / `1` bloqueado (`2026-08-10..2026-12-15`, **`BLOQUEADO` por `WDO.costs_validated = False`**).
+    - `WDOF27.parquet`: `16.439` brutas → `15.530` limpas, `36` pregões limpos / `55` bloqueados (`2026-07-30..2026-12-15`, **`BLOQUEADO` por `WDO.costs_validated = False`**).
+- **Verificações de integridade e não-vazamento:**
+  - `check_holdout_overlap()` vs. holdout selado do Ciclo 55 (`2026-01-07..2026-03-13`): **`overlaps = false`**.
+  - `verify_no_lookahead_bias()` em `WIN$N`: **`passed = true`** (`4` cutoffs, `407` sinais, `0` violações).
+  - Pré-registro imutável: `HYP-WIN-MICRO-001-v2` (`hypothesis_hash = 960375e9aed7eb9aca95b28b8594aec3ec85a23a65a7215ab31a07e45763c7ae`, `trial_ledger_chain_valid = true`).
+- **Resultados Empíricos OOS (`WIN$N` M1 real, 60% IS / 40% OOS, `n_trials` cumulativo `63..64`, limiares congelados v3.1 `PBO <= 0.10`):**
+  - `vol_mult = 1.5` (`n_trials = 63`): Estágio 1 bruto `1m:-3,51 / 3m:-6,12 / 6m:-16,88 / 12m:-35,65 pts` (`n=138`); OOS `91` trades, WR `29,67%`, Bruto `R$ -2.234,00`, Taxas `R$ 54,60`, Líquido `1x`: **`R$ -2.288,60`**, `1.25x (+25% v3.1)`: `R$ -2.345,25`, `2x`: `R$ -2.425,80`, `3x`: `R$ -2.558,60`; `DSR = 0,0000`, `CPCV+ = 0,00`, `IC 95% = [-0,003425, -0,001737]`, `perm p = 1,0`, `edge_decay = True` → **`AGUARDAR`**.
+  - `vol_mult = 2.0` (`n_trials = 64`): Estágio 1 bruto `1m:-4,82 / 3m:-28,57 / 6m:-50,71 / 12m:-89,55 pts` (`n=56`); OOS `44` trades, WR `25,00%`, Bruto `R$ -1.359,00`, Taxas `R$ 26,40`, Líquido `1x`: **`R$ -1.385,40`**, `1.25x (+25% v3.1)`: `R$ -1.424,00`, `2x`: `R$ -1.512,80`, `3x`: `R$ -1.613,20`; `DSR = 0,0000`, `CPCV+ = 0,00`, `PBO = 0,2857` (reprovado sob `PBO <= 0,10`), `IC 95% = [-0,004390, -0,001849]`, `perm p = 1,0`, `edge_decay = True` → **`AGUARDAR`**.
+- **Testes executados:** `.\engine\.venv\Scripts\pytest.exe -q engine\tests` — **`205 passed in 49.13s`** (+1 novo teste de fuso `MT5_BROKER_BRT` em `test_mt5_parquet_and_rico_costs.py`).
+- **Status final:** **`AGUARDAR`** (`edge_proven = false`, `WDO = MANTER_BLOQUEADO`, `orders_enabled = false`, `entry_permitted = false`, `fail_closed = true`, `seed = 42`, `main` intacta em `e863f46`).
+
+
+---
+
+## Ciclo 57 — Sessão de 6 Rodadas Consecutivas (Engenharia MT5 + 3 Novas Hipóteses Pré-Registradas sobre `data/mt5_raw/*.parquet`)
+- **Data/Horário:** 2026-12-15 18:47 BRT
+- **Branch de desenvolvimento isolada:** `dev/quant-autonomo-v081` (`main` preservada intacta em `e863f46`; arquivos constitucionais com SHA-256 intacto)
+- **Rodada 1 (Engenharia — Reamostragem Causal & Rolagem Real B3):** implementados `resample_mt5_bars_by_session()`, `align_mt5_bar_series()` e `audit_mt5_rollover_pair()` em `engine/prumo_engine/mt5_parquet_ingest.py`. Auditoria real `WINZ26` vs `WING27`: `43` pregões sobrepostos, `4.628` barras M5 síncronas, basis mediano de carry `+3.330,0 pts` (`2.960..4.755 pts`).
+- **Rodada 2 (Engenharia — Prontidão Somente Leitura & Matriz `T x M` Completa para PBO):** adicionada `summarize_mt5_raw_readiness()` em `mt5_parquet_ingest.py` (`read_only=True`, `WDO` bloqueado, medição RSS RAM) e corrigido `scripts/run_mt5_alpha_round_seed42.py` para executar o grid completo antes de calcular `PBO <= 0.10` em todas as variantes.
+- **Rodada 3 (`HYP-WIN-CROSS-001-v1`, Família D — Choque Exógeno `WDO$N → WIN$N` M5, `n_trials = 65..67`):** `hypothesis_hash = 9b0c942851944224...`, `lookahead = PASS` (`157` sinais), `holdout_overlap = False`. Estágio 1 bruto `30m` positivo (`+57,7 / +121,0 / +82,8 pts`), mas líquido OOS negativo nas 3 variantes (`shock_z_min = 2.0/2.5/3.0`: `R$ -749,20 / -664,40 / -362,40`, `DSR <= 0,0047`, `CPCV+ = 0,00`, `PBO = 0,9143`) → **`AGUARDAR`**.
+- **Rodada 4 (`HYP-WIN-CALSPREAD-001-v1`, Família B/F — Basis Real `WING27 - WINZ26` M5, `n_trials = 68..70`):** `hypothesis_hash = d311e1046bacb52b...`, `lookahead = PASS` (`330` sinais), `holdout_overlap = False`. Em `z = 2.2`, Estágio 1 bruto positivo em 5m/15m/30m/60m (`+29,8/+30,6/+43,8/+52,9 pts`), mas líquido OOS negativo após custos/estresse nas 3 variantes (`R$ -1.315,20 / -640,40 / -595,40`, `DSR <= 0,0002`, `CPCV+ <= 0,0667`, `PBO = 0,1429 > 0,10`) → **`AGUARDAR`**.
+- **Rodada 5 (`HYP-WIN-SESS-001-v1`, Família C — Abertura Cash B3 `10:00` BRT em `WIN$N` M5, `n_trials = 71..73`):** `hypothesis_hash = 2b6a4137ae6dd246...`, `lookahead = PASS` (`34` sinais), `holdout_overlap = False`. Variante `efficiency_min = 0.65` obteve líquido positivo em `1x..3x` (`+R$ 109,20 / +R$ 102,00 / +R$ 81,40 / +R$ 55,60`, WR `62,5%`), porém **reprovada corretamente pelos gates v3.1** por amostra insuficiente (`8 << 30` / `MinTRL`), `DSR = 0,0030 < 0,95`, `CPCV+ = 0,3333 < 0,60` e `IC 95% inferior = -0,00351 < 0` → **`AGUARDAR`**.
+- **Rodada 6 (Hardening, Memória, Evidências e Testes):**
+  - Artefatos criados: `engine/prumo_engine/mt5_alpha_hypotheses.py`, `scripts/run_mt5_multi_hypothesis_rounds_seed42.py`, `data/campaign_mt5_rico_rounds_seed42_report.json` (`trial_ledger_chain_valid = true`, `RAM RSS = 238,84 MB << 2.560 MB`, `73` trials cumulativos no `WIN`).
+  - Testes adicionados em `engine/tests/test_mt5_parquet_and_rico_costs.py` (+2 testes cobrindo reamostragem M1→M5, rolagem causal `WINZ26/WING27`, prontidão somente leitura e prova anti-look-ahead das 3 famílias).
+  - Validação integral: `.\engine\.venv\Scripts\pytest.exe -q engine\tests` — **`207 passed`** (0 falhas).
+- **Status final:** **`AGUARDAR`** (`edge_proven = false`, `WDO = MANTER_BLOQUEADO`, `orders_enabled = false`, `entry_permitted = false`, `fail_closed = true`, `seed = 42`).
+
+
+---
+
+## Ciclo 58 — Diagnóstico Objetivo de `HYP-WIN-SESS-001-v1` + Campanha Pré-Registrada `HYP-WIN-FLOW-001-v1` (Intensidade Institucional de Lotes + VWAP Causal)
+- **Data/Horário:** 2026-12-15 18:57 BRT
+- **Branch de desenvolvimento isolada:** `dev/quant-autonomo-v081` (`main` preservada intacta em `e863f46`; hashes SHA-256 constitucionais intactos)
+- **Atualização de Parquets MT5 (`tools/export_mt5_parquets.py` via Rico-PRD):** reconfirmados os 5 arquivos em `data/mt5_raw/` (`WIN$N`: 49.999 barras, `real_volume` mediano `26.833`, `tick_volume` mediano `7.835`, lote médio `3,29`, spread `5,0 pts`; `WINZ26`: 46.456 barras, `real_volume` mediano `7.017`; `WING27`: 23.384 barras, `real_volume` mediano `17`, baixa liquidez; `WDO$N` e `WDOF27` mantidos bloqueados por `WDO.costs_validated = False`).
+- **Diagnóstico Objetivo de `HYP-WIN-SESS-001-v1` (`efficiency_min = 0.65`, líquido `1x..3x` `+R$ 109,20..+R$ 55,60`):**
+  1. **Teto estrutural de frequência (1 evento/dia às `09:55` BRT):** em `86` pregões limpos de `WIN$N`, o OOS (`40%`) possui apenas `~34` pregões (`3.877` barras M5); o filtro `efficiency >= 0.65` ativou em `23,5%` dos dias → apenas **`8` trades OOS**.
+  2. **Insuficiência estatística severa:** `MinTRL = 164` (`1,2 × MinTRL = 197` trades OOS — amostra `24,6x` abaixo), `IC 95% = [-0,00351, +0,00620]` (`p = 0,3157`), permutação `p = 0,5274`, `DSR = 0,0030` sob `n_trials = 72`, `CPCV+ = 0,3333`, concentração `top-5 share = 4,011`, fragilidade paramétrica (vizinhos `0.55` em `R$ -240,80` e `0.75` em `R$ -48,40`) e `PBO = None` (`min_len = 4 < 6`, fail-closed).
+- **Nova Hipótese Pré-Registrada de Maior Frequência (`HYP-WIN-FLOW-001-v1`, Família A — Microestrutura):**
+  - **Alterações:** preservação de `tick_volume` em `engine/prumo_engine/mt5_parquet_ingest.py`; adição de `generate_win_institutional_flow_vwap_signals()` em `engine/prumo_engine/mt5_alpha_hypotheses.py`; runner reproduzível `scripts/run_hyp_win_flow_001_v1_seed42.py`; relatório `data/campaign_hyp_win_flow_001_v1_seed42_report.json`; +1 teste em `engine/tests/test_mt5_parquet_and_rico_costs.py`.
+  - **Pré-registro imutável:** `hypothesis_hash = ceb49848687254c66e6f06815256fdbfc4e5f03f4378a63bbab82f6ae4f354c3`, `trial_ledger_chain_valid = true`, `lookahead = PASS` (`236` sinais), `holdout_overlap = False`, `RAM RSS = 130,8 MB`.
+  - **Resultados OOS (`WIN$N` M5, `n_trials` cumulativo `74..76`, 4 perturbações `±5%`, limiares congelados v3.1 `PBO <= 0.10`):**
+    - `lot_intensity_mult = 1.10` (`n_trials = 74`): **`39` trades OOS** (`>= 30`), WR `30,77%`, Estágio 1 bruto `5m:-18,84 / 15m:-61,53 / 30m:-70,58 / 60m:-70,05 pts` (`n=95`), Bruto `R$ -1.594,00`, Líquido `1x`: **`R$ -1.617,40`**, `1.25x`: `R$ -1.645,25`, `2x`: `R$ -1.739,80`, `3x`: `R$ -1.875,20`, `DSR = 0,0000`, `CPCV+ = 0,00`, `IC 95% inf. = -0,006278`, `perm p = 0,995`, `decay = True` → **`AGUARDAR`**.
+    - `lot_intensity_mult = 1.25` (`n_trials = 75`): `4` trades OOS, Líquido `1x`: `R$ -201,40` (`1.25x`: `-202,00`, `2x`: `-213,80`, `3x`: `-227,20`) → **`AGUARDAR`**.
+    - `lot_intensity_mult = 1.40` (`n_trials = 76`): `3` trades OOS, Líquido `1x`: `R$ -112,80` (`1.25x`: `-113,25`, `2x`: `-121,60`, `3x`: `-131,40`) → **`AGUARDAR`**.
+- **Testes executados:** `.\engine\.venv\Scripts\pytest.exe -q engine\tests` — **`208 passed`** (0 falhas).
+- **Status final:** **`AGUARDAR`** (`edge_proven = false`, `WDO = MANTER_BLOQUEADO`, `orders_enabled = false`, `entry_permitted = false`, `fail_closed = true`, `seed = 42`).
+
+
+---
+
+## Ciclo 59 — Campanha Pré-Registrada `HYP-WIN-EXHAUST-001-v1` (Família B: Exaustão de Amplitude/Volatilidade & Reversão ao VWAP Causal em `WIN$N` M5)
+- **Data/Horário:** 2026-12-15 19:03 BRT
+- **Branch de desenvolvimento isolada:** `dev/quant-autonomo-v081` (`main` preservada intacta em `e863f46`; hashes SHA-256 constitucionais intactos)
+- **Alterações realizadas:**
+  - Adicionada `generate_win_volatility_exhaustion_reversion_signals()` em `engine/prumo_engine/mt5_alpha_hypotheses.py` (janela líquida central `10:15–16:30` BRT, excluindo abertura `09:00–10:10`, fechamento `>= 16:35` e janela crítica de vencimento B3; filtro de spread `<= 10 pts`).
+  - Criado runner reproduzível `scripts/run_hyp_win_exhaust_001_v1_seed42.py` e relatório `data/campaign_hyp_win_exhaust_001_v1_seed42_report.json`.
+  - Adicionado teste `test_hyp_win_exhaust_001_v1_window_filters_and_zero_lookahead` em `engine/tests/test_mt5_parquet_and_rico_costs.py`.
+- **Pré-registro imutável & integridade:** `HYP-WIN-EXHAUST-001-v1`, `hypothesis_hash = b26d2d5a791ae6af403c7ac0c6d3c62baaf24b2f4285679faf3b52ec05c9c456`, `trial_ledger_chain_valid = true`, `lookahead_passed = true` (`534` sinais), `holdout_overlaps = false`, `RAM RSS = 131,61 MB`.
+- **Resultados OOS (`WIN$N` M5, custos Rico-PRD/B3, estresse `1x/1.25x/2x/3x`, `n_trials = 77..79`, matriz `T x 3` completa, 4 perturbações `±5%`, `PBO <= 0.10`):**
+  - `z_vwap_min = 1.5` (`n_trials = 77`): **`76` trades OOS**, WR `44,74%`, bruto `15m:+24,88 / 30m:-3,48 / 60m:-19,86 pts`, Líquido `1x`: **`R$ -1.507,60`**, `1.25x`: `R$ -1.600,25`, `2x`: `R$ -1.865,80`, `3x`: `R$ -2.106,20`, `DSR = 0,000004`, `CPCV+ = 0,00`, `PBO = 0,9143`, `IC 95% inf. = -0,003413`, `decay = True` → **`AGUARDAR`**.
+  - `z_vwap_min = 2.0` (`n_trials = 78`): **`61` trades OOS**, WR `39,34%`, bruto `15m:+20,79 / 30m:-21,02 / 60m:-50,56 pts`, Líquido `1x`: **`R$ -1.693,60`**, `1.25x`: `R$ -1.779,00`, `2x`: `R$ -1.935,00`, `3x`: `R$ -2.040,20`, `DSR = 0,000001`, `CPCV+ = 0,00`, `PBO = 0,9143`, `IC 95% inf. = -0,004524`, `decay = True` → **`AGUARDAR`**.
+  - `z_vwap_min = 2.5` (`n_trials = 79`): **`52` trades OOS**, WR `42,31%`, bruto `15m:+34,64 / 30m:-16,24 / 60m:-50,18 pts`, Líquido `1x`: **`R$ -1.090,20`**, `1.25x`: `R$ -1.124,00`, `2x`: `R$ -1.243,40`, `3x`: `R$ -1.405,60`, `DSR = 0,000032`, `CPCV+ = 0,00`, `PBO = 0,9143`, `IC 95% inf. = -0,004312`, `decay = True` → **`AGUARDAR`**.
+- **Testes executados:** `.\engine\.venv\Scripts\pytest.exe -q engine\tests` — **`209 passed`** (0 falhas).
+- **Status final:** **`AGUARDAR`** (`edge_proven = false`, `WDO = MANTER_BLOQUEADO`, `orders_enabled = false`, `entry_permitted = false`, `fail_closed = true`, `seed = 42`).
+
+
+---
+
+## Ciclo 60 — Consolidação de Engenharia, Auditoria Integral dos Artefatos MT5 Rico-PRD e Balanço das 6 Famílias (`MICRO`..`EXHAUST`)
+- **Data/Horário:** 2026-12-15 19:08 BRT
+- **Branch de desenvolvimento isolada:** `dev/quant-autonomo-v081` (`main` preservada intacta em `e863f46`)
+
+### 1. Auditoria Técnica dos Artefatos (`tools/`, `scripts/`, `engine/`, `data/mt5_raw/`)
+- **Hashes Constitucionais (`SHA-256` 100% intactos):** `MANIFESTO_PRUMO_QUANT.md` (`0e4953...`), `governance/policies/validation_thresholds.yaml` (`8d93d0...`), `config/params.yaml` (`141df5...`), `config/original-parameters.json` (`cefa05...`).
+- **Cadeia Imutável do Trial Ledger (`4 / 4` bancos SQLite válidos):** `verify_ledger_chain() == True` nos 4 bancos das campanhas MT5 (`17` trials gravados, `17` rejeitados, `0` violações de sobreposição com o holdout selado do Ciclo 55 `2026-01-07..2026-03-13`, `0` ativações de `orders_enabled`).
+  - *Nota técnica documentada:* os bancos individuais registram a sequência local de cada campanha, enquanto o `DSR` em `validation.full_validation_suite()` e os relatórios JSON contabilizam corretamente o acumulado global **`n_trials = 63..79`** (`62` anteriores + `17` desta série MT5).
+- **Guarda AST Somente Leitura & Travas:** `0` ocorrências de `order_send`, `order_check`, `order_calc_margin`, `SendBuyOrder`, `SendSellOrder`, `orders_enabled=True` ou `entry_permitted=True` em `tools/export_mt5_parquets.py`, `engine/prumo_engine/mt5_*.py` e todos os 4 scripts de campanha MT5.
+- **Orçamento de Hardware (Celeron 6305 / 8 GB RAM):** `data/mt5_raw/` ocupa `3,94 MB` (5 Parquets); auditoria integral de prontidão (`summarize_mt5_raw_readiness`) executa com pico de **`241,44 MB` RSS** (`< 9,5%` do teto v3.1 de `2.560 MB`). Adicionado `data/mt5_raw/` ao `.gitignore` (padrão idêntico a `data/parquet_store/` e `data/research_campaigns/`) preservando os arquivos brutos localmente.
+- **Novo Teste de Regressão:** adicionado `test_mt5_consolidation_ast_readonly_and_campaign_invariants` em `engine/tests/test_mt5_parquet_and_rico_costs.py`.
+
+### 2. Balanço Consolidado das 6 Famílias Testadas sobre Dados Reais MT5 Rico-PRD (`WIN`, `n_trials = 63..79`)
+| Família / Hipótese | Série & TF | `n_trials` | Trades OOS | Melhor Líquido OOS (`1x`) | Estresse `1.25x / 2x / 3x` | DSR / CPCV+ / PBO | Look-ahead / Holdout | Veredito |
+|---|---|---:|---:|---:|---|---|---|---|
+| **MICRO** (`HYP-WIN-MICRO-001-v2`) | `WIN$N` M1 | 63–64 | 91 / 44 | `R$ -1.385,40` | `-1.424 / -1.513 / -1.613` | `0,00 / 0,00 / 0,2857` | PASS / Sem sobrep. | **`AGUARDAR`** |
+| **CROSS** (`HYP-WIN-CROSS-001-v1`) | `WDO$N→WIN$N` M5 | 65–67 | 37 / 24 / 14 | `R$ -362,40` | `-372 / -321 / -366` | `0,005 / 0,00 / 0,9143` | PASS / Sem sobrep. | **`AGUARDAR`** |
+| **CALSPREAD** (`HYP-WIN-CALSPREAD-001-v1`) | `WING27-WINZ26` M5 | 68–70 | 42 / 29 / 19 | `R$ -595,40` | `-608 / -659 / -716` | `0,0002 / 0,07 / 0,1429` | PASS / Sem sobrep. | **`AGUARDAR`** |
+| **SESS** (`HYP-WIN-SESS-001-v1`) | `WIN$N` M5 `10h` | 71–73 | 13 / 8 / 4 | `+R$ 109,20` (`n=8`) | `+102 / +81 / +56` (`n=8`) | `0,003 / 0,33 / None` (`MinTRL=197`) | PASS / Sem sobrep. | **`AGUARDAR`** |
+| **FLOW** (`HYP-WIN-FLOW-001-v1`) | `WIN$N` M5 lote+VWAP | 74–76 | 39 / 4 / 3 | `R$ -112,80` (`n=3`) | `-113 / -122 / -131` | `0,00 / 0,00 / None` | PASS / Sem sobrep. | **`AGUARDAR`** |
+| **EXHAUST** (`HYP-WIN-EXHAUST-001-v1`) | `WIN$N` M5 `10h15–16h30` | 77–79 | 76 / 61 / 52 | `R$ -1.090,20` | `-1.124 / -1.243 / -1.406` | `0,00003 / 0,00 / 0,9143` | PASS / Sem sobrep. | **`AGUARDAR`** |
+
+**Conclusão científica (79 trials cumulativos no WIN, 17 sobre MT5 Rico-PRD):** **0 / 17** variantes atingiram promoção v3.1 (`0` aprovadas para paper, `0` para live). Barras OHLCV M1/M5 agregadas com fricção real B3 (`13,0` a `33,0` pts round-turn em `1x..3x`) continuam insuficientes para sustentar edge líquido estatisticamente comprovado sob `PBO <= 0,10`, `DSR >= 0,95` e `1,2 × MinTRL`; a próxima fronteira real justificada segue sendo **captura tick-a-tick / livro de ofertas L2 (DOM)** somente leitura.
+
+### 3. Estado de Prontidão dos Contratos (`Rico-PRD` / B3)
+- **`WIN$N` (`49.999` M1 → `48.328` limpas, `86` pregões `2026-08-07..2026-12-15`):** **PRONTO PARA PESQUISA** (série mais líquida: `real_volume` mediano `26.833`/min, spread `5,0 pts`, custos base B3 validados; sem edge aprovado → `AGUARDAR`).
+- **`WINZ26` (`46.456` M1 → `43.684` limpas, `90` pregões limpos / `59` bloqueados):** **PRONTO PARA PESQUISA / AUDITORIA DE FRONT-MONTH** (menor liquidez nos meses iniciais; útil para auditoria de basis/rolagem).
+- **`WING27` (`23.384` M1 → `21.992` limpas, `44` pregões limpos / `42` bloqueados):** **SOMENTE REFERÊNCIA DE ROLAGEM / CARRY** (`real_volume` mediano `17`/min; ilíquido para simulação direta).
+- **`WDO$N` (`49.999` M1) e `WDOF27` (`16.439` M1):** **BLOQUEADOS (`MANTER_BLOQUEADO`, `WDO.costs_validated = False`)** até auditoria tarifária formal por nota SINACOR real via `reconcile_broker_note_costs()` (usados apenas como preditor exógeno causal ou controle fail-closed).
+
+- **Testes executados:** `.\engine\.venv\Scripts\pytest.exe -q engine\tests` — **`210 passed`** (0 falhas).
+- **Status final:** **`AGUARDAR`** (`edge_proven = false`, `WDO = MANTER_BLOQUEADO`, `orders_enabled = false`, `entry_permitted = false`, `fail_closed = true`, `seed = 42`).
+
+
+---
+
+## Ciclo 61 — Coleta e Ingestão Somente Leitura de Ticks e Livro L2 (DOM) no MT5 Rico-PRD (`data/mt5_raw/ticks_dom/`)
+- **Data/Horário:** 2026-12-15 19:14 BRT
+- **Branch de desenvolvimento isolada:** `dev/quant-autonomo-v081` (`main` preservada intacta em `e863f46`; hashes SHA-256 dos 4 arquivos constitucionais intactos)
+- **Implementações realizadas (100% somente leitura, zero roteamento de ordens, otimizado para Celeron 6305 / 8 GB RAM):**
+  - **Coletor MT5 (`.venv-mt5`):** criado `tools/export_mt5_ticks_dom.py` (e integrado via flag opcional `--with-ticks-dom` em `tools/export_mt5_parquets.py`) usando estritamente `copy_ticks_range` / `copy_ticks_from`, `market_book_add` / `market_book_get` / `market_book_release` (em bloco `try...finally`), com tetos rígidos de memória (`HARD_MAX_TICKS_CAP = 200_000`, `HARD_MAX_DOM_SNAPSHOTS = 120`), persistência leve em Parquet ZSTD sob `data/mt5_raw/ticks_dom/` e política `fail_closed` (nunca grava Parquet vazio/sintético quando indisponível; registra `capture_manifest.json` com `decision = BLOQUEADO`).
+  - **Ingestão e Auditoria Soberana (`engine/prumo_engine/mt5_parquet_ingest.py`):** implementadas `load_and_audit_mt5_ticks_parquet()`, `load_and_audit_mt5_dom_parquet()` e `ingest_mt5_ticks_dom_directory()` via DuckDB (`memory_limit='1GB'`, `threads=2`, orçamento RAM `<= 2.5 GB`), calculando spread mediano, agressão/OFI, `OBI_L1` e `OBI_depth`, bloqueando fail-closed arquivos vazios, ticks fora de ordem ou `ask < bid`, livros unilaterais/cruzados (`best_bid >= best_ask`), profundidade insuficiente e mantendo `WDO` obrigatoriamente `BLOQUEADO` (`WDO.costs_validated = False`).
+  - **Sonda real na Rico-PRD (`data/mt5_raw/ticks_dom/`):** capturados ticks e DOM reais para `WINZ26` (`12.670` ticks, `2` DOMs), `WING27` (`4.688` ticks, `2` DOMs) e `WDOF27` (`2.123` ticks, `1` DOM). Na auditoria soberana (`RAM RSS = 64,03 MB`): DOM de `WINZ26`/`WING27` aprovou integridade (`AGUARDAR`); `WDOF27` bloqueado por `wdo_costs_validated_false` (`BLOQUEADO`); e o auditor fail-closed detectou e bloqueou corretamente ticks cruzados de call de fechamento B3 (`ticks_bid_ask_cruzados`: `64` em `WINZ26`, `46` em `WING27`, `1` em `WDOF27`, resultando em `data_gate_decision = BLOQUEADO`).
+  - **Testes adicionados:** criada suíte dedicada `engine/tests/test_mt5_ticks_dom_ingestion.py` (5 testes cobrindo guarda AST somente leitura, ingestão/validação de ticks e DOM, casos fail-closed de vazio/unilateral/cruzado/profundidade insuficiente, bloqueio de `WDO` e liberação garantida de `market_book_release()`).
+- **Testes executados:** `.\engine\.venv\Scripts\pytest.exe -q engine\tests` — **`215 passed`** (0 falhas).
+- **Status final:** **`AGUARDAR`** (`data_gate_decision = BLOQUEADO` na sonda pós-fechamento, `WDO = MANTER_BLOQUEADO`, `orders_enabled = false`, `entry_permitted = false`, `fail_closed = true`, `seed = 42`).
+
+
+---
+
+## Ciclo 62 — Auditoria Profunda (Relógio BRT em Ticks MT5, Monotonicidade do Trial Ledger, Warmup DOM 10×10 e Diagnóstico Unificado do WIN)
+- **Data/Horário:** 2026-12-15 19:20 BRT
+- **Branch de desenvolvimento isolada:** `dev/quant-autonomo-v081` (`main` preservada intacta em `e863f46`; hashes SHA-256 dos 4 arquivos constitucionais intactos)
+- **Achados reais da auditoria técnica e correções aplicadas:**
+  1. **Ancoragem de relógio BRT em `copy_ticks_*` + warmup pós-`market_book_add` (`tools/export_mt5_ticks_dom.py`):** descoberto na inspeção real dos Parquets da Rico-PRD que `copy_ticks_range` interpreta janelas no relógio local BRT (ancorar em UTC truncava para os últimos ~20 min) e que o snapshot DOM #1 vinha vazio sem warmup de ~250–400 ms. Corrigidos ambos: nova captura real retornou **`25.000` ticks em cada um dos 5 símbolos** (`WINZ26`, `WING27`, `WIN$N`, `WDOF27`, `WDO$N`) + **`3 / 3` snapshots completos 10×10 níveis L2** em `WINZ26`, `WING27` e `WDOF27` (com `$N` corretamente bloqueado fail-closed para DOM).
+  2. **Monotonicidade estrita do Trial Ledger (`engine/prumo_engine/research_ledger.py`):** `record_trial()` agora aceita tanto `cumulative_n_trials` quanto `cumulative_n_trials_override`, aplicando `max(prev_count + 1, override)` (impede qualquer subcontagem ou redução regressiva da contagem cumulativa de trials).
+  3. **Métricas estendidas de ticks (`engine/prumo_engine/mt5_parquet_ingest.py`):** adicionados `crossed_quote_ratio`, `spread_pts_p90` e parâmetro configurável `max_crossed_quote_ratio` (padrão `0.0` estritamente fail-closed). Na captura real de `25.000` ticks: `WIN$N_ticks.parquet` registrou `24.972` trades válidos com **`0` fora de ordem e `0` cruzados (`integrity_ok = True`)**, enquanto ticks cruzados transitórios em `WINZ26`/`WING27`/`WDOF27` seguem detectados e bloqueados no modo estrito.
+  4. **Pipeline Unificado de Diagnóstico de Microestrutura do WIN (`engine/prumo_engine/mt5_win_diagnostic.py` + `scripts/diagnose_mt5_win_ticks_dom_seed42.py` → `data/mt5_win_microstructure_diagnostic_seed42.json`):**
+     - Perfil horário M5 real de `WIN$N` (`10` faixas horárias `09:00..18:00` BRT): pico de liquidez e razão amplitude/fricção às **`10:00` BRT** (`324.531` contratos/5m, amplitude mediana `455 pts` = `35,0x` breakeven `1x` e `19,8x` breakeven `2x`), seguido de `09:00` (`350 pts`, `26,9x`).
+     - Ponte `bridge_ticks_dom_to_microstructure_engine()` conectando ticks + DOM reais ao `RollingMicrostructureEngine` e `evaluate_gate()` (`WINZ26`: `AGUARDAR`; `WDO`: `BLOQUEADO`; vazio: `BLOQUEADO`), com pico **`RAM RSS = 267,57 MB`** (`10,4%` do teto v3.1 de `2.560 MB`).
+- **Expansão de testes (`engine/tests/test_mt5_ticks_dom_ingestion.py`):** +2 novos testes (`test_research_ledger_cumulative_override_strictly_monotonic` e `test_mt5_win_diagnostic_hourly_profile_and_microstructure_bridge`) + ampliação da guarda AST somente leitura para `mt5_win_diagnostic.py` e `diagnose_mt5_win_ticks_dom_seed42.py`.
+- **Testes executados:** `.\engine\.venv\Scripts\pytest.exe -q engine\tests` — **`217 passed`** (0 falhas).
+- **Status final:** **`AGUARDAR`** (`WDO = MANTER_BLOQUEADO`, `orders_enabled = false`, `entry_permitted = false`, `fail_closed = true`, `seed = 42`).
+
+
+---
+
+## Ciclo 63 — Portão Formal de Suficiência Ticks/DOM (`WINZ26`/`WIN$N`), Bloqueio D-1 de Vencimento B3 e Higiene Git (`dev/quant-autonomo-v081`)
+- **Data/Horário:** 2026-12-15 19:26 BRT
+- **Branch de desenvolvimento isolada:** `dev/quant-autonomo-v081` (`main` preservada intacta em `e863f46`; hashes SHA-256 dos 4 arquivos constitucionais intactos)
+- **Auditoria de Suficiência Real de `data/mt5_raw/ticks_dom/`:**
+  - Implementado o portão determinístico `evaluate_ticks_dom_research_sufficiency()` em `engine/prumo_engine/mt5_win_diagnostic.py`, conectado a `run_mt5_win_diagnostic_pipeline()` e à CLI `scripts/diagnose_mt5_win_ticks_dom_seed42.py` (evidência persistida em `data/mt5_win_microstructure_diagnostic_seed42.json`, `RAM RSS = 267,95 MB`).
+  - **Diagnóstico factual sobre os Parquets atuais (`WINZ26`/`WIN$N`/`WING27`):** `microstructure_research_sufficient = false` (`data_gate_decision = BLOQUEADO`, **`decision = AGUARDAR`**), sem fabricar dados e sem inflar o Trial Ledger (`79` trials preservados), pelos 5 bloqueios objetivos abaixo:
+    1. `ticks:ticks_bid_ask_cruzados(49)` em `WINZ26_ticks.parquet` (janela final/leilão);
+    2. `amostra_exclusiva_em_janela_near_expiry(['2026-12-15'])` (`2026-12-15` é D-1 do vencimento oficial `WINZ26` em `2026-12-16`);
+    3. `pregoes_regulares_insuficientes(0<5)` (nenhum pregão regular fora da janela de vencimento);
+    4. `minutos_liquidos_0915_1645_insuficientes(0.0<180.0)` (`WINZ26` cobre apenas `18:01:35..18:31:27` BRT; `WIN$N` cobre `18:00:45..18:31:27` sem quotes bid/ask);
+    5. `snapshots_dom_em_pregao_regular_insuficientes(0<50,total=3)` (`3` snapshots DOM capturados após o encerramento do pregão às `19:16` BRT).
+  - **`WDO` (`WDOF27` / `WDO$N`):** permanece estritamente **`MANTER_BLOQUEADO`** (`WDO.costs_validated = False`).
+- **Higiene Git & Testes:**
+  - Adicionado `tools/audit_reports/` ao `.gitignore` (em conjunto com `data/mt5_raw/`, `data/parquet_store/` e `data/research_campaigns/`); verificado `tools/audit_prumo_nemotron.py` com zero credenciais/tokens embutidos.
+  - Adicionado teste `test_ticks_dom_research_sufficiency_gate_blocks_near_expiry_and_after_hours_dom` em `engine/tests/test_mt5_ticks_dom_ingestion.py`.
+- **Testes executados:** `.\engine\.venv\Scripts\pytest.exe -q engine\tests` — **`218 passed`** (0 falhas).
+- **Status final:** **`AGUARDAR`** (`microstructure_research_sufficient = false`, `data_gate_decision = BLOQUEADO`, `WDO = MANTER_BLOQUEADO`, `orders_enabled = false`, `entry_permitted = false`, `fail_closed = true`, `seed = 42`).
+
+
+---
+
+## Ciclo 64 — Coleta Incremental Multi-Pregão (`WING27` Pós-Vencimento), Guarda de Janela Líquida `09:15–16:45` BRT e Rastreador de Progresso
+- **Data/Horário:** 2026-12-15 19:33 BRT
+- **Branch de desenvolvimento isolada:** `dev/quant-autonomo-v081` (`main` preservada intacta em `e863f46`; hashes SHA-256 dos 4 arquivos constitucionais intactos)
+- **Evoluções implementadas (100% somente leitura, sem fabricar dados e sem novos trials no Trial Ledger — `79` trials preservados):**
+  1. **Coleta incremental sem sobrescrita (`tools/export_mt5_ticks_dom.py`):**
+     - Adicionados `--incremental` (partições diárias `data/mt5_raw/ticks_dom/sessions/date=YYYY-MM-DD/`), `--session-date` e `--enforce-liquid-window` (bloqueia coleta de DOM fora da janela líquida `09:15–16:45` BRT para evitar snapshots pós-fechamento).
+     - Implementados `_merge_and_write_ticks_parquet()` (mesclagem incremental com deduplicação determinística por `(time_msc, time, bid, ask, last, volume_real, flags)` e teto de RAM) e `_append_and_write_dom_parquet()` (anexação com `snapshot_id` estritamente crescente e fallback DuckDB quando `pandas` ausente). Zero funções de envio/roteamento de ordens (comprovado por guarda AST).
+  2. **Rastreador multi-pregão de progresso (`engine/prumo_engine/mt5_win_diagnostic.py` + `scripts/diagnose_mt5_win_ticks_dom_seed42.py`):**
+     - Implementada `summarize_incremental_ticks_dom_progress()` escaneando a raiz e todas as partições `sessions/date=*/`, recomendando automaticamente o novo front-month **`WING27`** diante da proximidade de vencimento de `WINZ26` (`2026-12-16`), excluindo automaticamente a janela `±2` dias em torno do vencimento (`2026-12-14..2026-12-18`), contabilizando pregões regulares limpos, minutos líquidos `09:15–16:45` e snapshots DOM regulares, e emitindo comando pronto de coleta incremental.
+     - Diagnóstico real em `data/mt5_win_microstructure_diagnostic_seed42.json`: `wing27_incremental_ready = false`, `wing27_remaining_sessions = 5`, `wdo_status = MANTER_BLOQUEADO (WDO.costs_validated = False)`, `RAM RSS = 267,06 MB`, **`decision = AGUARDAR`**.
+  3. **Expansão de testes (`engine/tests/test_mt5_ticks_dom_ingestion.py`):** +2 novos testes (`test_incremental_exporter_merges_ticks_appends_dom_and_enforces_liquid_window` e `test_multi_session_incremental_progress_wing27_and_wdo_strict_block`) cobrindo deduplicação incremental, `snapshot_id` monotônico, guarda `09:15–16:45` BRT, exclusão da janela `±2d` de vencimento e bloqueio permanente de `WDO`.
+- **Testes executados:** `.\engine\.venv\Scripts\pytest.exe -q engine\tests` — **`220 passed`** (0 falhas).
+- **Status final:** **`AGUARDAR`** (`wing27_incremental_ready = false`, `data_gate_decision = BLOQUEADO`, `WDO = MANTER_BLOQUEADO`, `orders_enabled = false`, `entry_permitted = false`, `fail_closed = true`, `seed = 42`).
+
+### Validação Pós-Coleta Ao Vivo (`19:35` BRT — Ciclo 64B)
+- **Execução real na Rico-PRD (`tools/export_mt5_ticks_dom.py --symbols WING27 --incremental --enforce-liquid-window`):**
+  - Gravada partição isolada `data/mt5_raw/ticks_dom/sessions/date=2026-12-15/WING27_ticks.parquet` (`5.150` bytes, `2` ticks às `18:30:00` BRT — fora do pregão regular `09:00–18:25` do WIN) e **zero** arquivo `WING27_dom.parquet` na partição graças à trava `outside_liquid_window_0915_1645_brt(19:35)`.
+  - Reexecução de `scripts/diagnose_mt5_win_ticks_dom_seed42.py` (`RAM RSS = 267,77 MB`): `incremental_progress_wing27` varreu ambos os arquivos (`tick_files_scanned = 2`, `dom_files_scanned = 1`), descartou os ticks pós-`18:25`, manteve `2026-12-15` excluído (`near_expiry = true`), `eligible_regular_sessions_count = 0`, `remaining_sessions_needed = 5`, `ready_for_preregistration = false`, `data_gate_decision = BLOQUEADO`, **`decision = AGUARDAR`**, sem fabricar dados e sem adicionar trials ao Trial Ledger (`79` trials preservados).
+
+
+
+
+
+
+
+
+
+
+
+
+
+---
+
+## Ciclo 65 — Marco 2: Coletor e Auditor Somente-Leitura WIN M1 (`TIMEFRAME_M1`) via MetaTrader 5 em Parquet ZSTD
+- **Data/Horário:** 2026-12-16 11:38 BRT
+- **Branch de desenvolvimento isolada:** `dev/quant-autonomo-v081` (`main` preservada intacta; hashes SHA-256 dos 4 arquivos constitucionais validados em `pytest`)
+- **Artefatos criados (100% somente leitura de mercado, zero funções de envio/checagem de ordens, `seed=42`, `fail_closed=true`, `orders_enabled=false`, `WDO validated=false`):**
+  1. `engine/prumo_engine/win_m1_mt5_collector.py` — núcleo soberano de coleta e auditoria M1 do `WIN` compatível com `.venv-mt5` (Python 3.11) e `engine/.venv` (Python 3.15), usando paginação mensal (`copy_rates_range`) / limite seguro (`copy_rates_from_pos`), escrita streaming em Parquet ZSTD via `pyarrow.parquet.ParquetWriter` (enxuto `data/raw/win_m1_mt5.parquet` ou particionado `year=YYYY/month=MM/data.parquet`), promoção atômica (`.tmp` + `os.replace`) e registro de hash `SHA-256` em manifesto JSON.
+     - **Auditoria de integridade e rolagem bimestral (`G, J, M, Q, V, Z`):** filtra/contabiliza barras fora do pregão regular do WIN (`09:00–18:25` BRT), detecta duplicatas, timestamps fora de ordem, violações OHLC e lacunas intradiárias; cruza com `b3_calendar.py` para marcar eventos legítimos de rolagem bimestral (`roll_gap_legitimate`, `is_rollover_window`, `is_expiry_critical_window`) e bloquear fail-closed gaps inter-sessão `>= 3500 pts` fora de rolagem.
+     - **Trava técnica de Holdout:** bloqueia leitura, coleta ou sobrescrita sobre a partição selada `2026-01-07..2026-03-13` (`HoldoutViolationError`).
+     - **Bloqueio de `WDO`:** `WDO` permanece estritamente bloqueado (`ContractBlockedError`, `costs_validated=false`).
+  2. `scripts/collect_win_m1_mt5.py` — CLI somente-leitura com modo de coleta (`--symbol`, `--start`, `--end`, `--output`, `--partitioned`, `--source-tz`) e modo de auditoria offline (`--audit-only`, `--expected-sha256`), retornando exit code `2` e log JSON fail-closed em qualquer anomalia.
+  3. `engine/tests/test_win_m1_mt5_collector.py` — 7 testes unitários (`pytest`) cobrindo guarda AST somente-leitura, escrita/leitura Parquet ZSTD + esquema + `SHA-256` + determinismo `seed=42`, duplicatas/lacunas/fora-de-horário/OHLC inválido, rolagem bimestral vs. gap `>= 3500 pts`, proteção de Holdout, cenários `fail_closed` (MT5 offline, símbolo ausente, `WDO`, retorno vazio, travas ambientais) e CLI.
+- **Testes executados:** `engine\.venv\Scripts\pytest.exe -v engine\tests\test_win_m1_mt5_collector.py engine\tests\test_safety_invariant_suite.py engine\tests\test_params_yaml_and_manifesto.py` — **`21 passed` em 2,90s**; validação de CLI em `.venv-mt5` (Python 3.11.9) concluída com exit code `0`.
+- **Status final:** **`AGUARDAR`** (`orders_enabled = false`, `entry_permitted = false`, `fail_closed = true`, `seed = 42`, `WDO = MANTER_BLOQUEADO`).
+
+### Consolidação Marco 2 — Evolução `tools/export_mt5_parquets.py`, Hardening de Leitura/Holdout e Sonda Real MT5 (Ciclo 65B)
+- **Política e trava técnica de Holdout na camada de leitura:**
+  - Criados `governance/policies/holdout_policy.yaml` (`sealed_ranges: [["2026-01-07", "2026-03-13"]]`) e `engine/prumo_engine/holdout_guard.py` (`enforce_holdout_read_guard()` fail-closed exigindo `allow_sealed_holdout_once=True` + justificativa auditada `>= 15` caracteres para avaliação única).
+  - Endurecidos `engine/prumo_engine/market_store.py` (`iter_clean_bars_chunks()` com projeção de colunas e `fetchmany()` no DuckDB `memory_limit='1GB'`, `threads=2`) e `engine/prumo_engine/mt5_parquet_ingest.py` (projeção explícita + chunks DuckDB + trava Holdout + auditoria de gaps inter-sessão `>= 3500 pts` no WIN cruzada com rolagem bimestral `G, J, M, Q, V, Z`).
+- **Evolução somente-leitura de `tools/export_mt5_parquets.py`:** paginação mensal via `copy_rates_range`, relógio explícito `MT5_BROKER_BRT` -> `timestamp_brt` (`-03:00`) + metadados Arrow explícitos, suporte a scalars NumPy via `numbers.Real`, Parquet ZSTD particionado `year=YYYY/month=MM/data.parquet` com escrita atômica (`.tmp` + `os.replace`) e `export_manifest.json` com `SHA-256`.
+- **Sondas reais controladas no MetaTrader 5 Rico-PRD (`.venv-mt5`, somente leitura, `orders_enabled=false`):**
+  1. **Janela ampla `2026-08-01..2026-12-16` (`WIN$N`):** fail-closed acionado corretamente ao detectar **3 gaps inter-sessão `>= 3500 pts` fora de rolagem** (`2026-10-02→05`: `17.775 pts`; `2026-10-23→26`: `31.025 pts`; `2026-11-26→27`: `5.040 pts`) → `decision=BLOQUEADO`, `operational_decision=AGUARDAR`, zero partições gravadas.
+  2. **Janela limpa `2026-11-30..2026-12-16` (`WIN$N` e `WINZ26`):** `6.916` barras `WIN$N` + `6.919` barras `WINZ26` gravadas em 4 partições ZSTD (~270 KB total), `dup=0`, rolagem real `WINZ26→WING27` em `2026-12-16` documentada (`+2.650,0 pts` em `WIN$N`, `roll_gap_legitimate`), `RAM RSS = 99,582 MB` (`.venv-mt5`). Auditoria no `engine/.venv` (Python 3.15.2): `4 / 4` hashes `SHA-256` validados, `integrity_ok=True`, `holdout_overlap=False`, **`RAM RSS = 60,574 MB`** (`< 2,4%` do teto `2,5 GB`), `WDO.costs_validated=False`, decisão final **`AGUARDAR`**.
+
+
+---
+
+## Ciclo 66 — Quarentena por Pregão (`session_blocked=True`) para Gaps Inter-Sessão `>= 3500 pts` Fora de Rolagem e Coleta Real `WIN$N` M1
+- **Data/Horário:** 2026-12-16 12:08 BRT
+- **Branch de desenvolvimento isolada:** `dev/quant-autonomo-v081` (`main` preservada intacta em `e863f46`)
+- **Implementação (100% somente leitura, `seed=42`, `fail_closed=true`, `orders_enabled=false`, `WDO.costs_validated=false`):**
+  - Implementada quarentena explícita por pregão (`session_blocked=True`, `block_reason="inter_session_gap_ge_3500pts_outside_rollover"`) em `engine/prumo_engine/win_m1_mt5_collector.py`, `tools/export_mt5_parquets.py`, `engine/prumo_engine/mt5_parquet_ingest.py` e `engine/prumo_engine/market_store.py`.
+  - Consultas limpas (`query_clean_win_m1_bars`, `market_store.query_clean_bars`, `mt5_parquet_ingest.load_and_audit_mt5_parquet`) excluem por padrão `session_blocked=True` e reportam apenas pregões limpos em `eligible_sessions_for_mintrl`; `audit_win_m1_parquet` bloqueia fail-closed qualquer tentativa de mascarar gap `>= 3500 pts` fora de rolagem com `session_blocked=False`.
+  - Mantido bloqueio fail-closed completo para corrupção estrutural (OHLC inválido, timestamps fora de ordem, duplicatas `> 5%`), violação de Holdout, `WDO validated=False` ou excesso de pregões bloqueados (`> 25%` em séries `>= 5` pregões).
+- **Coleta real e auditoria offline (`2026-03-20..2026-12-15`, fora do Holdout `2026-01-07..2026-03-13`):**
+  - Coleta via `.venv-mt5` (`WIN$N` → `data/raw/win_m1_mt5.parquet`, `885.883` bytes ZSTD, `SHA-256 = 8a0278739b42b09942c1750ead865cad67d3818f489b6a72992dc6020dfbbcd7`, `RAM RSS = 115,656 MB`): `49.834` barras gravadas (`89` pregões `2026-08-07..2026-12-15`), `86` pregões limpos (`48.167` barras, `eligible_sessions_for_mintrl = 86`) e `3` pregões colocados em quarentena (`2026-10-05`: `+17.775 pts`, `2026-10-26`: `-31.025 pts`, `2026-11-27`: `+5.040 pts`; `1.667` barras bloqueadas, `3,37%`). Rolagens bimestrais legítimas (`WINQ26→WINV26` em `2026-08-12` `+3.960 pts` e `WINV26→WINZ26` em `2026-10-14` `+4.270 pts`) preservadas como `roll_gap_legitimate`.
+  - Auditoria `--audit-only` no `engine/.venv` (Python 3.15.2): `integrity_ok = true`, `SHA-256` confirmado, `holdout_overlap_detected = false`, **`RAM RSS = 59,41 MB`**, `decision = AGUARDAR`, `orders_enabled = false`.
+
+### Expansão Histórica Particionada `WIN$N` M1 e Auditoria Direta em Diretório (Ciclo 66B)
+- **Profundidade histórica real verificada no terminal MT5 Rico-PRD (somente leitura, fora do Holdout `2026-01-07..2026-03-13`):** o buffer M1 do servidor (`maxbars=50.000`) inicia em `2026-08-07 13:48` BRT (meses anteriores a agosto/2026 retornam apenas o ponteiro da primeira barra do buffer, agora filtrado deterministicamente como `outside_requested_chunk_window` sem gerar falsas duplicatas).
+- **Suporte nativo a diretório particionado em `audit_win_m1_parquet()` (`engine/prumo_engine/win_m1_mt5_collector.py`):** leitura streaming em ordem cronológica sobre `year=YYYY/month=MM/data.parquet`, cálculo/verificação cruzada de `SHA-256` por partição e agregado contra o manifesto irmão (`manifest_sha256_verified=true`).
+- **Coleta particionada (`data/mt5_raw/win_m1_partitioned`, `2026-03-14..2026-12-16`, `5` partições `2026-08..2026-12`, `892.476` bytes ZSTD):**
+  - `50.023` barras válidas (`48.356` limpas + `1.667` em quarentena), `0` duplicatas, `0` violações OHLC, `holdout_overlap_detected = false`, `parquet_sha256 = 248848e38368a914843390425f80f976da6ddb955d89e046ec6585555f73d6c3`.
+  - `90` pregões (`2026-08-07..2026-12-16`): **`87` pregões limpos** (`eligible_sessions_for_mintrl = 87`) e **`3` pregões em quarentena** (`2026-10-05`, `2026-10-26`, `2026-11-27`; `3,33%`), com 3 rolagens bimestrais (`Q`, `V`, `Z`) documentadas como `roll_gap_legitimate`.
+  - **RAM RSS:** **`115,281 MB`** na coleta (`.venv-mt5`) e **`58,148 MB`** na auditoria `--audit-only` (`engine/.venv`, Python 3.15.2).
+
+
+---
+
+## Ciclo 67 — Unificação do Contador Global de Tentativas (`N`), Histórico de Sharpes no DSR e Congelamento Assinado de Holdout/Embargo
+- **Data/Horário:** 2026-12-16 12:32 BRT
+- **Branch de desenvolvimento isolada:** `dev/quant-autonomo-v081` (`main` preservada intacta em `e863f46`)
+- **Arquivos constitucionais:** 100% intactos (`MANIFESTO_PRUMO_QUANT.md`, `governance/policies/validation_thresholds.yaml`, `config/params.yaml`, `config/original-parameters.json` com SHA-256 originais preservados).
+- **1. Unificação global de `N`, histórico de Sharpes para o DSR e teto por família:**
+  - `engine/prumo_engine/research_ledger.py`: adicionados `default_campaigns_root()`, `discover_campaign_databases()`, `consolidate_global_trial_ledger()` (leitura estritamente `mode=ro` sobre todos os bancos `data/research_campaigns/*/prumo.sqlite3`, deduplicação global por `trial_id`, monotonicidade estrita imune a reinícios locais `global_n = max(global_n + cnt_d, max_cum_d)`, consolidação determinística de `sharpe_history` incluindo variantes descartadas e assinatura `consolidation_sha256`) e `evaluate_family_iteration_budget()` (teto explícito `DEFAULT_MAX_ITERATIONS_PER_FAMILY = 12` com desistência obrigatória em `AGUARDAR`).
+  - `record_trial()` atualizado para herdar automaticamente o piso global de `N` quando vinculado a uma raiz de campanhas, bloquear sobreposição de Holdout/embargo via `holdout_guard` e impor desistência em `AGUARDAR` quando o teto da família é atingido.
+  - `engine/prumo_engine/validation.py`: `full_validation_suite()` atualizado com `global_n_trials`, `family_iteration_budget` e validação formal de fronteira Holdout/embargo (`train_end_date`, `eval_start_date`, `eval_end_date`, `observed_embargo_bars`, `observed_embargo_sessions`, `boundary_profile`), preservando `decision = AGUARDAR` e `orders_enabled = false`.
+  - `engine/prumo_engine/batch_research.py` e scripts de rodada MT5 (`scripts/run_mt5_alpha_round_seed42.py`, `scripts/run_mt5_multi_hypothesis_rounds_seed42.py`, `scripts/run_hyp_win_flow_001_v1_seed42.py`, `scripts/run_hyp_win_exhaust_001_v1_seed42.py`) conectados ao consolidador global de `N`, histórico de Sharpes do DSR, orçamento por família e política assinada de Holdout/embargo.
+  - **Consolidação real auditada (somente leitura, sem alterar nenhum `.sqlite3` histórico):** `14` bancos de campanha WIN -> **`global_n_trials = 83`** (`49` registros únicos descartados/`AGUARDAR`, **`27` Sharpes empíricos** para o DSR, `consolidation_sha256 = 3ec20788da7937a4627703f55ddac7fda1a1bcbd6b97eb94f4f51d77d3d40784`); WDO -> `global_n_trials = 15` (`costs_validated = false`).
+- **2. Congelamento formal e assinatura SHA-256 das fronteiras de Holdout e Embargo:**
+  - `governance/policies/holdout_policy.yaml` evoluído para `prumo-holdout-policy-v2` com assinatura criptográfica verificada em runtime (`boundary_sha256 = 5e9289f792efd985cad461acf9e6bab1dda4f7711a906e81b58d5a7b562bb8be`, arquivo `policy_sha256 = 8b4c9db21036f89f385cab12fa769e67ede634bd577ac2d8d15a4ea76bc287e7`):
+    - Perfil `default` (Ciclo 55): `train_cpcv_end = 2026-01-02`, embargo `2026-01-05..2026-01-06` (`2` pregões / `565` barras M1 `>= max_horizon_bars = 390`), `oos_holdout = 2026-01-07..2026-03-13`.
+    - Perfil `expanded_m1_win` (`data/mt5_raw/win_m1_partitioned`): `train_cpcv = 2026-08-07..2026-11-18`, embargo `2026-11-19..2026-11-23` (`2` pregões / `1.127` barras M1 `>= max_horizon_bars = 390`), `oos_holdout = 2026-11-24..2026-12-16`.
+  - `engine/prumo_engine/holdout_guard.py`, `market_store.py`, `mt5_parquet_ingest.py` e `win_m1_mt5_collector.py` endurecidos com verificação obrigatória da assinatura `boundary_sha256`, bloqueio fail-closed em zona de embargo ou Holdout sem `allow_sealed_holdout_once=True` + justificativa auditada (`>= 15` caracteres), `validate_train_holdout_embargo_boundary()` e `split_bars_by_frozen_boundary()`.
+- **3. Testes automatizados e medição de RAM:**
+  - Criado `engine/tests/test_global_trials_and_holdout_embargo.py` (`4` testes abrangentes).
+  - Suíte direcionada (`6` arquivos de teste): **`39 passed in 13.77s`**.
+  - Suíte completa `pytest` (`PYTHONDONTWRITEBYTECODE=1`, `-p no:cacheprovider`, `seed=42`, `fail_closed=true`, `orders_enabled=false`): **`234 passed in 83.49s`**.
+  - RAM RSS medida na verificação no `engine/.venv` (Python 3.15.2): **`27,238 MB`** (`<< 2.560 MB`).
+  - Estado final: **`AGUARDAR`**, `orders_enabled = false`, `fail_closed = true`, `WDO.costs_validated = false`, `main` intocada.
+
+
+---
+
+## Ciclo 68 — Auditoria de Custos/Estresse 2x/3x do WIN e Alinhamento de `drift_monitor.py`, `feed_adapter.py` e `server.py`
+- **Data/Horário:** 2026-12-16 12:46 BRT
+- **Branch de desenvolvimento isolada:** `dev/quant-autonomo-v081` (`main` preservada intacta em `e863f46`)
+- **Arquivos constitucionais:** 100% intactos (`MANIFESTO_PRUMO_QUANT.md`, `governance/policies/validation_thresholds.yaml`, `config/params.yaml`, `config/original-parameters.json` com SHA-256 oficiais confirmados).
+- **1. Custos reais e estresse `1x / 1.25x (+25%) / 2x / 3x` do WIN (`execution_model.py`, `broker_costs.py`):**
+  - Corrigido o escalonamento de slippage adverso sob estresse via `slippage_multiplier` explícito em `run_unified_backtest()` (arredondado para cima em múltiplos de tick + penalidade de latência), eliminando o arredondamento silencioso onde `2x` sobre `spread_ticks=1.0` empatava com `1x` em 1 tick.
+  - Adicionado suporte a `broker_id` e `config_dir` em `run_unified_backtest()`, `evaluate_cost_stress_25pct()`, `evaluate_cost_stress_scenarios()` e `evaluate_slippage_stress_1x_2x_3x()` (reportando também `total_slippage_pts`, `total_latency_penalty_pts` e `stop_gap_exits_count`), além de `broker_costs.audit_win_broker_cost_matrix()`.
+  - **Auditoria confirmada:**
+    - `inter` WIN: `validated = true`, taxa round-turn `R$ 0,60`, breakeven `1x = R$ 2,60 (13,0 pts)`, `1.25x = R$ 3,25 (16,25 pts)`, `2x = R$ 5,20 (26,0 pts)`, `3x = R$ 7,80 (39,0 pts)`.
+    - `rico` WIN: `validated = false` (`decision = BLOQUEADO` sob `require_validated_costs=True` até nota SINACOR real).
+    - `WDO` (`inter` e `rico`): `validated = false`, `decision = BLOQUEADO` (`MANTER_BLOQUEADO`).
+- **2. Alinhamento de `drift_monitor.py` e `server.py` com `validation_thresholds.yaml`:**
+  - `drift_monitor.load_drift_policy()` lê em runtime `page_hinkley_min_samples = 30`, `page_hinkley_threshold_sigmas = 3.0`, estados canônicos `("NORMAL", "ALERTA", "DEGRADADO", "SUSPENSO")`, `auto_suspend_on_breach = true` e `require_formal_revalidation_after_suspension = true` (SHA-256 `8d93d078...`), aplicando fail-closed em entradas `None`/`NaN`/`Inf`.
+  - `server.py`: latch de drift (`_drift_alert_state` / `_set_drift_alert_state`) passa a persistir `stability_state`, `auto_suspend` e `revalidation_required`, repassando `previous_alert_active` em `POST /api/v1/monitoring/drift` e expondo `drift_stability_state` em `/api/v1/system/status`, `/api/v1/monitoring/drift/status` e `/api/v1/governance/summary`.
+- **3. Alinhamento de `feed_adapter.py` e `server.py` (guardiões e modo fail-closed/AGUARDAR):**
+  - Implementado `FeedGuardianSuite` thread-safe em `engine/prumo_engine/feed_adapter.py` integrando `FeedWatchdog`, `StaleDataDetector`, `ReconnectManager` e `ClockSyncGuard` (zero funções de roteamento de ordens, comprovado por guarda AST).
+  - `feed_status()` e rotas HTTP (`/api/v1/feed/status`, `/api/v1/simulation/tick`, `/api/v1/governance/summary`, `/api/v1/system/status`) agora reportam os 4 guardiões e mantêm `live_feed_healthy = false`, `decision = AGUARDAR`, `entry_permitted = false`, `orders_enabled = false` e `fail_closed = true` sempre que não houver feed ao vivo íntegro.
+- **4. Testes e verificação final (`seed=42`, `PYTHONDONTWRITEBYTECODE=1`, `-p no:cacheprovider`):**
+  - Criado `engine/tests/test_win_costs_drift_feed_alignment.py` (`3` testes abrangentes).
+  - Suíte direcionada (`9` arquivos): **`28 passed in 11.04s`**.
+  - Suíte completa `pytest` (`engine\tests`): **`237 passed in 83.74s`**.
+  - **RAM RSS medida:** **`26,172 MB`** (`<< 2.560 MB`).
+  - **Estado final:** **`AGUARDAR`**, `orders_enabled = false`, `fail_closed = true`, `WDO.costs_validated = false`, `main` intocada.
+
+
+---
+
+## Ciclo 69 — Experimento Pareado A/B Pré-Registrado do ATR Normalizado Causal (`t-1`) no WIN (`HYP-WIN-ATRNORM-001-v1`)
+- **Data/Horário:** 2026-12-16 12:53 BRT (fechamento auditado em 2026-12-18 06:14 BRT)
+- **Branch de desenvolvimento isolada:** `dev/quant-autonomo-v081` (`main` preservada intacta em `e863f46`)
+- **Conflito Constitucional Documentado e Resolvido (Protocolo `AGENTS.md`):**
+  - **Conflito:** a solicitação do experimento A/B mencionou `PBO < 0,40`.
+  - **Regra Constitucional Prevalecente (`MANIFESTO_PRUMO_QUANT.md` v3.1 / `governance/policies/validation_thresholds.yaml`):** **`PBO <= 0,10`**.
+  - **Resolução:** mantido estritamente o limiar congelado v3.1 (`PBO <= 0,10`) em runtime via `validation.full_validation_suite()` e `research_ledger.record_trial()`, sem qualquer afrouxamento de política.
+- **Arquivos criados:**
+  - `engine/prumo_engine/atr_normalized_ab.py`
+  - `scripts/run_hyp_win_atrnorm_ab_seed42.py`
+  - `engine/tests/test_atr_normalized_ab_experiment.py`
+  - `data/campaign_hyp_win_atrnorm_001_v1_seed42_report.json` e `data/research_campaigns/campaign_hyp_win_atrnorm_001_v1_seed42/prumo.sqlite3`
+- **Execução na Partição Exclusiva de Treino/CPCV (`data/mt5_raw/win_m1_partitioned`, perfil `expanded_m1_win`, `2026-08-07..2026-11-18`, `holdout_untouched = true`, `RAM RSS = 115,211 MB`):**
+  - `38.603` barras M1 limpas (`session_blocked = False`) reamostradas causalmente para `7.740` barras M5 (`69` pregões limpos = `34` calibração `2026-08-07..2026-09-24` + `1` embargo interno `2026-09-25` [`113` barras M5] + `34` avaliação `2026-09-28..2026-11-18`). Embargo `2026-11-19..2026-11-23` e Holdout selado `2026-11-24..2026-12-16` nunca acessados.
+  - Limiar pré-registrado `P80` do ATR14 normalizado fixado apenas na calibração: **`0,00217243`** (`26` entradas de alta volatilidade bloqueadas causalmente em `t-1`). Prova anti-look-ahead (`verify_no_lookahead_bias`): **PASS** em A e B.
+  - **Variante A (Baseline, `N = 84`, `inter` WIN `validated=true`, `require_validated_costs=True`):** `51` trades, WR `33,33%`, líquido `1x = -R$ 2.100,60`, `1.25x = -R$ 2.501,50`, `2x = -R$ 3.285,60`, `3x = -R$ 4.041,00`, `DSR = 0,000003` (`n_trials=84`, `history=27`), `CPCV = 0,0`, `PBO = 0,0`, `MinTRL = False`, `CI95 low = -0,009246`, veredito **`AGUARDAR`**.
+  - **Variante B (Tratamento ATR norm `t-1 <= P80`, `N = 85`):** `44` trades, WR `40,91%`, líquido `1x = -R$ 1.098,40` (`+R$ 1.002,20` vs. A), `1.25x = -R$ 1.440,25`, `2x = -R$ 2.075,20` (`+R$ 1.210,40` vs. A), `3x = -R$ 2.921,80`, `DSR = 0,000020` (`n_trials=85`, `history=28`), `CPCV = 0,0`, `PBO = 0,0`, `MinTRL = False`, `CI95 low = -0,005973`, veredito **`AGUARDAR`**.
+  - **Decisão A/B:** **`variant_b_replaces_a = false`** (`MANTER_AGUARDAR_VARIANTE_B_NAO_SUBSTITUI_A`), `global_n_trials: 83 -> 85`, `sharpe_history: 27 -> 29`, cadeia SHA-256 `VALID`, `WDO = MANTER_BLOQUEADO (costs_validated = False)`.
+- **Testes automatizados (`seed=42`, `PYTHONDONTWRITEBYTECODE=1`, `-p no:cacheprovider`):**
+  - Direcionados ATR A/B + Global N + Custos/Drift/Feed: **`9 passed in 6.14s`**.
+  - Suíte completa `pytest` (`engine\tests`): **`239 passed in 80.88s`**.
+  - Recorte `pytest -k "safety or manifesto or invariant"`: **`23 passed, 216 deselected in 5.57s`**.
+  - **Estado final:** **`AGUARDAR`**, `orders_enabled = false`, `fail_closed = true`, `WDO.costs_validated = false`, `main` intocada.

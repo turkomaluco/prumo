@@ -14,9 +14,9 @@ from .ai import ai_status, run_read_only_review
 from .b3_calendar import active_b3_contract
 from .batch_research import run_research_cycle
 from .controls import effective_limits, get_policy, kill_switch_active, set_kill_switch, set_policy
-from .drift_monitor import evaluate_execution_drift, evaluate_paper_vs_theoretical
+from .drift_monitor import CANONICAL_DRIFT_STATES, evaluate_execution_drift, evaluate_paper_vs_theoretical
 from .execution_model import run_unified_backtest
-from .feed_adapter import FeedWatchdog, ReconnectManager, feed_status
+from .feed_adapter import feed_status, get_feed_guardians
 from .forward_journal import (
     auto_resolve_from_bars,
     backup_database,
@@ -85,8 +85,11 @@ _RUNTIME_INIT_LOCK = threading.Lock()
 CONFIG_DIR = ROOT / "config"
 _OPEN_LOCK = threading.Lock()
 ORDERS = OrderStateMachine()
-FEED_WATCHDOG = FeedWatchdog(max_silence_ms=5_000)
-RECONNECT_GUARD = ReconnectManager()
+FEED_GUARDIANS = get_feed_guardians()
+FEED_WATCHDOG = FEED_GUARDIANS.watchdog
+STALE_DETECTOR = FEED_GUARDIANS.stale_detector
+RECONNECT_GUARD = FEED_GUARDIANS.reconnect_guard
+CLOCK_SYNC_GUARD = FEED_GUARDIANS.clock_sync_guard
 MICROSTRUCTURE = RollingMicrostructureEngine(window_ticks=100)
 DRIFT_ALERT_KEY = "sequential_drift_alert_v1"
 
@@ -94,17 +97,54 @@ DRIFT_ALERT_KEY = "sequential_drift_alert_v1"
 def _drift_alert_state() -> dict:
     st = get_state(DRIFT_ALERT_KEY)
     if isinstance(st, dict):
-        return {"active": bool(st.get("active", False)), "alerts": list(st.get("alerts") or []), "updated_at": st.get("updated_at")}
-    return {"active": False, "alerts": [], "updated_at": None}
+        active = bool(st.get("active", False))
+        raw_state = str(st.get("stability_state") or "").strip().upper()
+        if raw_state not in CANONICAL_DRIFT_STATES:
+            raw_state = "SUSPENSO" if active else "NORMAL"
+        return {
+            "active": active,
+            "stability_state": raw_state,
+            "auto_suspend": bool(st.get("auto_suspend", raw_state == "SUSPENSO")),
+            "revalidation_required": bool(st.get("revalidation_required", raw_state == "SUSPENSO")),
+            "alerts": list(st.get("alerts") or []),
+            "updated_at": st.get("updated_at"),
+            "decision": "AGUARDAR",
+        }
+    return {
+        "active": False,
+        "stability_state": "NORMAL",
+        "auto_suspend": False,
+        "revalidation_required": False,
+        "alerts": [],
+        "updated_at": None,
+        "decision": "AGUARDAR",
+    }
 
 
-def _set_drift_alert_state(active: bool, alerts: list[str] | None = None) -> dict:
+def _set_drift_alert_state(
+    active: bool,
+    alerts: list[str] | None = None,
+    *,
+    stability_state: str | None = None,
+    auto_suspend: bool | None = None,
+    revalidation_required: bool | None = None,
+) -> dict:
     from datetime import datetime, timezone
 
+    eff_active = bool(active)
+    eff_state = str(stability_state or "").strip().upper()
+    if eff_state not in CANONICAL_DRIFT_STATES:
+        eff_state = "SUSPENSO" if eff_active else "NORMAL"
+    eff_auto_suspend = bool(auto_suspend) if auto_suspend is not None else (eff_state == "SUSPENSO")
+    eff_reval = bool(revalidation_required) if revalidation_required is not None else eff_auto_suspend
     payload = {
-        "active": bool(active),
+        "active": eff_active,
+        "stability_state": eff_state,
+        "auto_suspend": eff_auto_suspend,
+        "revalidation_required": eff_reval,
         "alerts": list(alerts or []),
         "updated_at": datetime.now(timezone.utc).isoformat(),
+        "decision": "AGUARDAR",
     }
     set_state(DRIFT_ALERT_KEY, payload)
     return payload
@@ -164,8 +204,7 @@ def _governance_summary() -> dict:
     approved_for_paper = sum(1 for t in trials.get("items", []) if t.get("approved_for_paper") is True)
     chain_audit = verify_ledger_chain()
     repro = build_reproducibility_manifest(ROOT, CONFIG_DIR)
-    feed = feed_status()
-    watchdog = FEED_WATCHDOG.check(now_ms)
+    feed = feed_status(now_ms=now_ms)
     return {
         "authority": "python_only",
         "safety_locks": {
@@ -199,8 +238,14 @@ def _governance_summary() -> dict:
         },
         "feed_guardians": {
             "active_adapter": feed.get("active_adapter", "none"),
-            "watchdog": watchdog,
-            "reconnect_guard": RECONNECT_GUARD.status(),
+            "live_feed_healthy": bool(feed.get("live_feed_healthy", False)),
+            "watchdog": feed.get("watchdog"),
+            "stale_detector": feed.get("stale_detector"),
+            "reconnect_guard": feed.get("reconnect_guard"),
+            "clock_sync_guard": feed.get("clock_sync_guard"),
+            "decision": "AGUARDAR",
+            "entry_permitted": False,
+            "orders_enabled": False,
         },
         "microstructure": _microstructure_status(),
         "orders_enabled": False,
@@ -363,11 +408,13 @@ class Handler(BaseHTTPRequestHandler):
             elif path == "/api/v1/system/status":
                 ai = ai_status()
                 ai_state = "enabled" if ai["enabled"] else ("configured" if ai["configured"] else "not_configured")
-                active_feed = feed_status().get("active_adapter", "none")
+                feed_st = feed_status()
+                active_feed = feed_st.get("active_adapter", "none")
                 drift_st = _drift_alert_state()
                 self._send(200, {
                     "service": "online", "mode": "local-observer",
                     "market_feed": active_feed if active_feed != "none" else "not_configured",
+                    "live_feed_healthy": bool(feed_st.get("live_feed_healthy", False)),
                     "ai": ai_state, "order_execution": "disabled", "storage": counts(),
                     "decision": "AGUARDAR", "original_parameters": PARAMETER_INTEGRITY,
                     "paper_state": "ok" if PAPER is not None else "blocked",
@@ -376,6 +423,7 @@ class Handler(BaseHTTPRequestHandler):
                     "risk_policy_approved": get_policy() is not None,
                     "kill_switch_active": kill_switch_active(),
                     "drift_alert_active": drift_st["active"],
+                    "drift_stability_state": drift_st["stability_state"],
                 })
             elif path == "/api/v1/config/original":
                 cfg_path = ROOT / "config" / "original-parameters.json"
@@ -421,11 +469,7 @@ class Handler(BaseHTTPRequestHandler):
             elif path == "/api/v1/feed/status":
                 import time as _time
                 now_ms = int(_time.monotonic() * 1000)
-                self._send(200, {
-                    **feed_status(),
-                    "watchdog": FEED_WATCHDOG.check(now_ms),
-                    "reconnect_guard": RECONNECT_GUARD.status(),
-                })
+                self._send(200, feed_status(now_ms=now_ms))
             elif path == "/api/v1/intelligence/news/sentiment/status":
                 self._send(200, sentiment_status())
             elif path == "/api/v1/intelligence/reactions":
@@ -539,11 +583,20 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(200, result)
             elif path == "/api/v1/simulation/tick":
                 import time as _time
+                now_ms = int(_time.monotonic() * 1000)
                 result = _paper().update_tick(raw)
-                FEED_WATCHDOG.record_heartbeat(int(_time.monotonic() * 1000))
+                tick_sym = str(raw.get("symbol") or "WIN").upper()
+                tick_ts = str(raw.get("timestamp") or "")
+                ev_key = str(raw.get("event_key") or "").strip() or (f"{tick_sym}|{tick_ts}|{raw.get('price')}" if tick_ts else None)
+                guardian_obs = FEED_GUARDIANS.record_tick_observation(
+                    symbol=tick_sym,
+                    quote_timestamp=tick_ts,
+                    now_ms=now_ms,
+                    event_key=ev_key,
+                )
                 if result.get("triggered_closes"):
                     record_event("paper_tick_triggered_close", result)
-                self._send(200, {**result, "mode": "PAPER", "orders_enabled": False})
+                self._send(200, {**result, "feed_guardian": guardian_obs, "mode": "PAPER", "orders_enabled": False})
             elif path == "/api/v1/simulation/open":
                 with _OPEN_LOCK:
                     self._send(*self._open_paper(raw))
@@ -669,15 +722,43 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(200, result)
             elif path == "/api/v1/monitoring/drift":
                 enforce_memory_budget(context="http:/api/v1/monitoring/drift")
+                prev_drift = _drift_alert_state()
+                obs_trades = raw["observed_trades"] if "observed_trades" in raw else []
+                req_min_sample = int(raw["min_sample"]) if ("min_sample" in raw and raw["min_sample"] is not None) else None
+                req_min_samples = int(raw["min_samples"]) if ("min_samples" in raw and raw["min_samples"] is not None) else None
                 result = evaluate_execution_drift(
                     baseline=raw.get("baseline") or {},
-                    observed_trades=raw.get("observed_trades") or [],
-                    min_sample=int(raw.get("min_sample", 15)),
+                    observed_trades=obs_trades,
+                    min_sample=req_min_sample,
+                    min_samples=req_min_samples,
                     strategy_id=str(raw["strategy_id"]) if raw.get("strategy_id") else None,
+                    previous_alert_active=bool(prev_drift["active"]),
                 )
-                if result.get("drift_detected"):
-                    _set_drift_alert_state(True, result.get("alerts") or [])
-                    record_event("sequential_drift_alert_latched", {"alerts": result.get("alerts") or [], "strategy_id": raw.get("strategy_id")})
+                res_state = str(result.get("stability_state") or ("SUSPENSO" if result.get("drift_detected") else "NORMAL")).upper()
+                if result.get("drift_detected") or res_state in {"DEGRADADO", "SUSPENSO"}:
+                    _set_drift_alert_state(
+                        True,
+                        result.get("alerts") or [],
+                        stability_state=res_state,
+                        auto_suspend=bool(result.get("auto_suspend", res_state == "SUSPENSO")),
+                        revalidation_required=bool(result.get("revalidation_required", res_state == "SUSPENSO")),
+                    )
+                    record_event(
+                        "sequential_drift_alert_latched",
+                        {
+                            "stability_state": res_state,
+                            "alerts": result.get("alerts") or [],
+                            "strategy_id": raw.get("strategy_id"),
+                        },
+                    )
+                elif not prev_drift["active"]:
+                    _set_drift_alert_state(
+                        False,
+                        [],
+                        stability_state=res_state,
+                        auto_suspend=False,
+                        revalidation_required=False,
+                    )
                 self._send(200, result)
             elif path == "/api/v1/monitoring/paper-fidelity":
                 result = evaluate_paper_vs_theoretical(
@@ -690,13 +771,25 @@ class Handler(BaseHTTPRequestHandler):
                     min_sample=int(raw.get("min_sample", 10)),
                 )
                 if result.get("status") == "FIDELITY_ALERT":
-                    _set_drift_alert_state(True, result.get("alerts") or [])
+                    _set_drift_alert_state(
+                        True,
+                        result.get("alerts") or [],
+                        stability_state="SUSPENSO",
+                        auto_suspend=True,
+                        revalidation_required=True,
+                    )
                     record_event("paper_fidelity_alert_latched", {"alerts": result.get("alerts") or []})
                 self._send(200, result)
             elif path == "/api/v1/monitoring/drift/reset":
                 if raw.get("confirm") is not True:
                     raise ApiError(400, "confirmation_required", "Confirmação explícita (confirm=true) obrigatória para rearmar drift alert")
-                st = _set_drift_alert_state(False, [])
+                st = _set_drift_alert_state(
+                    False,
+                    [],
+                    stability_state="NORMAL",
+                    auto_suspend=False,
+                    revalidation_required=False,
+                )
                 record_event("sequential_drift_alert_reset", st)
                 self._send(200, {**st, "orders_enabled": False})
             elif path == "/api/v1/telemetry/benchmark":

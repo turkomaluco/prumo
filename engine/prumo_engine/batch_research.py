@@ -17,6 +17,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from . import holdout_guard, research_ledger
 from .ai import ai_status, run_read_only_review
 from .execution_model import load_contract_specs, run_unified_backtest
 from .forward_journal import backup_database
@@ -152,13 +153,65 @@ def run_research_cycle(
     step_bars: int = 250,
     max_windows: int | None = None,
     use_ai_audit: bool = False,
+    campaigns_root: Path | None = None,
+    include_global_ledger: bool = False,
+    signal_family: str = "baseline_sma20_pullback",
+    max_iterations_per_family: int | None = None,
+    boundary_profile: str = "default",
+    allow_sealed_holdout_once: bool = False,
+    holdout_audit_reason: str | None = None,
+    holdout_policy_path: Path | None = None,
+    holdout_audit_log_path: Path | None = None,
 ) -> dict[str, Any]:
-    """Executa ciclo de pesquisa por janelas deslizantes com calibração sem vazamento."""
+    """Executa ciclo de pesquisa por janelas deslizantes com calibração sem vazamento,
+    consolidação global de N/Sharpes para o DSR e guarda formal de Holdout/Embargo."""
     specs = load_contract_specs(config_dir)
     sym_key = symbol.upper()
     if sym_key not in specs:
         raise ValueError(f"Contrato não suportado: {symbol}")
     spec = specs[sym_key]
+
+    # Trava técnica de Holdout e Embargo antes de processar qualquer barra
+    bar_days = sorted({
+        str(b.get("session_date") or str(b.get("timestamp", ""))[:10])[:10]
+        for b in bars
+        if str(b.get("session_date") or b.get("timestamp") or "").strip()
+    })
+    holdout_guard_res: dict[str, Any] | None = None
+    if bar_days:
+        holdout_guard_res = holdout_guard.enforce_holdout_read_guard(
+            bar_days[0],
+            bar_days[-1],
+            context=f"batch_research.run_research_cycle:{sym_key}",
+            allow_sealed_holdout_once=allow_sealed_holdout_once,
+            holdout_audit_reason=holdout_audit_reason,
+            boundary_profile=boundary_profile,
+            enforce_embargo=True,
+            policy_path=holdout_policy_path,
+            audit_log_path=holdout_audit_log_path,
+        )
+
+    global_ledger_summary: dict[str, Any] | None = None
+    family_budget: dict[str, Any] | None = None
+    if campaigns_root is not None or include_global_ledger:
+        eff_root = campaigns_root if campaigns_root is not None else research_ledger.default_campaigns_root()
+        eff_cap = int(max_iterations_per_family or research_ledger.DEFAULT_MAX_ITERATIONS_PER_FAMILY)
+        global_ledger_summary = research_ledger.consolidate_global_trial_ledger(
+            symbol=sym_key,
+            campaigns_root=eff_root,
+            include_active_db=True,
+            max_iterations_per_family=eff_cap,
+        )
+        if max_iterations_per_family is not None:
+            family_budget = research_ledger.evaluate_family_iteration_budget(
+                signal_family,
+                symbol=sym_key,
+                max_iterations_per_family=eff_cap,
+                planned_variants=len(BASELINE_CANDIDATE_GRID),
+                campaigns_root=eff_root,
+                include_active_db=True,
+            )
+
     with batch_db_session():
         ckpt = get_state(CHECKPOINT_KEY) or {
             "next_offset": 0,
@@ -222,7 +275,10 @@ def run_research_cycle(
             })
 
         validation_report: dict[str, Any] | None = None
-        effective_trials = max(len(BASELINE_CANDIDATE_GRID), completed)
+        local_trials = max(len(BASELINE_CANDIDATE_GRID), completed)
+        global_prior_n = int(global_ledger_summary["global_n_trials"]) if global_ledger_summary is not None else 0
+        global_sharpes = list(global_ledger_summary["sharpe_history"]) if global_ledger_summary is not None else None
+        effective_trials = max(local_trials, global_prior_n + len(BASELINE_CANDIDATE_GRID)) if global_ledger_summary is not None else local_trials
         returns_matrix = _build_returns_matrix(candidate_returns, max_rows=2000)
         if len(all_returns) >= 10:
             neighbor_nets = [sum(candidate_returns[name]) for name, _, _ in BASELINE_CANDIDATE_GRID]
@@ -232,9 +288,12 @@ def run_research_cycle(
             validation_report = full_validation_suite(
                 all_returns[-2000:],
                 n_trials=effective_trials,
+                global_n_trials=effective_trials if global_ledger_summary is not None else None,
                 returns_matrix=returns_matrix if returns_matrix else None,
+                trial_sharpes_history=global_sharpes,
                 neighbor_net_pnls=neighbor_nets,
                 cost_stress_25pct_profitable=bool(stressed_returns_sum > 0.0),
+                family_iteration_budget=family_budget,
             )
             if not spec.validated:
                 validation_report["approved"] = False
@@ -260,6 +319,18 @@ def run_research_cycle(
             "completed_windows_total": completed,
             "windows_processed_now": processed_now,
             "effective_trials": effective_trials,
+            "global_ledger_summary": (
+                {
+                    "global_n_trials_before": global_ledger_summary["global_n_trials"],
+                    "sharpe_history_count": global_ledger_summary["sharpe_history_count"],
+                    "databases_count": global_ledger_summary["databases_count"],
+                    "consolidation_sha256": global_ledger_summary["consolidation_sha256"],
+                }
+                if global_ledger_summary is not None
+                else None
+            ),
+            "family_iteration_budget": family_budget,
+            "holdout_guard": holdout_guard_res,
             "overlapping_windows": overlapping_windows,
             "returns_matrix_shape": [len(returns_matrix), len(returns_matrix[0])] if returns_matrix else [0, 0],
             "next_offset": offset,
@@ -267,6 +338,7 @@ def run_research_cycle(
             "finished_dataset": (offset + window_bars > len(bars)),
             "validation": validation_report,
             "ai_review": ai_review,
+            "decision": "AGUARDAR",
             "orders_enabled": False,
         }
         record_event("batch_research_cycle", {

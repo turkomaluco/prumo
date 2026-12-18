@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import os
 import threading
+import time
 from abc import ABC, abstractmethod
 from collections import deque
 from dataclasses import asdict, dataclass
@@ -244,6 +245,7 @@ class ProfitDLLAdapter(MarketFeedAdapter):
 
 _FEED_LOCK = threading.Lock()
 _ACTIVE_ADAPTER: MarketFeedAdapter | None = None
+_ACTIVE_GUARDIANS: FeedGuardianSuite | None = None
 
 
 def set_active_feed_adapter(adapter: MarketFeedAdapter | None) -> None:
@@ -257,16 +259,50 @@ def get_active_feed_adapter() -> MarketFeedAdapter | None:
         return _ACTIVE_ADAPTER
 
 
-def feed_status() -> dict[str, Any]:
+def get_feed_guardians() -> FeedGuardianSuite:
+    global _ACTIVE_GUARDIANS
+    with _FEED_LOCK:
+        if _ACTIVE_GUARDIANS is None:
+            _ACTIVE_GUARDIANS = FeedGuardianSuite()
+        return _ACTIVE_GUARDIANS
+
+
+def set_feed_guardians(guardians: FeedGuardianSuite | None) -> None:
+    global _ACTIVE_GUARDIANS
+    with _FEED_LOCK:
+        _ACTIVE_GUARDIANS = guardians
+
+
+def feed_status(now_ms: int | None = None) -> dict[str, Any]:
     with _FEED_LOCK:
         active = _ACTIVE_ADAPTER
+        guardians = _ACTIVE_GUARDIANS
+    if guardians is None:
+        guardians = get_feed_guardians()
+    eff_now_ms = int(now_ms) if now_ms is not None else int(time.monotonic() * 1000)
     active_health = active.health() if active is not None else None
     active_name = active_health["adapter"] if active_health and "adapter" in active_health else "none"
+    guardians_snap = guardians.snapshot(eff_now_ms)
+    live_feed_healthy = bool(
+        active_health is not None
+        and active_health.get("connected") is True
+        and active_health.get("real_market_data") is True
+        and guardians_snap["all_guardians_healthy"] is True
+    )
     return {
         "active_adapter": active_name,
         "active_health": active_health,
+        "live_feed_healthy": live_feed_healthy,
+        "watchdog": guardians_snap["watchdog"],
+        "stale_detector": guardians_snap["stale_detector"],
+        "reconnect_guard": guardians_snap["reconnect_guard"],
+        "clock_sync_guard": guardians_snap["clock_sync_guard"],
+        "guardians": guardians_snap,
         "profitdll": ProfitDLLAdapter().health(),
         "replay_supported": True,
+        "decision": "AGUARDAR",
+        "entry_permitted": False,
+        "fail_closed": True,
         "orders_enabled": False,
     }
 
@@ -443,3 +479,110 @@ class ClockSyncGuard:
             "entry_permitted": False,
             "orders_enabled": False,
         }
+
+
+class FeedGuardianSuite:
+    """Coordena de forma thread-safe os 4 guardiões somente-leitura de feed (Estágio 4 do Manifesto).
+
+    Agrega `FeedWatchdog`, `StaleDataDetector`, `ReconnectManager` e `ClockSyncGuard`.
+    Nunca envia ordens reais (`orders_enabled = False`, `entry_permitted = False`, `decision = AGUARDAR`).
+    """
+
+    def __init__(
+        self,
+        *,
+        max_silence_ms: int = 5_000,
+        max_quote_age_ms: int = 2_000,
+        max_future_skew_ms: int = 500,
+        max_clock_skew_ms: int = 1_000,
+        base_backoff_s: float = 1.0,
+        max_backoff_s: float = 30.0,
+        dedup_window: int = 10_000,
+    ) -> None:
+        self._lock = threading.Lock()
+        self.watchdog = FeedWatchdog(max_silence_ms=max_silence_ms)
+        self.stale_detector = StaleDataDetector(max_age_ms=max_quote_age_ms, max_future_skew_ms=max_future_skew_ms)
+        self.reconnect_guard = ReconnectManager(
+            base_backoff_s=base_backoff_s,
+            max_backoff_s=max_backoff_s,
+            dedup_window=dedup_window,
+        )
+        self.clock_sync_guard = ClockSyncGuard(max_skew_ms=max_clock_skew_ms)
+        self._last_stale_check: dict[str, Any] = {
+            "fresh": False,
+            "age_ms": None,
+            "reason": "no_quote_received",
+            "orders_enabled": False,
+        }
+        self._last_clock_check: dict[str, Any] = {
+            "synced": False,
+            "decision": "AGUARDAR",
+            "reason": "no_quote_received",
+            "skew_ms": None,
+            "entry_permitted": False,
+            "orders_enabled": False,
+        }
+        self._duplicate_events_dropped = 0
+        self._events_observed = 0
+
+    def record_tick_observation(
+        self,
+        *,
+        symbol: str,
+        quote_timestamp: str,
+        now_ms: int,
+        reference_now: datetime | None = None,
+        event_key: str | None = None,
+    ) -> dict[str, Any]:
+        """Registra heartbeat e avalia frescor, sincronização de relógio e deduplicação em modo fail-closed."""
+        ref_dt = reference_now if reference_now is not None else datetime.now(timezone.utc)
+        sym = str(symbol or "WIN").upper()
+        with self._lock:
+            duplicate = False
+            if event_key:
+                accepted = self.reconnect_guard.accept_event(event_key)
+                if not accepted:
+                    duplicate = True
+                    self._duplicate_events_dropped += 1
+            self._events_observed += 1
+            self.watchdog.record_heartbeat(int(now_ms))
+            stale_res = self.stale_detector.evaluate(str(quote_timestamp or ""), ref_dt)
+            clock_res = self.clock_sync_guard.verify(sym, str(quote_timestamp or ""), ref_dt)
+            self._last_stale_check = dict(stale_res)
+            self._last_clock_check = dict(clock_res)
+            wd_res = self.watchdog.check(int(now_ms))
+            rec_res = self.reconnect_guard.status()
+            all_ok = bool(wd_res["healthy"] and stale_res["fresh"] and clock_res["synced"] and not duplicate)
+            return {
+                "healthy": all_ok,
+                "duplicate_event": duplicate,
+                "watchdog": wd_res,
+                "stale_detector": stale_res,
+                "clock_sync_guard": clock_res,
+                "reconnect_guard": rec_res,
+                "decision": "AGUARDAR",
+                "entry_permitted": False,
+                "fail_closed": True,
+                "orders_enabled": False,
+            }
+
+    def snapshot(self, now_ms: int) -> dict[str, Any]:
+        with self._lock:
+            wd = self.watchdog.check(int(now_ms))
+            stale = dict(self._last_stale_check)
+            clock = dict(self._last_clock_check)
+            rec = self.reconnect_guard.status()
+            all_ok = bool(wd.get("healthy") and stale.get("fresh") and clock.get("synced"))
+            return {
+                "all_guardians_healthy": all_ok,
+                "events_observed": self._events_observed,
+                "duplicate_events_dropped": self._duplicate_events_dropped,
+                "watchdog": wd,
+                "stale_detector": stale,
+                "reconnect_guard": rec,
+                "clock_sync_guard": clock,
+                "decision": "AGUARDAR",
+                "entry_permitted": False,
+                "fail_closed": True,
+                "orders_enabled": False,
+            }

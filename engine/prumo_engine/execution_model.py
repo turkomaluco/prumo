@@ -197,6 +197,9 @@ def run_unified_backtest(
     max_consecutive_losses_per_day: int | None = None,
     latency_ms: float = 0.0,
     conservative_limit_fill: bool = True,
+    slippage_multiplier: float = 1.0,
+    broker_id: str | None = None,
+    config_dir: Path | None = None,
 ) -> dict[str, Any]:
     """Backtest determinístico usando a MESMA matemática de custos/slippage do motor ao vivo.
 
@@ -204,10 +207,30 @@ def run_unified_backtest(
     Cada sinal: {bar_index, side ('compra'|'venda'), stop_price, target_price}.
     Sem look-ahead: sinal na barra i executa na abertura da barra i+1.
     """
-    loaded_specs = load_contract_specs()
+    if (
+        not isinstance(slippage_multiplier, (int, float))
+        or isinstance(slippage_multiplier, bool)
+        or not math.isfinite(float(slippage_multiplier))
+        or float(slippage_multiplier) <= 0.0
+    ):
+        raise ValueError("slippage_multiplier deve ser número finito > 0")
+    slip_mult = float(slippage_multiplier)
+
+    loaded_specs = load_contract_specs(config_dir)
     base_loaded = loaded_specs.get(symbol.upper())
     explicit_overrides = dict(spec_overrides or {})
     merged_overrides = dict(explicit_overrides)
+
+    if broker_id is not None:
+        from .broker_costs import resolve_broker_costs
+
+        eff_cfg_dir = config_dir if config_dir is not None else (Path(__file__).resolve().parents[2] / "config")
+        brk_cost = resolve_broker_costs(eff_cfg_dir, symbol=symbol.upper(), broker_id=broker_id)
+        merged_overrides.setdefault("per_contract_fee", float(brk_cost["per_contract_fee"]))
+        merged_overrides.setdefault("margin_per_contract", float(brk_cost["margin_per_contract"]))
+        if "validated" not in explicit_overrides or explicit_overrides.get("validated") is None:
+            merged_overrides["validated"] = bool(brk_cost["validated"]) and (base_loaded.validated if base_loaded is not None else False)
+
     if base_loaded is not None:
         financial_fields = ('tick_size', 'point_value', 'per_contract_fee', 'margin_per_contract')
         financial_changed = any(
@@ -221,7 +244,7 @@ def run_unified_backtest(
             merged_overrides.setdefault(f, getattr(base_loaded, f))
         # Fail-closed: se qualquer parâmetro financeiro foi alterado sem confirmação explícita de `validated`,
         # não herda `validated=True` do perfil padrão.
-        if 'validated' not in explicit_overrides or explicit_overrides.get('validated') is None:
+        if 'validated' not in merged_overrides or merged_overrides.get('validated') is None:
             merged_overrides['validated'] = False if financial_changed else base_loaded.validated
     spec = get_contract_spec(symbol, merged_overrides)
     if not bars or len(bars) < 3:
@@ -293,7 +316,16 @@ def run_unified_backtest(
                 continue
             ref_open = lim_px
         lat_in = estimate_latency_penalty_points(latency_ms, vol_pct, spec.tick_size, ref_open) if latency_ms > 0 else 0.0
-        slip_in = estimate_slippage_points(spread_ticks, vol_pct, spec.tick_size, ref_open, latency_ms=latency_ms)
+        if slip_mult == 1.0:
+            slip_in = estimate_slippage_points(spread_ticks, vol_pct, spec.tick_size, ref_open, latency_ms=latency_ms)
+        else:
+            base_slip_in = estimate_slippage_points(spread_ticks, vol_pct, spec.tick_size, ref_open, latency_ms=0.0)
+            scaled_in = (
+                round(math.ceil((base_slip_in * slip_mult) / spec.tick_size) * spec.tick_size, 8)
+                if base_slip_in > 0.0
+                else 0.0
+            )
+            slip_in = round(scaled_in + lat_in, 8)
         entry_price = apply_execution_price(ref_open, side, True, slip_in, spec.tick_size)
         stop_price = round_to_tick(float(sig["stop_price"]), spec.tick_size)
         target_price = round_to_tick(float(sig["target_price"]), spec.tick_size)
@@ -367,7 +399,16 @@ def run_unified_backtest(
 
         exit_vol = float(bars[exit_idx].get("volatility_pct", vol_pct))
         lat_out = estimate_latency_penalty_points(latency_ms, exit_vol, spec.tick_size, exit_ref) if latency_ms > 0 else 0.0
-        slip_out = estimate_slippage_points(spread_ticks, exit_vol, spec.tick_size, exit_ref, latency_ms=latency_ms)
+        if slip_mult == 1.0:
+            slip_out = estimate_slippage_points(spread_ticks, exit_vol, spec.tick_size, exit_ref, latency_ms=latency_ms)
+        else:
+            base_slip_out = estimate_slippage_points(spread_ticks, exit_vol, spec.tick_size, exit_ref, latency_ms=0.0)
+            scaled_out = (
+                round(math.ceil((base_slip_out * slip_mult) / spec.tick_size) * spec.tick_size, 8)
+                if base_slip_out > 0.0
+                else 0.0
+            )
+            slip_out = round(scaled_out + lat_out, 8)
         exit_price = apply_execution_price(exit_ref, side, False, slip_out, spec.tick_size)
         pnl = compute_trade_pnl(spec, side, units, entry_price, exit_price)
 
@@ -474,6 +515,8 @@ def evaluate_cost_stress_25pct(
     require_validated_costs: bool = True,
     stress_pct: float = 25.0,
     latency_ms: float = 80.0,
+    broker_id: str | None = None,
+    config_dir: Path | None = None,
 ) -> dict[str, Any]:
     """Sensibilidade v3.1 (+25% em custos e slippage): exige lucratividade líquida mesmo sob degradação de execução."""
     if stress_pct < 25.0:
@@ -491,10 +534,14 @@ def evaluate_cost_stress_25pct(
         initial_capital=initial_capital,
         require_validated_costs=require_validated_costs,
         latency_ms=latency_ms,
+        slippage_multiplier=1.0,
+        broker_id=broker_id,
+        config_dir=config_dir,
     )
     base_spec = base_res["contract_spec"]
     stressed_overrides = dict(spec_overrides or {})
     stressed_overrides["per_contract_fee"] = round(float(base_spec["per_contract_fee"]) * mult, 6)
+    stressed_overrides["margin_per_contract"] = float(base_spec["margin_per_contract"])
     stressed_overrides["validated"] = bool(base_spec["validated"])
 
     stressed_res = run_unified_backtest(
@@ -503,11 +550,13 @@ def evaluate_cost_stress_25pct(
         symbol=symbol,
         spec_overrides=stressed_overrides,
         units=units,
-        spread_ticks=round(float(spread_ticks) * mult, 6),
+        spread_ticks=spread_ticks,
         max_hold_bars=max_hold_bars,
         initial_capital=initial_capital,
         require_validated_costs=require_validated_costs,
         latency_ms=round(float(latency_ms) * mult, 4),
+        slippage_multiplier=mult,
+        config_dir=config_dir,
     )
 
     base_net = float(base_res["net_pnl"])
@@ -541,6 +590,8 @@ def evaluate_cost_stress_scenarios(
     require_validated_costs: bool = True,
     latency_ms: float = 80.0,
     conservative_limit_fill: bool = True,
+    broker_id: str | None = None,
+    config_dir: Path | None = None,
 ) -> dict[str, Any]:
     """Avalia três cenários padronizados de atrito/custos B3: base (1.0x), adverso (+25% / 1.25x) e severo (2.0x)."""
     multipliers = {"base": 1.0, "adverso": 1.25, "severo": 2.0}
@@ -558,6 +609,9 @@ def evaluate_cost_stress_scenarios(
         require_validated_costs=require_validated_costs,
         latency_ms=latency_ms,
         conservative_limit_fill=conservative_limit_fill,
+        slippage_multiplier=1.0,
+        broker_id=broker_id,
+        config_dir=config_dir,
     )
     base_spec = base_res["contract_spec"]
     scenarios["base"] = {
@@ -572,6 +626,7 @@ def evaluate_cost_stress_scenarios(
         mult = multipliers[name]
         ov = dict(spec_overrides or {})
         ov["per_contract_fee"] = round(float(base_spec["per_contract_fee"]) * mult, 6)
+        ov["margin_per_contract"] = float(base_spec["margin_per_contract"])
         ov["validated"] = bool(base_spec["validated"])
         res = run_unified_backtest(
             bars=bars,
@@ -579,12 +634,14 @@ def evaluate_cost_stress_scenarios(
             symbol=symbol,
             spec_overrides=ov,
             units=units,
-            spread_ticks=round(float(spread_ticks) * mult, 6),
+            spread_ticks=spread_ticks,
             max_hold_bars=max_hold_bars,
             initial_capital=initial_capital,
             require_validated_costs=require_validated_costs,
             latency_ms=round(float(latency_ms) * mult, 4),
             conservative_limit_fill=conservative_limit_fill,
+            slippage_multiplier=mult,
+            config_dir=config_dir,
         )
         scenarios[name] = {
             "multiplier": mult,
@@ -604,6 +661,136 @@ def evaluate_cost_stress_scenarios(
         "survives_adverso": scenarios["adverso"]["profitable"],
         "survives_severo": scenarios["severo"]["profitable"],
         "decision": "AGUARDAR",
+        "orders_enabled": False,
+        "fail_closed": True,
+    }
+
+
+def evaluate_slippage_stress_1x_2x_3x(
+    bars: list[dict[str, Any]],
+    signals: list[dict[str, Any]],
+    *,
+    symbol: str = "WIN",
+    spec_overrides: dict[str, Any] | None = None,
+    units: int = 1,
+    base_spread_ticks: float = 1.0,
+    max_hold_bars: int = 20,
+    initial_capital: float = 10_000.0,
+    require_validated_costs: bool = True,
+    force_intraday_flat: bool = True,
+    daily_max_loss_brl: float | None = 75.0,
+    max_consecutive_losses_per_day: int | None = 4,
+    latency_ms: float = 80.0,
+    conservative_limit_fill: bool = True,
+    broker_id: str | None = None,
+    config_dir: Path | None = None,
+) -> dict[str, Any]:
+    """Avalia cenários determinísticos de estresse `1x`, `1.25x` (+25% v3.1), `2x` e `3x` de slippage/custos.
+
+    - Fail-closed por padrão (`require_validated_costs=True`): contratos ou perfis de corretora sem
+      validação tarifária real (ex.: `WDO` ou `rico`) são bloqueados imediatamente com `ValueError`.
+    - Mesmo quando executado com `require_validated_costs=False` para diagnóstico, contratos com
+      `costs_validated=False` retornam `decision='BLOQUEADO'`, `entry_permitted=False` e `orders_enabled=False`.
+    """
+    scenario_defs: tuple[tuple[str, float, float], ...] = (
+        ("1x", 1.0, 1.0),
+        ("1.25x_v31", 1.25, 1.25),
+        ("2x", 2.0, 2.0),
+        ("3x", 3.0, 3.0),
+    )
+
+    base_res = run_unified_backtest(
+        bars=bars,
+        signals=signals,
+        symbol=symbol,
+        spec_overrides=spec_overrides,
+        units=units,
+        spread_ticks=float(base_spread_ticks),
+        max_hold_bars=max_hold_bars,
+        initial_capital=initial_capital,
+        require_validated_costs=require_validated_costs,
+        force_intraday_flat=force_intraday_flat,
+        daily_max_loss_brl=daily_max_loss_brl,
+        max_consecutive_losses_per_day=max_consecutive_losses_per_day,
+        latency_ms=latency_ms,
+        conservative_limit_fill=conservative_limit_fill,
+        slippage_multiplier=1.0,
+        broker_id=broker_id,
+        config_dir=config_dir,
+    )
+    base_spec = base_res["contract_spec"]
+    costs_validated = bool(base_res["costs_validated"])
+
+    scenarios: dict[str, dict[str, Any]] = {}
+    for label, slip_mult, fee_mult in scenario_defs:
+        if label == "1x":
+            res = base_res
+        else:
+            ov = dict(spec_overrides or {})
+            ov["per_contract_fee"] = round(float(base_spec["per_contract_fee"]) * fee_mult, 6)
+            ov["margin_per_contract"] = float(base_spec["margin_per_contract"])
+            ov["validated"] = costs_validated
+            res = run_unified_backtest(
+                bars=bars,
+                signals=signals,
+                symbol=symbol,
+                spec_overrides=ov,
+                units=units,
+                spread_ticks=float(base_spread_ticks),
+                max_hold_bars=max_hold_bars,
+                initial_capital=initial_capital,
+                require_validated_costs=require_validated_costs,
+                force_intraday_flat=force_intraday_flat,
+                daily_max_loss_brl=daily_max_loss_brl,
+                max_consecutive_losses_per_day=max_consecutive_losses_per_day,
+                latency_ms=round(float(latency_ms) * slip_mult, 4),
+                conservative_limit_fill=conservative_limit_fill,
+                slippage_multiplier=slip_mult,
+                config_dir=config_dir,
+            )
+        gross_pnl = round(sum(float(t["gross_pnl"]) for t in res["trades"]), 4)
+        total_fees = round(sum(float(t["fees"]) for t in res["trades"]), 4)
+        total_slip_pts = round(
+            sum(float(t.get("slippage_in_pts", 0.0)) + float(t.get("slippage_out_pts", 0.0)) for t in res["trades"]),
+            4,
+        )
+        total_lat_pts = round(
+            sum(
+                float(t.get("latency_penalty_in_pts", 0.0)) + float(t.get("latency_penalty_out_pts", 0.0))
+                for t in res["trades"]
+            ),
+            4,
+        )
+        stop_gap_count = sum(1 for t in res["trades"] if str(t.get("exit_reason", "")).endswith("_gap"))
+        net_pnl = round(float(res["net_pnl"]), 4)
+        scenarios[label] = {
+            "slippage_multiplier": slip_mult,
+            "fee_multiplier": fee_mult,
+            "trades_count": int(res["trades_count"]),
+            "win_rate": float(res["win_rate"]),
+            "gross_pnl_brl": gross_pnl,
+            "total_fees_brl": total_fees,
+            "total_slippage_pts": total_slip_pts,
+            "total_latency_penalty_pts": total_lat_pts,
+            "stop_gap_exits_count": stop_gap_count,
+            "net_pnl_brl": net_pnl,
+            "max_drawdown_pct": float(res["max_drawdown_pct"]),
+            "profitable": net_pnl > 0.0,
+        }
+
+    return {
+        "symbol": base_res["symbol"],
+        "broker_id": broker_id,
+        "cost_model_version": COST_MODEL_VERSION,
+        "conservative_limit_fill": bool(conservative_limit_fill),
+        "costs_validated": costs_validated,
+        "scenarios": scenarios,
+        "survives_1x": scenarios["1x"]["profitable"],
+        "survives_plus_25pct_v31": scenarios["1.25x_v31"]["profitable"],
+        "survives_2x": scenarios["2x"]["profitable"],
+        "survives_3x": scenarios["3x"]["profitable"],
+        "decision": "AGUARDAR" if costs_validated else "BLOQUEADO",
+        "entry_permitted": False,
         "orders_enabled": False,
         "fail_closed": True,
     }

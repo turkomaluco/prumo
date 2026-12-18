@@ -28,6 +28,7 @@ from pathlib import Path
 from typing import Any
 
 from . import __version__ as ENGINE_VERSION
+from . import holdout_guard
 from .execution_model import COST_MODEL_VERSION
 from .storage import connect, data_dir
 from .strategy_lifecycle import validate_canonical_hypothesis_id
@@ -35,6 +36,7 @@ from .strategy_lifecycle import validate_canonical_hypothesis_id
 BRT = timezone(timedelta(hours=-3))
 PRUMO_SEED_REQUIRED = 42
 CHAIN_GENESIS = "GENESIS_PRUMO_QUANT_SEED42"
+DEFAULT_MAX_ITERATIONS_PER_FAMILY = 12
 
 _schema_ready: set[str] = set()
 _schema_lock = threading.Lock()
@@ -452,6 +454,335 @@ def cumulative_trial_count(symbol: str | None = None, hypothesis_id: str | None 
         return max(int(row["cnt"]), int(row["max_cum"]))
 
 
+def default_campaigns_root(repo_root: Path | None = None) -> Path:
+    root = repo_root or Path(__file__).resolve().parents[2]
+    return root / "data" / "research_campaigns"
+
+
+def _normalize_family_key(signal_family: str | None, hypothesis_id: str | None = None) -> str:
+    fam = str(signal_family or "").strip().lower()
+    if fam:
+        return fam
+    hid = str(hypothesis_id or "").strip().upper()
+    parts = hid.split("-")
+    if len(parts) >= 3 and parts[0] == "HYP":
+        return parts[2].lower()
+    return hid.lower() or "unknown_family"
+
+
+def discover_campaign_databases(
+    *,
+    campaigns_root: Path | None = None,
+    include_active_db: bool = True,
+    extra_db_paths: list[Path] | tuple[Path, ...] | None = None,
+) -> list[Path]:
+    """Descobre deterministicamente todos os bancos SQLite de campanha (somente leitura, sem apagar histórico)."""
+    candidates: list[Path] = []
+    if campaigns_root is not None:
+        c_root = Path(campaigns_root)
+        if c_root.is_dir():
+            candidates.extend(sorted(c_root.glob("*/prumo.sqlite3")))
+            direct = c_root / "prumo.sqlite3"
+            if direct.is_file():
+                candidates.append(direct)
+    if include_active_db:
+        active = data_dir() / "prumo.sqlite3"
+        if active.is_file():
+            candidates.append(active)
+    if extra_db_paths:
+        for p in extra_db_paths:
+            pp = Path(p)
+            if pp.is_file():
+                candidates.append(pp)
+
+    dedup: dict[str, Path] = {}
+    for p in candidates:
+        try:
+            key = str(p.resolve()).lower()
+        except OSError:
+            key = str(p).lower()
+        if key not in dedup:
+            dedup[key] = p
+    return sorted(dedup.values(), key=lambda x: x.as_posix().lower())
+
+
+def _read_campaign_db_trials_readonly(db_path: Path, symbol: str | None = None) -> list[dict[str, Any]]:
+    """Lê registros de `research_trial_ledger` em modo estritamente somente-leitura (`mode=ro`)."""
+    uri = f"file:{db_path.resolve().as_posix()}?mode=ro"
+    con = sqlite3.connect(uri, uri=True, timeout=10)
+    con.row_factory = sqlite3.Row
+    try:
+        tables = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
+        if "research_trial_ledger" not in tables:
+            return []
+        has_hyps = "research_hypotheses" in tables
+        trl_cols = {r["name"] for r in con.execute("PRAGMA table_info(research_trial_ledger)").fetchall()}
+        cost_col = "t.cost_model_version" if "cost_model_version" in trl_cols else "'legacy' AS cost_model_version"
+        ho_col = "t.holdout_overlap_detected" if "holdout_overlap_detected" in trl_cols else "0 AS holdout_overlap_detected"
+
+        clauses: list[str] = []
+        args: list[Any] = []
+        if symbol:
+            clauses.append("UPPER(t.symbol) = ?")
+            args.append(symbol.upper())
+        where_sql = ("WHERE " + " AND ".join(clauses)) if clauses else ""
+
+        if has_hyps:
+            sql = f"""
+                SELECT
+                  t.seq_id, t.trial_id, t.hypothesis_id, t.symbol, t.created_at,
+                  t.cumulative_n_trials, t.sharpe, t.verdict,
+                  {cost_col}, {ho_col},
+                  COALESCE(h.signal_family, '') AS signal_family
+                FROM research_trial_ledger t
+                LEFT JOIN research_hypotheses h ON h.hypothesis_id = t.hypothesis_id
+                {where_sql}
+                ORDER BY t.created_at ASC, t.seq_id ASC, t.trial_id ASC
+            """
+        else:
+            sql = f"""
+                SELECT
+                  t.seq_id, t.trial_id, t.hypothesis_id, t.symbol, t.created_at,
+                  t.cumulative_n_trials, t.sharpe, t.verdict,
+                  {cost_col}, {ho_col},
+                  '' AS signal_family
+                FROM research_trial_ledger t
+                {where_sql}
+                ORDER BY t.created_at ASC, t.seq_id ASC, t.trial_id ASC
+            """
+        rows = con.execute(sql, args).fetchall()
+        campaign_name = db_path.parent.name
+        out: list[dict[str, Any]] = []
+        for r in rows:
+            sr_raw = r["sharpe"]
+            sr_val = float(sr_raw) if (sr_raw is not None and math.isfinite(float(sr_raw))) else None
+            out.append({
+                "campaign_name": campaign_name,
+                "db_path": db_path.as_posix(),
+                "seq_id": int(r["seq_id"]),
+                "trial_id": str(r["trial_id"]),
+                "hypothesis_id": str(r["hypothesis_id"]),
+                "signal_family": _normalize_family_key(r["signal_family"], r["hypothesis_id"]),
+                "symbol": str(r["symbol"]).upper(),
+                "created_at": str(r["created_at"]),
+                "cumulative_n_trials": int(r["cumulative_n_trials"]),
+                "sharpe": sr_val,
+                "verdict": str(r["verdict"]),
+                "cost_model_version": str(r["cost_model_version"] or "legacy"),
+                "holdout_overlap_detected": bool(int(r["holdout_overlap_detected"] or 0)),
+            })
+        return out
+    finally:
+        con.close()
+
+
+def consolidate_global_trial_ledger(
+    *,
+    symbol: str | None = None,
+    campaigns_root: Path | None = None,
+    include_active_db: bool = True,
+    extra_db_paths: list[Path] | tuple[Path, ...] | None = None,
+    max_iterations_per_family: int = DEFAULT_MAX_ITERATIONS_PER_FAMILY,
+) -> dict[str, Any]:
+    """Consolida deterministicamente N global acumulado e histórico de Sharpes entre bancos SQLite de campanha.
+
+    Propriedades garantidas:
+    - Somente leitura sobre bancos existentes (append-only, nunca altera nem apaga histórico).
+    - Deduplicação global por `trial_id` (idempotente sem contagem dupla).
+    - Monotonicidade estrita imune a reinícios locais (`global_n = max(global_n + cnt_d, max_cum_d)`).
+    - Inclui todas as variantes testadas e descartadas (`verdict='AGUARDAR'`) no N e no histórico de Sharpes do DSR.
+    - Contabiliza orçamento explícito por família de estratégia (`max_iterations_per_family`).
+    """
+    eff_cap = max(1, int(max_iterations_per_family))
+    db_paths = discover_campaign_databases(
+        campaigns_root=campaigns_root,
+        include_active_db=include_active_db,
+        extra_db_paths=extra_db_paths,
+    )
+
+    loaded_dbs: list[dict[str, Any]] = []
+    for db_p in db_paths:
+        rows = _read_campaign_db_trials_readonly(db_p, symbol=symbol)
+        if not rows:
+            continue
+        earliest_ts = min(r["created_at"] for r in rows)
+        loaded_dbs.append({
+            "earliest_ts": earliest_ts,
+            "db_path": db_p.as_posix(),
+            "campaign_name": db_p.parent.name,
+            "rows": rows,
+        })
+
+    loaded_dbs.sort(key=lambda item: (item["earliest_ts"], item["db_path"].lower()))
+
+    seen_trial_ids: set[str] = set()
+    unique_rows_all: list[dict[str, Any]] = []
+    databases_summary: list[dict[str, Any]] = []
+    local_reset_detected_dbs: list[str] = []
+    global_n_trials = 0
+
+    for entry in loaded_dbs:
+        unique_d = [r for r in entry["rows"] if r["trial_id"] not in seen_trial_ids]
+        if not unique_d:
+            continue
+        for r in unique_d:
+            seen_trial_ids.add(r["trial_id"])
+            unique_rows_all.append(r)
+
+        cnt_d = len(unique_d)
+        min_cum_d = min(r["cumulative_n_trials"] for r in unique_d)
+        max_cum_d = max(r["cumulative_n_trials"] for r in unique_d)
+        local_reset = bool(global_n_trials > 0 and min_cum_d <= global_n_trials)
+        if local_reset:
+            local_reset_detected_dbs.append(entry["campaign_name"])
+
+        prev_global_n = global_n_trials
+        global_n_trials = max(global_n_trials + cnt_d, max_cum_d)
+        databases_summary.append({
+            "campaign_name": entry["campaign_name"],
+            "db_path": entry["db_path"],
+            "earliest_created_at": entry["earliest_ts"],
+            "unique_rows": cnt_d,
+            "local_min_cum": min_cum_d,
+            "local_max_cum": max_cum_d,
+            "local_reset_detected": local_reset,
+            "global_n_before": prev_global_n,
+            "global_n_after": global_n_trials,
+            "sharpes_count": sum(1 for r in unique_d if r["sharpe"] is not None),
+        })
+
+    unique_rows_all.sort(
+        key=lambda r: (r["created_at"], r["campaign_name"].lower(), r["seq_id"], r["trial_id"])
+    )
+    sharpe_history = [float(r["sharpe"]) for r in unique_rows_all if r["sharpe"] is not None]
+    rejected_count = sum(1 for r in unique_rows_all if r["verdict"] != "CANDIDATO_PAPER")
+    approved_paper_count = sum(1 for r in unique_rows_all if r["verdict"] == "CANDIDATO_PAPER")
+    holdout_violations = sum(1 for r in unique_rows_all if r["holdout_overlap_detected"])
+
+    family_buckets: dict[str, dict[str, int]] = {}
+    for r in unique_rows_all:
+        fam = r["signal_family"]
+        b = family_buckets.setdefault(fam, {"trials": 0, "rejected": 0, "approved_paper": 0})
+        b["trials"] += 1
+        if r["verdict"] == "CANDIDATO_PAPER":
+            b["approved_paper"] += 1
+        else:
+            b["rejected"] += 1
+
+    family_budgets: dict[str, dict[str, Any]] = {}
+    for fam in sorted(family_buckets.keys()):
+        st = family_buckets[fam]
+        used = st["trials"]
+        cap_reached = used >= eff_cap
+        abandon = bool(cap_reached and st["approved_paper"] == 0)
+        family_budgets[fam] = {
+            "signal_family": fam,
+            "trials_count": used,
+            "rejected_count": st["rejected"],
+            "approved_paper_count": st["approved_paper"],
+            "max_iterations": eff_cap,
+            "remaining_iterations": max(0, eff_cap - used),
+            "cap_reached": cap_reached,
+            "abandon_in_aguardar": abandon,
+            "decision": "AGUARDAR",
+        }
+
+    consolidation_sha256 = _canonical_hash({
+        "symbol": symbol.upper() if symbol else "ALL",
+        "global_n_trials": global_n_trials,
+        "unique_trial_ids": [r["trial_id"] for r in unique_rows_all],
+        "sharpe_history": [round(s, 6) for s in sharpe_history],
+        "max_iterations_per_family": eff_cap,
+    })
+
+    return {
+        "schema": "prumo-global-trial-ledger-consolidation-v1",
+        "symbol": symbol.upper() if symbol else "ALL",
+        "global_n_trials": int(global_n_trials),
+        "unique_recorded_rows": len(unique_rows_all),
+        "rejected_trials_count": int(rejected_count),
+        "approved_paper_count": int(approved_paper_count),
+        "holdout_overlap_violations": int(holdout_violations),
+        "sharpe_history": sharpe_history,
+        "sharpe_history_count": len(sharpe_history),
+        "databases_count": len(databases_summary),
+        "databases_scanned": databases_summary,
+        "local_reset_detected_dbs": local_reset_detected_dbs,
+        "max_iterations_per_family": eff_cap,
+        "family_budgets": family_budgets,
+        "consolidation_sha256": consolidation_sha256,
+        "decision": "AGUARDAR",
+        "orders_enabled": False,
+        "fail_closed": True,
+    }
+
+
+def evaluate_family_iteration_budget(
+    signal_family: str,
+    *,
+    symbol: str = "WIN",
+    max_iterations_per_family: int = DEFAULT_MAX_ITERATIONS_PER_FAMILY,
+    planned_variants: int = 1,
+    campaigns_root: Path | None = None,
+    include_active_db: bool = True,
+    extra_db_paths: list[Path] | tuple[Path, ...] | None = None,
+) -> dict[str, Any]:
+    """Aplica teto explícito de iterações por família de estratégia e critério de desistência em AGUARDAR."""
+    fam_key = _normalize_family_key(signal_family)
+    cap = max(1, int(max_iterations_per_family))
+    planned = max(0, int(planned_variants))
+
+    consolidated = consolidate_global_trial_ledger(
+        symbol=symbol,
+        campaigns_root=campaigns_root,
+        include_active_db=include_active_db,
+        extra_db_paths=extra_db_paths,
+        max_iterations_per_family=cap,
+    )
+    entry = consolidated["family_budgets"].get(
+        fam_key,
+        {
+            "signal_family": fam_key,
+            "trials_count": 0,
+            "rejected_count": 0,
+            "approved_paper_count": 0,
+            "max_iterations": cap,
+            "remaining_iterations": cap,
+            "cap_reached": False,
+            "abandon_in_aguardar": False,
+        },
+    )
+    used = int(entry["trials_count"])
+    approved_paper = int(entry["approved_paper_count"])
+    would_exceed = (used >= cap) or ((used + planned) > cap)
+    abandon = bool(would_exceed and approved_paper == 0)
+    blocker = (
+        f"Teto explícito de iterações atingido para família '{fam_key}' "
+        f"(usadas={used}, planejadas={planned}, teto={cap}) sem superar limiares do Manifesto v3.1 — "
+        f"desistência obrigatória em AGUARDAR."
+        if abandon
+        else None
+    )
+    return {
+        "signal_family": fam_key,
+        "symbol": symbol.upper(),
+        "used_iterations": used,
+        "planned_variants": planned,
+        "max_iterations_per_family": cap,
+        "remaining_iterations": max(0, cap - used),
+        "approved_paper_count": approved_paper,
+        "budget_exceeded": would_exceed,
+        "abandon_strategy_family": abandon,
+        "status": "ABANDONED_FAMILY_CAP_REACHED" if abandon else "WITHIN_FAMILY_BUDGET",
+        "blocker": blocker,
+        "global_n_trials": consolidated["global_n_trials"],
+        "consolidation_sha256": consolidated["consolidation_sha256"],
+        "decision": "AGUARDAR",
+        "orders_enabled": False,
+        "fail_closed": True,
+    }
+
+
 def evaluate_trial_verdict(
     *,
     symbol: str,
@@ -592,6 +923,23 @@ def record_trial(payload: dict[str, Any]) -> dict[str, Any]:
         payload.get("holdout_end"),
     )
     holdout_overlap = bool(holdout_check["overlaps"])
+    boundary_blockers: list[str] = []
+    if window_start and window_end and not (payload.get("holdout_start") and payload.get("holdout_end")):
+        boundary_profile = str(payload.get("boundary_profile") or "default").strip()
+        try:
+            holdout_guard.enforce_holdout_read_guard(
+                window_start,
+                window_end,
+                context=f"research_ledger.record_trial:{hyp_id}",
+                allow_sealed_holdout_once=bool(payload.get("allow_sealed_holdout_once", False)),
+                holdout_audit_reason=payload.get("holdout_audit_reason"),
+                boundary_profile=boundary_profile,
+                enforce_embargo=True,
+                policy_path=Path(payload["holdout_policy_path"]) if payload.get("holdout_policy_path") else None,
+            )
+        except holdout_guard.HoldoutAccessError as exc:
+            holdout_overlap = True
+            boundary_blockers.append(str(exc))
 
     gate = evaluate_trial_verdict(
         symbol=symbol,
@@ -609,9 +957,44 @@ def record_trial(payload: dict[str, Any]) -> dict[str, Any]:
     if holdout_overlap:
         gate["verdict"] = "AGUARDAR"
         gate["approved_for_paper"] = False
-        gate["blockers"].append(
-            f"Sobreposição detectada com janela holdout selada ({window_start}..{window_end} vs {payload.get('holdout_start')}..{payload.get('holdout_end')})"
+        if boundary_blockers:
+            gate["blockers"].extend(boundary_blockers)
+        else:
+            gate["blockers"].append(
+                f"Sobreposição detectada com janela holdout selada ({window_start}..{window_end} vs {payload.get('holdout_start')}..{payload.get('holdout_end')})"
+            )
+
+    # Resolve raiz de campanhas para unificação global de N (evita reinícios locais em campanhas separadas)
+    eff_campaigns_root: Path | None = None
+    if payload.get("campaigns_root"):
+        eff_campaigns_root = Path(str(payload["campaigns_root"]))
+    elif os.getenv("PRUMO_CAMPAIGNS_ROOT"):
+        eff_campaigns_root = Path(os.environ["PRUMO_CAMPAIGNS_ROOT"])
+    elif data_dir().parent.name == "research_campaigns":
+        eff_campaigns_root = data_dir().parent
+
+    global_prior_n = 0
+    if eff_campaigns_root is not None:
+        global_prior_n = consolidate_global_trial_ledger(
+            symbol=symbol,
+            campaigns_root=eff_campaigns_root,
+            include_active_db=True,
+        )["global_n_trials"]
+
+    if payload.get("max_iterations_per_family") is not None or bool(payload.get("enforce_family_cap", False)):
+        fam_cap = int(payload.get("max_iterations_per_family") or DEFAULT_MAX_ITERATIONS_PER_FAMILY)
+        fam_budget = evaluate_family_iteration_budget(
+            hyp["signal_family"],
+            symbol=symbol,
+            max_iterations_per_family=fam_cap,
+            planned_variants=1,
+            campaigns_root=eff_campaigns_root,
+            include_active_db=True,
         )
+        if fam_budget["abandon_strategy_family"] and fam_budget["blocker"]:
+            gate["verdict"] = "AGUARDAR"
+            gate["approved_for_paper"] = False
+            gate["blockers"].append(str(fam_budget["blocker"]))
 
     trial_id = str(payload.get("trial_id") or f"trl-{uuid.uuid4().hex[:14]}").strip()
     now = datetime.now(timezone.utc).isoformat()
@@ -621,8 +1004,12 @@ def record_trial(payload: dict[str, Any]) -> dict[str, Any]:
             "SELECT COUNT(*) AS cnt, COALESCE(MAX(cumulative_n_trials), 0) AS max_cum FROM research_trial_ledger WHERE symbol = ?",
             (symbol,),
         ).fetchone()
-        prev_count = max(int(prev_row["cnt"]), int(prev_row["max_cum"]))
-        cum_n = max(prev_count + 1, int(payload.get("cumulative_n_trials") or (prev_count + 1)))
+        prev_count = max(int(prev_row["cnt"]), int(prev_row["max_cum"]), int(global_prior_n))
+        raw_override = payload.get("cumulative_n_trials")
+        if raw_override is None:
+            raw_override = payload.get("cumulative_n_trials_override")
+        override_val = int(raw_override) if isinstance(raw_override, int) and not isinstance(raw_override, bool) else 0
+        cum_n = max(prev_count + 1, override_val)
         last_t = db.execute(
             "SELECT chain_hash FROM research_trial_ledger ORDER BY seq_id DESC LIMIT 1"
         ).fetchone()
@@ -862,6 +1249,7 @@ def build_reproducibility_manifest(root_dir: Path, config_dir: Path | None = Non
     tracked_files = {
         "manifesto_md": root_dir / "MANIFESTO_PRUMO_QUANT.md",
         "validation_thresholds_yaml": root_dir / "governance" / "policies" / "validation_thresholds.yaml",
+        "holdout_policy_yaml": root_dir / "governance" / "policies" / "holdout_policy.yaml",
         "params_yaml": cfg_dir / "params.yaml",
         "original_parameters_json": cfg_dir / "original-parameters.json",
         "contract_specs_json": cfg_dir / "contract-specs.json",

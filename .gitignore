@@ -26,6 +26,8 @@ news.py
 src/components/prumo/LEIA-ME.txt
 
 .venv-mt5/
+data/mt5_raw/
 data/parquet_store/
 data/research_campaigns/
+tools/audit_reports/
 

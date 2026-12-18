@@ -313,3 +313,173 @@ def evaluate_wdo_readiness_decision(
         "orders_enabled": False,
         "fail_closed": True,
     }
+
+
+RICO_PRD_CONFIRMED_CONTRACT_PARAMS: dict[str, dict[str, Any]] = {
+    "WIN": {
+        "broker": "rico",
+        "server": "Rico-PRD",
+        "tick_size": 5.0,
+        "point_value": 0.20,
+        "tick_value_brl": 1.00,
+        "regular_session_brt": "09:00-18:25",
+        "compulsory_flat_brt": "18:10",
+    },
+    "WDO": {
+        "broker": "rico",
+        "server": "Rico-PRD",
+        "tick_size": 0.5,
+        "point_value": 10.00,
+        "tick_value_brl": 5.00,
+        "regular_session_brt": "09:00-18:30",
+        "compulsory_flat_brt": "18:15",
+    },
+}
+
+
+def audit_rico_prd_costs(
+    config_dir: Path,
+    *,
+    slippage_multipliers: tuple[float, ...] = (1.0, 1.25, 2.0, 3.0),
+) -> dict[str, Any]:
+    """Audita parâmetros confirmados da Rico-PRD (`WIN` e `WDO`) + matriz de fricção `1x/1.25x/2x/3x`.
+
+    Mantém política estritamente `fail_closed`:
+    - `WDO` permanece bloqueado (`costs_validated = False`, `wdo_decision = 'MANTER_BLOQUEADO'`)
+      até auditoria formal por nota SINACOR real via `reconcile_broker_note_costs()`.
+    - Nunca altera arquivos de configuração e nunca habilita ordens reais (`orders_enabled = False`).
+    """
+    catalog_audit = audit_b3_cost_catalog(config_dir)
+    wdo_readiness = evaluate_wdo_readiness_decision(config_dir, broker_id="rico")
+
+    contracts_report: dict[str, Any] = {}
+    all_rico_specs_match = True
+    for sym, rico_spec in RICO_PRD_CONFIRMED_CONTRACT_PARAMS.items():
+        official = OFFICIAL_B3_CONTRACT_SPECS[sym]
+        cfg_chk = (catalog_audit["contract_checks"].get(sym) or {}).get("configured") or {}
+        rico_res = resolve_broker_costs(config_dir, symbol=sym, broker_id="rico")
+        inter_res = resolve_broker_costs(config_dir, symbol=sym, broker_id="inter")
+
+        spec_matches = (
+            abs(float(rico_spec["tick_size"]) - float(official["tick_size"])) < 1e-9
+            and abs(float(rico_spec["point_value"]) - float(official["point_value"])) < 1e-9
+            and abs(float(rico_spec["tick_value_brl"]) - float(official["tick_value_brl"])) < 1e-9
+            and abs(float(cfg_chk.get("tick_size", -1.0)) - float(rico_spec["tick_size"])) < 1e-9
+            and abs(float(cfg_chk.get("point_value", -1.0)) - float(rico_spec["point_value"])) < 1e-9
+        )
+        if not spec_matches:
+            all_rico_specs_match = False
+
+        pv = float(rico_spec["point_value"])
+        tv = float(rico_spec["tick_value_brl"])
+        rt_fee = round(float(rico_res["per_contract_fee"]) * 2.0, 4)
+
+        stress_scenarios: dict[str, dict[str, Any]] = {}
+        for mult in slippage_multipliers:
+            m_val = float(mult)
+            if not math.isfinite(m_val) or m_val <= 0.0:
+                raise ValueError(f"Multiplicador de estresse inválido: {mult}")
+            label = f"{m_val:g}x"
+            slip_rt_brl = round(2.0 * tv * m_val, 4)
+            fee_eff_brl = round(rt_fee * (m_val if abs(m_val - 1.25) < 1e-9 else 1.0), 4)
+            total_friction = round(fee_eff_brl + slip_rt_brl, 4)
+            stress_scenarios[label] = {
+                "multiplier": m_val,
+                "round_turn_fee_brl": fee_eff_brl,
+                "round_turn_slippage_brl": slip_rt_brl,
+                "total_round_turn_friction_brl": total_friction,
+                "breakeven_points_per_trade": round(total_friction / pv, 4),
+                "breakeven_ticks_per_trade": round(total_friction / tv, 4),
+            }
+
+        # Para WIN, o contrato base em contract-specs.json / inter possui validação SINACOR;
+        # para WDO, permanece estritamente bloqueado em todas as corretoras.
+        contract_validated = bool(cfg_chk.get("validated", False))
+        rico_profile_validated = bool(rico_res["validated"])
+        contracts_report[sym] = {
+            "symbol": sym,
+            "rico_prd_confirmed_spec": dict(rico_spec),
+            "matches_official_b3_and_config": spec_matches,
+            "rico_profile_per_side_fee_brl": float(rico_res["per_contract_fee"]),
+            "rico_profile_validated": rico_profile_validated,
+            "contract_spec_validated": contract_validated,
+            "inter_reference_validated": bool(inter_res["validated"]),
+            "fail_closed_blocked": not contract_validated,
+            "stress_matrix": stress_scenarios,
+        }
+
+    return {
+        "schema": "prumo-rico-prd-cost-audit-v3.1",
+        "broker": "rico",
+        "server": "Rico-PRD",
+        "all_rico_specs_match_b3": all_rico_specs_match,
+        "wdo_costs_validated": bool(contracts_report["WDO"]["contract_spec_validated"]),
+        "wdo_blocked_fail_closed": bool(contracts_report["WDO"]["fail_closed_blocked"]),
+        "wdo_readiness": wdo_readiness,
+        "contracts": contracts_report,
+        "decision": "AGUARDAR",
+        "orders_enabled": False,
+        "entry_permitted": False,
+        "fail_closed": True,
+    }
+
+
+def audit_win_broker_cost_matrix(
+    config_dir: Path,
+    *,
+    brokers: tuple[str, ...] = ("inter", "rico"),
+    stress_multipliers: tuple[float, ...] = (1.0, 1.25, 2.0, 3.0),
+) -> dict[str, Any]:
+    """Audita perfis WIN (`inter` validado vs. `rico` pendente de SINACOR) e mantém WDO bloqueado fail-closed."""
+    official_win = OFFICIAL_B3_CONTRACT_SPECS["WIN"]
+    pv = float(official_win["point_value"])
+    tv = float(official_win["tick_value_brl"])
+
+    profiles: dict[str, dict[str, Any]] = {}
+    for brk in brokers:
+        res = resolve_broker_costs(config_dir, symbol="WIN", broker_id=brk)
+        rt_fee = round(float(res["per_contract_fee"]) * 2.0, 4)
+        validated = bool(res["validated"])
+        matrix: dict[str, dict[str, Any]] = {}
+        for m in stress_multipliers:
+            m_val = float(m)
+            label = f"{m_val:g}x"
+            fee_m = round(rt_fee * m_val, 4)
+            slip_m = round(2.0 * tv * m_val, 4)
+            total_m = round(fee_m + slip_m, 4)
+            matrix[label] = {
+                "multiplier": m_val,
+                "round_turn_fee_brl": fee_m,
+                "round_turn_slippage_brl": slip_m,
+                "total_round_turn_friction_brl": total_m,
+                "breakeven_points": round(total_m / pv, 4),
+                "breakeven_ticks": round(total_m / tv, 4),
+            }
+        profiles[brk] = {
+            "broker": brk,
+            "symbol": "WIN",
+            "validated": validated,
+            "fail_closed_blocked": not validated,
+            "decision": "AGUARDAR" if validated else "BLOQUEADO",
+            "per_side_fee_brl": float(res["per_contract_fee"]),
+            "round_turn_fee_brl": rt_fee,
+            "margin_per_contract_brl": float(res["margin_per_contract"]),
+            "stress_matrix": matrix,
+        }
+
+    wdo_inter = evaluate_wdo_readiness_decision(config_dir, broker_id="inter")
+    wdo_rico = evaluate_wdo_readiness_decision(config_dir, broker_id="rico")
+    return {
+        "schema": "prumo-win-broker-cost-audit-v3.1",
+        "symbol": "WIN",
+        "official_b3_spec": dict(official_win),
+        "profiles": profiles,
+        "inter_validated": bool((profiles.get("inter") or {}).get("validated", False)),
+        "rico_validated": bool((profiles.get("rico") or {}).get("validated", False)),
+        "wdo_blocked": (not wdo_inter["costs_validated"]) and (not wdo_rico["costs_validated"]),
+        "wdo_decision": "BLOQUEADO" if not wdo_inter["costs_validated"] else "AGUARDAR",
+        "decision": "AGUARDAR",
+        "entry_permitted": False,
+        "orders_enabled": False,
+        "fail_closed": True,
+    }

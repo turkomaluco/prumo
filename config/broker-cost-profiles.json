@@ -118,6 +118,28 @@
                                                                 "validated":  false
                                                             }
                                                 }
-                              }
+                              },
+                    "rico":  {
+                                 "label":  "Rico Investimentos (Rico-PRD MT5)",
+                                 "source_priority":  [
+                                                         "broker_live",
+                                                         "broker_profile",
+                                                         "fallback_conservative"
+                                                     ],
+                                 "contracts":  {
+                                                   "WIN":  {
+                                                               "per_contract_fee":  0.30,
+                                                               "margin_per_contract":  150.0,
+                                                               "default_slippage_pts":  5.0,
+                                                               "validated":  false
+                                                           },
+                                                   "WDO":  {
+                                                               "per_contract_fee":  1.15,
+                                                               "margin_per_contract":  150.0,
+                                                               "default_slippage_pts":  0.5,
+                                                               "validated":  false
+                                                           }
+                                               }
+                             }
                 }
 }

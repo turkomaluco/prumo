@@ -16,12 +16,34 @@ import json
 import math
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterator
 
+from . import b3_calendar, hardware_budget, holdout_guard
 from .research_ledger import BRT, sha256_file
 
 DEFAULT_MEMORY_LIMIT = "1GB"
 DEFAULT_THREADS = 2
+WIN_INTER_SESSION_GAP_QUARANTINE_PTS = 3500.0
+INTER_SESSION_GAP_BLOCK_REASON = "inter_session_gap_ge_3500pts_outside_rollover"
+ALLOWED_BAR_COLUMNS: tuple[str, ...] = (
+    "timestamp",
+    "session_date",
+    "open",
+    "high",
+    "low",
+    "close",
+    "volume",
+    "volatility_pct",
+)
+DEFAULT_QUERY_COLUMNS: tuple[str, ...] = (
+    "timestamp",
+    "open",
+    "high",
+    "low",
+    "close",
+    "volume",
+    "volatility_pct",
+)
 
 
 def duckdb_available() -> bool:
@@ -41,6 +63,28 @@ def _connect_duckdb(memory_limit: str = DEFAULT_MEMORY_LIMIT, threads: int = DEF
     return con
 
 
+def _is_win_rollover_transition(prev_day_iso: str, curr_day_iso: str) -> bool:
+    from datetime import date as _date
+
+    prev_d = _date.fromisoformat(prev_day_iso)
+    curr_d = _date.fromisoformat(curr_day_iso)
+    for yr in sorted({prev_d.year - 1, prev_d.year, curr_d.year, curr_d.year + 1}):
+        for mo in sorted(b3_calendar.WIN_MONTH_CODES.keys()):
+            exp = b3_calendar.win_expiry_date(yr, mo)
+            if exp is None:
+                continue
+            d_start = exp
+            back = 0
+            while back < 2:
+                d_start -= timedelta(days=1)
+                if b3_calendar.is_b3_business_day(d_start):
+                    back += 1
+            d_end = b3_calendar.next_b3_business_day(exp + timedelta(days=1))
+            if (prev_d <= exp <= curr_d) or (d_start <= curr_d <= d_end) or (d_start <= prev_d <= exp):
+                return True
+    return False
+
+
 def evaluate_session_quality(
     csv_path: Path,
     symbol: str,
@@ -49,6 +93,7 @@ def evaluate_session_quality(
     max_intraday_gap_minutes: float = 60.0,
     max_duplicate_ratio: float = 0.05,
     intraday_jump_pts: float | None = None,
+    inter_session_gap_quarantine_pts: float = WIN_INTER_SESSION_GAP_QUARANTINE_PTS,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """Audita cada pregão individualmente e retorna (barras_limpas_ordenadas, manifesto_de_qualidade)."""
     sym = symbol.upper()
@@ -150,7 +195,10 @@ def evaluate_session_quality(
     sessions_summary: dict[str, dict[str, Any]] = {}
     blocked_sessions: list[str] = []
     clean_sessions: list[str] = []
+    quarantined_inter_session_gaps: list[dict[str, Any]] = []
     all_bars: list[dict[str, Any]] = []
+    prev_session_day: str | None = None
+    prev_session_last_close: float | None = None
 
     for day in sorted(set(per_day_raw.keys()) | set(per_day_bars.keys())):
         day_map = per_day_bars.get(day, {})
@@ -185,6 +233,21 @@ def evaluate_session_quality(
         if jumps > 0:
             reasons.append(f"salto_intradiario_anomalo({jumps})")
 
+        if sym == "WIN" and n_bars > 0 and prev_session_day is not None and prev_session_last_close is not None:
+            first_open = float(day_map[ordered_dts[0]]["open"])
+            inter_gap = abs(first_open - prev_session_last_close)
+            if inter_gap >= float(inter_session_gap_quarantine_pts) and not _is_win_rollover_transition(prev_session_day, day):
+                reasons.append(INTER_SESSION_GAP_BLOCK_REASON)
+                quarantined_inter_session_gaps.append({
+                    "session_date": day,
+                    "prev_session": prev_session_day,
+                    "prev_close": prev_session_last_close,
+                    "curr_open": first_open,
+                    "abs_gap_pts": round(inter_gap, 2),
+                    "session_blocked": True,
+                    "block_reason": INTER_SESSION_GAP_BLOCK_REASON,
+                })
+
         is_blocked = len(reasons) > 0
         if is_blocked:
             blocked_sessions.append(day)
@@ -199,12 +262,18 @@ def evaluate_session_quality(
             "max_gap_minutes": round(max_gap_min, 2),
             "intraday_jumps": jumps,
             "blocked": is_blocked,
+            "block_reason": reasons[0] if reasons else "",
             "reasons": reasons,
         }
         for dt in ordered_dts:
             bar = dict(day_map[dt])
             bar["session_blocked"] = is_blocked
+            bar["block_reason"] = reasons[0] if reasons else ""
             all_bars.append(bar)
+
+        if n_bars > 0:
+            prev_session_day = day
+            prev_session_last_close = float(day_map[ordered_dts[-1]]["close"])
 
     manifest = {
         "symbol": sym,
@@ -216,8 +285,10 @@ def evaluate_session_quality(
         "total_valid_bars": len(all_bars),
         "total_sessions": len(sessions_summary),
         "clean_sessions_count": len(clean_sessions),
+        "eligible_sessions_for_mintrl": len(clean_sessions),
         "blocked_sessions_count": len(blocked_sessions),
         "blocked_sessions": blocked_sessions,
+        "quarantined_inter_session_gaps": quarantined_inter_session_gaps,
         "removed_records_total": sum(removed_by_reason.values()),
         "removed_by_reason": removed_by_reason,
         "removed_records_log": removed_records_log,
@@ -336,20 +407,64 @@ def ingest_csv_to_partitioned_parquet(
     }
 
 
-def query_clean_bars(
+def iter_clean_bars_chunks(
     store_root: Path,
     symbol: str,
     *,
     start_date: str | None = None,
     end_date: str | None = None,
+    columns: tuple[str, ...] | list[str] = DEFAULT_QUERY_COLUMNS,
+    chunk_size: int = 10_000,
     exclude_blocked_sessions: bool = True,
     memory_limit: str = DEFAULT_MEMORY_LIMIT,
     threads: int = DEFAULT_THREADS,
-) -> list[dict[str, Any]]:
-    """Consulta seletiva em Parquet particionado via DuckDB (com limite de RAM e bloqueio de pregões defeituosos)."""
+    boundary_profile: str = "default",
+    enforce_embargo: bool = True,
+    max_horizon_bars: int | None = None,
+    allow_sealed_holdout_once: bool = False,
+    holdout_audit_reason: str | None = None,
+    holdout_policy_path: Path | None = None,
+    holdout_audit_log_path: Path | None = None,
+) -> Iterator[list[dict[str, Any]]]:
+    """Lê Parquet particionado em chunks via DuckDB com projeção de colunas e trava técnica de Holdout/Embargo."""
     if not duckdb_available():
         raise RuntimeError("duckdb não instalado no ambiente Python")
+    hardware_budget.enforce_memory_budget(context="market_store:iter_clean_bars_chunks:start")
+
     sym = symbol.upper()
+    if sym not in {"WIN", "WDO"}:
+        raise ValueError("symbol deve ser WIN ou WDO")
+
+    req_cols = tuple(str(c).strip() for c in columns)
+    if not req_cols or any(c not in ALLOWED_BAR_COLUMNS for c in req_cols):
+        raise ValueError(f"Colunas inválidas para projeção Parquet: {req_cols}; permitidas={ALLOWED_BAR_COLUMNS}")
+
+    # 1. Trava técnica de Holdout antes da consulta quando há intervalo solicitado
+    if start_date or end_date:
+        w0 = start_date or end_date
+        w1 = end_date or start_date
+        assert w0 is not None and w1 is not None
+        holdout_guard.enforce_holdout_read_guard(
+            w0,
+            w1,
+            context=f"market_store.query:{sym}",
+            allow_sealed_holdout_once=allow_sealed_holdout_once,
+            holdout_audit_reason=holdout_audit_reason,
+            boundary_profile=boundary_profile,
+            enforce_embargo=enforce_embargo,
+            max_horizon_bars=max_horizon_bars,
+            policy_path=holdout_policy_path,
+            audit_log_path=holdout_audit_log_path,
+        )
+
+    # Sempre projeta session_date internamente para validar Holdout por chunk mesmo sem filtro de data
+    sql_cols = list(req_cols)
+    session_col_added = False
+    if "session_date" not in sql_cols:
+        sql_cols.append("session_date")
+        session_col_added = True
+    sd_idx = sql_cols.index("session_date")
+
     glob_pattern = (store_root / sym / "year=*" / "month=*" / "*.parquet").as_posix().replace("'", "''")
     clauses: list[str] = []
     params: list[Any] = []
@@ -362,30 +477,96 @@ def query_clean_bars(
         clauses.append("session_date <= ?")
         params.append(end_date)
     where_sql = ("WHERE " + " AND ".join(clauses)) if clauses else ""
+    select_sql = ", ".join(sql_cols)
+    eff_threads = hardware_budget.clamp_workers(threads)
+    eff_chunk = max(100, int(chunk_size))
 
-    con = _connect_duckdb(memory_limit=memory_limit, threads=threads)
+    con = _connect_duckdb(memory_limit=memory_limit, threads=eff_threads)
+    checked_holdout_days: set[str] = set()
     try:
-        rows = con.execute(
+        cursor = con.execute(
             f"""
-            SELECT timestamp, open, high, low, close, volume, volatility_pct
+            SELECT {select_sql}
             FROM read_parquet('{glob_pattern}')
             {where_sql}
             ORDER BY timestamp ASC
             """,
             params,
-        ).fetchall()
+        )
+        while True:
+            rows = cursor.fetchmany(eff_chunk)
+            if not rows:
+                break
+            hardware_budget.enforce_memory_budget(context=f"market_store:chunk:{sym}")
+            chunk_days = {str(r[sd_idx]) for r in rows if r[sd_idx]}
+            new_days = sorted(chunk_days - checked_holdout_days)
+            if new_days:
+                holdout_guard.enforce_holdout_read_guard(
+                    new_days[0],
+                    new_days[-1],
+                    context=f"market_store.chunk:{sym}",
+                    allow_sealed_holdout_once=allow_sealed_holdout_once,
+                    holdout_audit_reason=holdout_audit_reason,
+                    boundary_profile=boundary_profile,
+                    enforce_embargo=enforce_embargo,
+                    max_horizon_bars=max_horizon_bars,
+                    policy_path=holdout_policy_path,
+                    audit_log_path=holdout_audit_log_path,
+                )
+                checked_holdout_days.update(new_days)
+
+            out_chunk: list[dict[str, Any]] = []
+            for r in rows:
+                item: dict[str, Any] = {}
+                for idx, col_name in enumerate(req_cols):
+                    val = r[idx]
+                    item[col_name] = str(val) if col_name in {"timestamp", "session_date"} else float(val)
+                if not session_col_added and "session_date" in item:
+                    item["session_date"] = str(item["session_date"])
+                out_chunk.append(item)
+            yield out_chunk
     finally:
         con.close()
 
-    return [
-        {
-            "timestamp": str(r[0]),
-            "open": float(r[1]),
-            "high": float(r[2]),
-            "low": float(r[3]),
-            "close": float(r[4]),
-            "volume": float(r[5]),
-            "volatility_pct": float(r[6]),
-        }
-        for r in rows
-    ]
+
+def query_clean_bars(
+    store_root: Path,
+    symbol: str,
+    *,
+    start_date: str | None = None,
+    end_date: str | None = None,
+    columns: tuple[str, ...] | list[str] = DEFAULT_QUERY_COLUMNS,
+    chunk_size: int = 10_000,
+    exclude_blocked_sessions: bool = True,
+    memory_limit: str = DEFAULT_MEMORY_LIMIT,
+    threads: int = DEFAULT_THREADS,
+    boundary_profile: str = "default",
+    enforce_embargo: bool = True,
+    max_horizon_bars: int | None = None,
+    allow_sealed_holdout_once: bool = False,
+    holdout_audit_reason: str | None = None,
+    holdout_policy_path: Path | None = None,
+    holdout_audit_log_path: Path | None = None,
+) -> list[dict[str, Any]]:
+    """Consulta seletiva em Parquet particionado via DuckDB (chunks, projeção de colunas e trava Holdout/Embargo)."""
+    out: list[dict[str, Any]] = []
+    for chunk in iter_clean_bars_chunks(
+        store_root,
+        symbol,
+        start_date=start_date,
+        end_date=end_date,
+        columns=columns,
+        chunk_size=chunk_size,
+        exclude_blocked_sessions=exclude_blocked_sessions,
+        memory_limit=memory_limit,
+        threads=threads,
+        boundary_profile=boundary_profile,
+        enforce_embargo=enforce_embargo,
+        max_horizon_bars=max_horizon_bars,
+        allow_sealed_holdout_once=allow_sealed_holdout_once,
+        holdout_audit_reason=holdout_audit_reason,
+        holdout_policy_path=holdout_policy_path,
+        holdout_audit_log_path=holdout_audit_log_path,
+    ):
+        out.extend(chunk)
+    return out

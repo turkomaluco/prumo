@@ -14,8 +14,10 @@ import itertools
 import math
 import random
 import statistics
+from pathlib import Path
 from typing import Any
 
+from . import holdout_guard
 from .policy_loader import load_validation_thresholds
 
 
@@ -697,11 +699,26 @@ def full_validation_suite(
     max_horizon_bars: int = 1,
     cost_stress_25pct_profitable: bool | None = None,
     seed: int = 42,
+    global_n_trials: int | None = None,
+    family_iteration_budget: dict[str, Any] | None = None,
+    train_end_date: str | None = None,
+    eval_start_date: str | None = None,
+    eval_end_date: str | None = None,
+    bar_minutes: int = 1,
+    observed_embargo_bars: int | None = None,
+    observed_embargo_sessions: int | None = None,
+    boundary_profile: str = "default",
+    allow_sealed_holdout_once: bool = False,
+    holdout_audit_reason: str | None = None,
+    holdout_policy_path: Path | None = None,
+    holdout_audit_log_path: Path | None = None,
 ) -> dict[str, Any]:
     """Executa suíte estatística fail-closed v3.1 lendo limiares em runtime de `validation_thresholds.yaml`.
 
     Qualquer omissão (`None`) de `returns_matrix` (PBO), `neighbor_net_pnls` (estabilidade 5%) ou
     `cost_stress_25pct_profitable` (+25% custos/slippage) reprova automaticamente (fail-closed).
+    Consome N global acumulado (`global_n_trials`), histórico de Sharpes (`trial_sharpes_history`),
+    teto de iterações por família (`family_iteration_budget`) e fronteiras congeladas de Holdout/Embargo.
     """
     policy_full = load_validation_thresholds()
     sv = policy_full["statistical_validation"]
@@ -714,6 +731,7 @@ def full_validation_suite(
     top5_max_share = float(sv["max_top5_trades_pnl_pct"]) / 100.0
     eff_top5_share = min(top5_max_share, float(max_top_profit_share)) if max_top_profit_share is not None else top5_max_share
 
+    eff_n_trials = max(int(n_trials), int(global_n_trials)) if global_n_trials is not None else int(n_trials)
     eff_purge = max(int(purge), max(1, int(max_horizon_bars)))
     eff_embargo = max(int(embargo), int(math.ceil(len(returns) * embargo_pct_min)))
     psr = probabilistic_sharpe_ratio(returns, benchmark_sr=benchmark_sr)
@@ -735,7 +753,7 @@ def full_validation_suite(
     if trial_sr_std is not None:
         dsr = deflated_sharpe_ratio(
             returns,
-            n_trials=n_trials,
+            n_trials=eff_n_trials,
             trial_sr_std=trial_sr_std,
             trial_sharpes_history=combined_history,
         )
@@ -745,14 +763,14 @@ def full_validation_suite(
         var_sr = sum((x - mean_sr) ** 2 for x in combined_history) / max(1, len(combined_history) - 1)
         dsr = deflated_sharpe_ratio(
             returns,
-            n_trials=n_trials,
+            n_trials=eff_n_trials,
             trial_sr_std=math.sqrt(max(0.0, var_sr)),
             trial_sharpes_history=combined_history,
         )
     else:
         dsr = deflated_sharpe_ratio(
             returns,
-            n_trials=n_trials,
+            n_trials=eff_n_trials,
             trial_sharpes_history=combined_history,
         )
 
@@ -806,11 +824,50 @@ def full_validation_suite(
             f"Instabilidade paramétrica sob perturbação ({parametric_stability['reason']}, pos_ratio={parametric_stability['positive_ratio']})"
         )
 
+    if isinstance(family_iteration_budget, dict) and (
+        family_iteration_budget.get("abandon_strategy_family") or family_iteration_budget.get("budget_exceeded")
+    ):
+        fam_msg = str(
+            family_iteration_budget.get("blocker")
+            or "Teto explícito de iterações por família de estratégia atingido — desistência em AGUARDAR."
+        )
+        blockers.append(fam_msg)
+
+    boundary_check: dict[str, Any] | None = None
+    if train_end_date and eval_start_date:
+        boundary_check = holdout_guard.validate_train_holdout_embargo_boundary(
+            train_end_date=train_end_date,
+            eval_start_date=eval_start_date,
+            eval_end_date=eval_end_date,
+            max_horizon_bars=max_horizon_bars,
+            bar_minutes=bar_minutes,
+            observed_embargo_bars=observed_embargo_bars,
+            observed_embargo_sessions=observed_embargo_sessions,
+            boundary_profile=boundary_profile,
+            allow_sealed_holdout_once=allow_sealed_holdout_once,
+            holdout_audit_reason=holdout_audit_reason,
+            policy_path=holdout_policy_path,
+            audit_log_path=holdout_audit_log_path,
+            fail_closed_raise=False,
+        )
+        if not boundary_check["valid"]:
+            blockers.extend(boundary_check["blockers"])
+
     return {
         "approved": not blockers,
+        "decision": "AGUARDAR",
         "blockers": blockers,
         "policy_sha256": policy_full["_sha256"],
         "dsr_interpretation_note": DSR_SEMANTIC_NOTE,
+        "global_trial_context": {
+            "n_trials_requested": int(n_trials),
+            "global_n_trials_floor": int(global_n_trials) if global_n_trials is not None else None,
+            "effective_n_trials": int(dsr["n_trials"]),
+            "sharpe_history_count": int(dsr["trial_history_count"]),
+            "dispersion_source": dsr["dispersion_source"],
+        },
+        "family_iteration_budget": family_iteration_budget,
+        "holdout_embargo_boundary": boundary_check,
         "v31_thresholds": {
             "dsr_min": dsr_min,
             "pbo_max": pbo_max,
