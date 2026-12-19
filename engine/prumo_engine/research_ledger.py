@@ -519,6 +519,11 @@ def _read_campaign_db_trials_readonly(db_path: Path, symbol: str | None = None) 
         trl_cols = {r["name"] for r in con.execute("PRAGMA table_info(research_trial_ledger)").fetchall()}
         cost_col = "t.cost_model_version" if "cost_model_version" in trl_cols else "'legacy' AS cost_model_version"
         ho_col = "t.holdout_overlap_detected" if "holdout_overlap_detected" in trl_cols else "0 AS holdout_overlap_detected"
+        seed_col = "t.seed" if "seed" in trl_cols else "42 AS seed"
+        params_col = "t.params_json" if "params_json" in trl_cols else "'{}' AS params_json"
+        ds_col = "t.dataset_sha256" if "dataset_sha256" in trl_cols else "'' AS dataset_sha256"
+        ws_col = "t.window_start" if "window_start" in trl_cols else "'' AS window_start"
+        we_col = "t.window_end" if "window_end" in trl_cols else "'' AS window_end"
 
         clauses: list[str] = []
         args: list[Any] = []
@@ -532,7 +537,7 @@ def _read_campaign_db_trials_readonly(db_path: Path, symbol: str | None = None) 
                 SELECT
                   t.seq_id, t.trial_id, t.hypothesis_id, t.symbol, t.created_at,
                   t.cumulative_n_trials, t.sharpe, t.verdict,
-                  {cost_col}, {ho_col},
+                  {cost_col}, {ho_col}, {seed_col}, {params_col}, {ds_col}, {ws_col}, {we_col},
                   COALESCE(h.signal_family, '') AS signal_family
                 FROM research_trial_ledger t
                 LEFT JOIN research_hypotheses h ON h.hypothesis_id = t.hypothesis_id
@@ -544,7 +549,7 @@ def _read_campaign_db_trials_readonly(db_path: Path, symbol: str | None = None) 
                 SELECT
                   t.seq_id, t.trial_id, t.hypothesis_id, t.symbol, t.created_at,
                   t.cumulative_n_trials, t.sharpe, t.verdict,
-                  {cost_col}, {ho_col},
+                  {cost_col}, {ho_col}, {seed_col}, {params_col}, {ds_col}, {ws_col}, {we_col},
                   '' AS signal_family
                 FROM research_trial_ledger t
                 {where_sql}
@@ -556,6 +561,20 @@ def _read_campaign_db_trials_readonly(db_path: Path, symbol: str | None = None) 
         for r in rows:
             sr_raw = r["sharpe"]
             sr_val = float(sr_raw) if (sr_raw is not None and math.isfinite(float(sr_raw))) else None
+            raw_params = str(r["params_json"] or "{}")
+            try:
+                parsed_params: Any = json.loads(raw_params)
+            except (TypeError, ValueError):
+                parsed_params = raw_params
+            trial_fp = _canonical_hash({
+                "hypothesis_id": str(r["hypothesis_id"]),
+                "symbol": str(r["symbol"]).upper(),
+                "seed": int(r["seed"]),
+                "params": parsed_params,
+                "dataset_sha256": str(r["dataset_sha256"] or ""),
+                "window_start": str(r["window_start"] or ""),
+                "window_end": str(r["window_end"] or ""),
+            })
             out.append({
                 "campaign_name": campaign_name,
                 "db_path": db_path.as_posix(),
@@ -570,6 +589,11 @@ def _read_campaign_db_trials_readonly(db_path: Path, symbol: str | None = None) 
                 "verdict": str(r["verdict"]),
                 "cost_model_version": str(r["cost_model_version"] or "legacy"),
                 "holdout_overlap_detected": bool(int(r["holdout_overlap_detected"] or 0)),
+                "seed": int(r["seed"]),
+                "dataset_sha256": str(r["dataset_sha256"] or ""),
+                "window_start": str(r["window_start"] or ""),
+                "window_end": str(r["window_end"] or ""),
+                "trial_fingerprint_sha256": trial_fp,
             })
         return out
     finally:
@@ -583,6 +607,7 @@ def consolidate_global_trial_ledger(
     include_active_db: bool = True,
     extra_db_paths: list[Path] | tuple[Path, ...] | None = None,
     max_iterations_per_family: int = DEFAULT_MAX_ITERATIONS_PER_FAMILY,
+    fail_on_duplicate_conflict: bool = True,
 ) -> dict[str, Any]:
     """Consolida deterministicamente N global acumulado e histórico de Sharpes entre bancos SQLite de campanha.
 
@@ -615,19 +640,48 @@ def consolidate_global_trial_ledger(
 
     loaded_dbs.sort(key=lambda item: (item["earliest_ts"], item["db_path"].lower()))
 
-    seen_trial_ids: set[str] = set()
+    seen_trial_fingerprints: dict[str, dict[str, Any]] = {}
+    duplicate_idempotent_trials: list[dict[str, Any]] = []
+    duplicate_conflict_trials: list[dict[str, Any]] = []
     unique_rows_all: list[dict[str, Any]] = []
     databases_summary: list[dict[str, Any]] = []
     local_reset_detected_dbs: list[str] = []
     global_n_trials = 0
 
     for entry in loaded_dbs:
-        unique_d = [r for r in entry["rows"] if r["trial_id"] not in seen_trial_ids]
+        unique_d: list[dict[str, Any]] = []
+        for r in entry["rows"]:
+            tid = r["trial_id"]
+            fp = r["trial_fingerprint_sha256"]
+            if tid in seen_trial_fingerprints:
+                prev = seen_trial_fingerprints[tid]
+                if prev["fingerprint"] == fp:
+                    duplicate_idempotent_trials.append({
+                        "trial_id": tid,
+                        "classification": "idempotent_duplicate",
+                        "fingerprint_sha256": fp,
+                        "first_campaign": prev["campaign_name"],
+                        "duplicate_campaign": entry["campaign_name"],
+                    })
+                else:
+                    duplicate_conflict_trials.append({
+                        "trial_id": tid,
+                        "classification": "conflicting_duplicate",
+                        "first_fingerprint_sha256": prev["fingerprint"],
+                        "conflicting_fingerprint_sha256": fp,
+                        "first_campaign": prev["campaign_name"],
+                        "conflicting_campaign": entry["campaign_name"],
+                    })
+                continue
+            seen_trial_fingerprints[tid] = {
+                "fingerprint": fp,
+                "campaign_name": entry["campaign_name"],
+                "db_path": entry["db_path"],
+            }
+            unique_d.append(r)
         if not unique_d:
             continue
-        for r in unique_d:
-            seen_trial_ids.add(r["trial_id"])
-            unique_rows_all.append(r)
+        unique_rows_all.extend(unique_d)
 
         cnt_d = len(unique_d)
         min_cum_d = min(r["cumulative_n_trials"] for r in unique_d)
@@ -687,6 +741,13 @@ def consolidate_global_trial_ledger(
             "decision": "AGUARDAR",
         }
 
+    if duplicate_conflict_trials and fail_on_duplicate_conflict:
+        conflict_ids = sorted({c["trial_id"] for c in duplicate_conflict_trials})
+        raise ValueError(
+            "Conflito fail-closed de trial_id duplicado com hash divergente de parâmetros/seed/janela: "
+            + ", ".join(conflict_ids)
+        )
+
     consolidation_sha256 = _canonical_hash({
         "symbol": symbol.upper() if symbol else "ALL",
         "global_n_trials": global_n_trials,
@@ -703,6 +764,10 @@ def consolidate_global_trial_ledger(
         "rejected_trials_count": int(rejected_count),
         "approved_paper_count": int(approved_paper_count),
         "holdout_overlap_violations": int(holdout_violations),
+        "duplicate_idempotent_count": len(duplicate_idempotent_trials),
+        "duplicate_conflict_count": len(duplicate_conflict_trials),
+        "duplicate_conflict_detected": bool(duplicate_conflict_trials),
+        "duplicate_trial_conflicts": duplicate_conflict_trials,
         "sharpe_history": sharpe_history,
         "sharpe_history_count": len(sharpe_history),
         "databases_count": len(databases_summary),
@@ -711,7 +776,7 @@ def consolidate_global_trial_ledger(
         "max_iterations_per_family": eff_cap,
         "family_budgets": family_budgets,
         "consolidation_sha256": consolidation_sha256,
-        "decision": "AGUARDAR",
+        "decision": "BLOQUEADO" if duplicate_conflict_trials else "AGUARDAR",
         "orders_enabled": False,
         "fail_closed": True,
     }

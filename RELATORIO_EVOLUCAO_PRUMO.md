@@ -2400,3 +2400,25 @@ Foram detectados e formalmente resolvidos **2 conflitos** entre `PLANO_ALPHA_PRU
 - **2. Verificação Automatizada (`seed=42`, `PYTHONDONTWRITEBYTECODE=1`, `-p no:cacheprovider`):**
   - Suíte segurança, manifesto, holdout e Ciclos 71–78 (`14` arquivos): **`49 passed`**.
   - **Estado final:** **`AGUARDAR`** (`PAUSA_GERAL_OHLCV_ALPHA_HUNTING`, `orders_enabled = false`, `entry_permitted = false`, `fail_closed = true`, `WDO.costs_validated = false`, `main` intocada).
+
+
+---
+
+## Ciclo 80 — Auditoria de Limite Real do Coletor MT5, 4 Invariantes do Trial Ledger `WIN` e Sensibilidade de Quarentena (sem nova família de alpha)
+- **Data/Horário:** 2026-12-19 16:58 BRT
+- **Branch de desenvolvimento isolada:** `dev/quant-autonomo-v081` (`main` preservada intacta em `e863f46`)
+- **Arquivos constitucionais, travas e Holdout:** 100% intactos (`config/params.yaml` SHA-256 `141df5914573b8a59fc25ab53939c6d62334aec96a5863736d2648e0336b6a2c`, `governance/policies/holdout_policy.yaml` SHA-256 `8b4c9db21036f89f385cab12fa769e67ede634bd577ac2d8d15a4ea76bc287e7`). Zero nova família de alpha aberta.
+- **1. Limite Real de Barras e Paginação Auditado no Código:**
+  - `engine/prumo_engine/win_m1_mt5_collector.py` (L53–54, L727–742) e `tools/export_mt5_parquets.py` (L56, L490–495): **`DEFAULT_MAX_BARS_PER_CHUNK = 49_999`** (não `50.000`), com `capped_bars = max(1, min(int(max_bars), max(1, ti_max - 1), 49_999))` no modo `copy_rates_from_pos`; no modo com datas (`start_date..end_date`), paginação por **janelas mensais** (`iter_monthly_windows`) via `copy_rates_range`.
+  - Leitura/streaming Parquet (Celeron 6305 / 8 GB RAM): **`DEFAULT_BATCH_SIZE = 10_000`** (`win_m1_mt5_collector.py`) e **`chunk_size = 10_000`** com DuckDB `memory_limit='1GB'` e `threads <= 2` (`mt5_parquet_ingest.py`).
+- **2. Endurecimento e 4 Invariantes do Trial Ledger `WIN` (`engine/prumo_engine/research_ledger.py`, `engine/tests/test_win_ledger_invariants_and_quarantine_sensitivity.py`):**
+  - Classificação de `trial_id` duplicado por `trial_fingerprint_sha256` canônico sobre `(hypothesis_id, symbol, seed, params, dataset_sha256, window_start, window_end)`: duplicatas idempotentes são deduplicadas sem inflar `N`, enquanto conflitos (mesmo `trial_id` com parâmetros/seed/janela divergentes) bloqueiam em fail-closed (`ValueError` por padrão ou `decision = BLOQUEADO` com `fail_on_duplicate_conflict = False`).
+  - Reprodução independente `mode=ro` diretamente dos `15` bancos SQLite de `data/research_campaigns/*/prumo.sqlite3` confirmada com zero mutação de bytes: **`global_n_trials = 89`**, **`unique_recorded_rows = 55`**, **`sharpe_history_count = 33`**, `duplicate_conflict_count = 0`, `approved_paper_count = 0`, `consolidation_sha256 = 17aef7a3ce699bc380f9ae0f8bde4b1f46185394ced8c087a0e35a07ff6d39f5`.
+- **3. Checagem de Sensibilidade de Quarentena (`2026-10-05`, `2026-10-26` e `2026-11-27` quando aplicável):**
+  - **`2026-11-27`:** confirmado dentro do Holdout selado `expanded_m1_win` (`2026-11-24..2026-12-16`) via `holdout_guard.find_holdout_overlaps` e bloqueado em fail-closed (`HoldoutAccessError`) em `query_clean_win_m1_bars` — **não aplicável em dados reais** (`0` barras de Holdout tocadas; exercitado apenas em fixture sintética isolada em `tmp_path`).
+  - **Dados reais `data/mt5_raw/win_m1_partitioned` ex-Holdout (`2026-08-07..2026-11-18`, DuckDB `1GB` / `2` threads):**
+    - **Com quarentena (exclui `2026-10-05` e `2026-10-26`):** `69` pregões, `38.603` barras, dispersão intradiária M1 `4,9318 bps`, range médio `7,0476 bps`.
+    - **Sem quarentena (inclui `2026-10-05` [+552 barras] e `2026-10-26` [+553 barras]):** `71` pregões, `39.708` barras (`+1.105`), dispersão intradiária M1 `6,1333 bps` (`+24,36%`), range médio `7,3995 bps` (`+4,99%`), gap inter-sessão máximo `31.025 pts` (`2026-10-26`).
+- **4. Verificação Automatizada (`seed=42`, `PYTHONDONTWRITEBYTECODE=1`, `-p no:cacheprovider`):**
+  - Suíte direcionada (`8` arquivos): **`49 passed in 26.18s`** (`0 failed`, `0 skipped`).
+  - **Estado final:** **`AGUARDAR | PAUSA_GERAL_OHLCV_ALPHA_HUNTING`** (`orders_enabled = false`, `entry_permitted = false`, `fail_closed = true`, `WDO.costs_validated = false`, `main` intocada).
