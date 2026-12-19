@@ -8,6 +8,7 @@ from __future__ import annotations
 import hashlib
 import html
 import http.client
+import ipaddress
 import json
 import re
 import sqlite3
@@ -105,7 +106,42 @@ def _base_domain(host: str) -> str:
     return ".".join(labels[-2:])
 
 
-def _host_allowed(final_url: str, source_url: str) -> bool:
+_DISALLOWED_HOST_SUFFIXES = (".localhost", ".local", ".internal", ".home.arpa", ".localdomain")
+
+
+def _check_public_hostname(host: str) -> str | None:
+    """Retorna motivo de rejeição se o host for IP literal, loopback, link-local, privado ou reservado."""
+    cleaned = (host or "").strip().lower().strip(".")
+    if not cleaned:
+        return "host vazio"
+    # Remove zone id de IPv6 (ex.: fe80::1%eth0) antes do parse
+    ip_candidate = cleaned.split("%", 1)[0]
+    try:
+        ip_obj = ipaddress.ip_address(ip_candidate)
+    except ValueError:
+        ip_obj = None
+    if ip_obj is not None:
+        if ip_obj.is_loopback:
+            return f"IP literal de loopback recusado ({cleaned})"
+        if ip_obj.is_link_local:
+            return f"IP literal link-local recusado ({cleaned})"
+        if ip_obj.is_private:
+            return f"IP literal privado recusado ({cleaned})"
+        if ip_obj.is_reserved or ip_obj.is_multicast or ip_obj.is_unspecified:
+            return f"IP literal reservado/inválido recusado ({cleaned})"
+        return f"IP literal recusado ({cleaned})"
+    if cleaned == "localhost" or any(cleaned.endswith(sfx) for sfx in _DISALLOWED_HOST_SUFFIXES):
+        return f"host local/reservado recusado ({cleaned})"
+    labels = [p for p in cleaned.split(".") if p]
+    if len(labels) < 2:
+        return f"host sem domínio público recusado ({cleaned})"
+    # Bloqueia formas ofuscadas numéricas/octais/hexadecimais de IPv4 (ex.: 0177.0.0.1, 0x7f.0.0.1)
+    if all(re.fullmatch(r"(0x[0-9a-f]+|[0-9]+)", lbl) for lbl in labels):
+        return f"IP literal numérico/ofuscado recusado ({cleaned})"
+    return None
+
+
+def _host_allowed(final_url: str, source_url: str, *, exact_host: bool = False) -> bool:
     final = urllib.parse.urlparse(final_url)
     src = urllib.parse.urlparse(source_url)
     if final.scheme not in {"https", "http"} or not final.hostname:
@@ -114,8 +150,13 @@ def _host_allowed(final_url: str, source_url: str) -> bool:
         return False
     if src.scheme == "https" and final.scheme != "https":
         return False
-    base = _base_domain(src.hostname or "")
-    host = final.hostname.lower()
+    host = final.hostname.lower().strip(".")
+    if _check_public_hostname(host) is not None:
+        return False
+    src_host = (src.hostname or "").lower().strip(".")
+    if exact_host:
+        return bool(src_host) and host == src_host
+    base = _base_domain(src_host)
     return host == base or host.endswith("." + base)
 
 
@@ -142,8 +183,14 @@ def load_sources(config_dir: Path | None = None) -> dict[str, list[dict[str, Any
                 raise ValueError(f"Fonte {sid}: 'name'/'enabled' inválidos")
             if kind == "rss":
                 url = entry.get("url", "")
-                if not url.startswith("https://") or len(url) > 500:
+                if not isinstance(url, str) or not url.startswith("https://") or len(url) > 500:
                     raise ValueError(f"Fonte {sid}: apenas URLs https são aceitas")
+                parsed_url = urllib.parse.urlparse(url)
+                if parsed_url.scheme != "https" or not parsed_url.hostname or parsed_url.username or parsed_url.password:
+                    raise ValueError(f"Fonte {sid}: URL https inválida ou com credenciais")
+                host_err = _check_public_hostname(parsed_url.hostname)
+                if host_err is not None:
+                    raise ValueError(f"Fonte {sid}: {host_err}")
             elif not isinstance(entry.get("query"), str) or not entry["query"].strip():
                 raise ValueError(f"Fonte {sid}: query vazia")
             if entry.get("enabled", True):
@@ -355,7 +402,8 @@ class _ValidatingRedirectHandler(urllib.request.HTTPRedirectHandler):
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         anchor = getattr(req, "_prumo_anchor_url", None)
-        if anchor is not None and not _host_allowed(newurl, anchor):
+        exact_host = bool(getattr(req, "_prumo_exact_host", False))
+        if anchor is not None and not _host_allowed(newurl, anchor, exact_host=exact_host):
             host = urllib.parse.urlparse(newurl).hostname
             try:
                 fp.close()  # não deixa a conexão do redirect pendurada
@@ -368,6 +416,8 @@ class _ValidatingRedirectHandler(urllib.request.HTTPRedirectHandler):
         new = super().redirect_request(req, fp, code, msg, headers, newurl)
         if new is not None and anchor is not None:
             new._prumo_anchor_url = anchor  # propaga a âncora p/ redirects em cadeia
+            if exact_host:
+                new._prumo_exact_host = True
         return new
 
 

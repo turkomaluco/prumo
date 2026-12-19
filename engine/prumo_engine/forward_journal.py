@@ -25,6 +25,7 @@ BRT = timezone(timedelta(hours=-3))
 
 
 def _parse_dt_utc(raw: str) -> datetime | None:
+    """Converte ISO-8601 com fuso horário para UTC; fail-closed (None) para timestamps naive ou inválidos."""
     if not raw or not isinstance(raw, str):
         return None
     try:
@@ -32,7 +33,7 @@ def _parse_dt_utc(raw: str) -> datetime | None:
     except ValueError:
         return None
     if dt.tzinfo is None or dt.utcoffset() is None:
-        return dt.replace(tzinfo=timezone.utc)
+        return None
     return dt.astimezone(timezone.utc)
 
 _schema_ready: set[str] = set()
@@ -249,25 +250,29 @@ def record_market_reaction(payload: dict[str, Any]) -> dict[str, Any]:
         raise ValueError("Preços inválidos")
     return_bps = ((observed_price - baseline_price) / baseline_price) * 10_000.0
     now = datetime.now(timezone.utc).isoformat()
-    sched_str = str(payload.get("scheduled_at", now))
+    sched_str = str(payload.get("scheduled_at") or now)
     avail_str = str(payload.get("available_at") or payload.get("ingested_at") or sched_str)
-    obs_str = str(payload.get("observed_at", now))
+    obs_str = str(payload.get("observed_at") or now)
 
-    # Validação causal: uma observação de reação não pode ocorrer antes da disponibilidade real do evento
+    # Validação causal e fail-closed: exige timestamps ISO-8601 com fuso horário e observed_at >= available_at
+    sched_dt = _parse_dt_utc(sched_str)
     avail_dt = _parse_dt_utc(avail_str)
     obs_dt = _parse_dt_utc(obs_str)
-    if avail_dt is not None and obs_dt is not None and obs_dt < avail_dt:
+    if sched_dt is None or avail_dt is None or obs_dt is None:
+        raise ValueError("scheduled_at, available_at e observed_at devem ser ISO-8601 com fuso horário")
+    if obs_dt < avail_dt:
         raise ValueError("observed_at anterior ao timestamp real de disponibilidade (available_at): vazamento temporal bloqueado")
 
     with connect() as db:
         db.execute(
             """
             INSERT INTO intelligence_market_reactions(
-              event_uid,instrument,horizon_minutes,scheduled_at,observed_at,
+              event_uid,instrument,horizon_minutes,scheduled_at,available_at,observed_at,
               baseline_price,observed_price,return_bps,baseline_volume,observed_volume,
               realized_volatility,data_source,quality_status,created_at
-            ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+            ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
             ON CONFLICT(event_uid,instrument,horizon_minutes) DO UPDATE SET
+              scheduled_at=excluded.scheduled_at, available_at=excluded.available_at,
               observed_at=excluded.observed_at, baseline_price=excluded.baseline_price,
               observed_price=excluded.observed_price, return_bps=excluded.return_bps,
               baseline_volume=excluded.baseline_volume, observed_volume=excluded.observed_volume,
@@ -278,6 +283,7 @@ def record_market_reaction(payload: dict[str, Any]) -> dict[str, Any]:
                 event_uid,
                 instrument,
                 int(horizon),
+                sched_str,
                 avail_str,
                 obs_str,
                 baseline_price,
@@ -295,6 +301,7 @@ def record_market_reaction(payload: dict[str, Any]) -> dict[str, Any]:
         "event_uid": event_uid,
         "instrument": instrument,
         "horizon_minutes": int(horizon),
+        "scheduled_at": sched_str,
         "available_at": avail_str,
         "observed_at": obs_str,
         "return_bps": round(return_bps, 4),
@@ -338,8 +345,9 @@ def summarize_conditional_reactions(
     for r in rows:
         if as_of_dt is not None:
             r_obs = _parse_dt_utc(str(r["observed_at"]))
-            r_avail = _parse_dt_utc(str(r["scheduled_at"]))
-            if (r_obs is not None and r_obs > as_of_dt) or (r_avail is not None and r_avail > as_of_dt):
+            r_avail_raw = r["available_at"] if ("available_at" in r.keys() and r["available_at"]) else r["scheduled_at"]
+            r_avail = _parse_dt_utc(str(r_avail_raw))
+            if r_obs is None or r_avail is None or r_obs > as_of_dt or r_avail > as_of_dt:
                 continue
         h = int(r["horizon_minutes"])
         ret = r["return_bps"]
@@ -409,13 +417,15 @@ def auto_resolve_from_bars(bars: list[dict[str, Any]], symbol: str) -> dict[str,
         if stop_p is None or target_p is None or entry_ref is None:
             continue
         created_utc = _parse_dt_utc(str(row["created_at"]))
+        if created_utc is None:
+            continue
         exp_slip = max(0.0, float(row["expected_slippage_pts"] or 0.0))
         direction = 1.0 if side == "compra" else -1.0
         eff_entry = float(entry_ref) + direction * exp_slip
 
         for b in bars:
             bar_utc = _parse_dt_utc(str(b.get("timestamp", "")))
-            if bar_utc is not None and created_utc is not None and bar_utc < created_utc:
+            if bar_utc is None or bar_utc < created_utc:
                 continue
             op = float(b.get("open", b["close"]))
             hi, lo = float(b["high"]), float(b["low"])
@@ -466,22 +476,22 @@ def capture_event_reactions_from_bars(
     inst = instrument.upper()
     if inst not in {"WIN", "WDO"}:
         raise ValueError("instrument deve ser WIN ou WDO")
-    sched_dt = datetime.fromisoformat(scheduled_at.replace("Z", "+00:00"))
-    if sched_dt.tzinfo is None:
-        sched_dt = sched_dt.replace(tzinfo=timezone.utc)
+    if _parse_dt_utc(scheduled_at) is None:
+        raise ValueError("scheduled_at deve ser ISO-8601 com fuso horário")
+    sched_dt = datetime.fromisoformat(scheduled_at.strip().replace("Z", "+00:00"))
     if available_at:
-        avail_dt = datetime.fromisoformat(available_at.replace("Z", "+00:00"))
-        if avail_dt.tzinfo is None:
-            avail_dt = avail_dt.replace(tzinfo=timezone.utc)
-        anchor_dt = max(sched_dt, avail_dt)
+        if _parse_dt_utc(available_at) is None:
+            raise ValueError("available_at deve ser ISO-8601 com fuso horário")
+        avail_dt = datetime.fromisoformat(available_at.strip().replace("Z", "+00:00"))
+        anchor_dt = avail_dt if avail_dt >= sched_dt else sched_dt
     else:
         anchor_dt = sched_dt
 
     as_of_dt: datetime | None = None
     if as_of:
-        as_of_dt = datetime.fromisoformat(as_of.replace("Z", "+00:00"))
-        if as_of_dt.tzinfo is None:
-            as_of_dt = as_of_dt.replace(tzinfo=timezone.utc)
+        as_of_dt = _parse_dt_utc(as_of)
+        if as_of_dt is None:
+            raise ValueError("as_of deve ser ISO-8601 com fuso horário")
         if anchor_dt > as_of_dt:
             return {
                 "event_uid": event_uid,
@@ -500,9 +510,9 @@ def capture_event_reactions_from_bars(
         ts = b.get("timestamp")
         if not ts:
             continue
-        dt = datetime.fromisoformat(str(ts).replace("Z", "+00:00"))
-        if dt.tzinfo is None:
-            dt = dt.replace(tzinfo=timezone.utc)
+        dt = _parse_dt_utc(str(ts))
+        if dt is None:
+            continue
         if as_of_dt is not None and dt > as_of_dt:
             continue
         parsed.append((dt, b))

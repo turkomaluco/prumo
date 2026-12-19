@@ -180,12 +180,14 @@ def _init_calendar_schema() -> None:
           );
           CREATE INDEX IF NOT EXISTS idx_intel_events_start ON intelligence_events(starts_at);
           CREATE INDEX IF NOT EXISTS idx_intel_events_category ON intelligence_events(category, starts_at);
+          CREATE INDEX IF NOT EXISTS idx_intel_events_fetched ON intelligence_events(fetched_at);
           CREATE TABLE IF NOT EXISTS intelligence_market_reactions (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             event_uid TEXT NOT NULL,
             instrument TEXT NOT NULL CHECK(instrument IN ('WIN','WDO')),
             horizon_minutes INTEGER NOT NULL CHECK(horizon_minutes IN (5,15,60)),
             scheduled_at TEXT NOT NULL,
+            available_at TEXT,
             observed_at TEXT NOT NULL,
             baseline_price REAL,
             observed_price REAL,
@@ -213,6 +215,12 @@ def _init_calendar_schema() -> None:
             db.execute("ALTER TABLE intelligence_events ADD COLUMN status TEXT NOT NULL DEFAULT 'active'")
         if "importance" not in columns:
             db.execute("ALTER TABLE intelligence_events ADD COLUMN importance TEXT NOT NULL DEFAULT 'BAIXA'")
+        reaction_cols = {r["name"] for r in db.execute("PRAGMA table_info(intelligence_market_reactions)")}
+        if "available_at" not in reaction_cols:
+            db.execute("ALTER TABLE intelligence_market_reactions ADD COLUMN available_at TEXT")
+            db.execute(
+                "UPDATE intelligence_market_reactions SET available_at = scheduled_at WHERE available_at IS NULL"
+            )
 
 
 def save_events(events: list[dict[str, Any]], reconcile: bool = False) -> int:
@@ -263,23 +271,8 @@ def save_events(events: list[dict[str, Any]], reconcile: bool = False) -> int:
 
 
 # --------------------------------------------------------------------------- rede
-_COMPOUND_SUFFIXES = frozenset({
-    "com.br", "gov.br", "org.br", "net.br", "edu.br",
-    "co.uk", "org.uk", "gov.uk", "ac.uk",
-    "com.au", "gov.au", "org.au", "co.jp", "ne.jp", "or.jp", "com.cn", "com.hk",
-})
-
-
-def _base_domain(host: str) -> str:
-    labels = [p for p in host.lower().strip(".").split(".") if p]
-    if len(labels) <= 2:
-        return ".".join(labels)
-    if ".".join(labels[-2:]) in _COMPOUND_SUFFIXES:
-        return ".".join(labels[-3:])
-    return ".".join(labels[-2:])
-
-
 def _host_allowed(final_url: str, source_url: str) -> bool:
+    """Allowlist estrita para o calendário do BCB: exige host exato (`www.bcb.gov.br`), sem subdomínios arbitrários."""
     final = urlparse(final_url)
     src = urlparse(source_url)
     if final.scheme not in {"https", "http"} or not final.hostname:
@@ -288,13 +281,17 @@ def _host_allowed(final_url: str, source_url: str) -> bool:
         return False
     if src.scheme == "https" and final.scheme != "https":
         return False
-    base = _base_domain(src.hostname or "")
-    host = final.hostname.lower()
-    return host == base or host.endswith("." + base)
+    src_host = (src.hostname or "").lower().strip(".")
+    host = final.hostname.lower().strip(".")
+    if not src_host or host != src_host:
+        return False
+    if src_host == BCB_HOST:
+        return host == BCB_HOST
+    return True
 
 
 class _ValidatingRedirectHandler(urllib.request.HTTPRedirectHandler):
-    """Valida o destino de um redirect ANTES de segui-lo (proteção pré-conexão)."""
+    """Valida o destino de um redirect ANTES de segui-lo (proteção pré-conexão com host exato)."""
     _prumo_validating_redirect = True
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):
@@ -312,6 +309,8 @@ class _ValidatingRedirectHandler(urllib.request.HTTPRedirectHandler):
         new = super().redirect_request(req, fp, code, msg, headers, newurl)
         if new is not None and anchor is not None:
             new._prumo_anchor_url = anchor
+            if getattr(req, "_prumo_exact_host", False):
+                new._prumo_exact_host = True
         return new
 
 
@@ -340,13 +339,14 @@ def refresh_bcb_calendar(timeout: float = 12.0) -> dict[str, Any]:
     try:
         request = urllib.request.Request(BCB_ICS_URL, headers={"User-Agent": "PrumoQuant/0.3 (private desktop calendar sync)"})
         request._prumo_anchor_url = BCB_ICS_URL  # type: ignore[attr-defined]
+        request._prumo_exact_host = True  # type: ignore[attr-defined]
         # Usa urllib.request.urlopen (mantém compatibilidade com mocks de teste);
-        # o handler acima bloqueia redirects estrangeiros ANTES da conexão,
-        # e a checagem exata de BCB_HOST abaixo atua como 2ª linha de defesa.
+        # o handler acima bloqueia redirects fora de www.bcb.gov.br ANTES da conexão,
+        # e a checagem exata de _host_allowed / BCB_HOST abaixo atua como 2ª linha de defesa.
         with urllib.request.urlopen(request, timeout=timeout) as response:
             content_type = response.headers.get("Content-Type", "")
             final_url = getattr(response, "geturl", lambda: BCB_ICS_URL)()
-            if urlparse(final_url).hostname != BCB_HOST:  # a allowlist vale também após redirecionamentos
+            if not _host_allowed(final_url, BCB_ICS_URL) or urlparse(final_url).hostname != BCB_HOST:
                 raise ValueError(f"Redirecionamento para host não permitido: {urlparse(final_url).hostname}")
             data = response.read(MAX_ICS_BYTES + 1)
         if len(data) > MAX_ICS_BYTES:
@@ -401,8 +401,13 @@ def _sync_summary(db: sqlite3.Connection) -> tuple[dict[str, Any] | None, bool]:
 
 
 def list_events(start: str | None = None, end: str | None = None, instrument: str | None = None,
-                category: str | None = None, limit: int = 200, include_inactive: bool = False) -> dict[str, Any]:
-    """Sem `start`, devolve primeiro os eventos futuros (ordem crescente) e depois os passados."""
+                category: str | None = None, limit: int = 200, include_inactive: bool = False,
+                as_of: str | None = None) -> dict[str, Any]:
+    """Sem `start`, devolve primeiro os eventos futuros (ordem crescente) e depois os passados.
+
+    Quando `as_of` é informado (ISO-8601 com fuso horário), aplica filtro point-in-time
+    por disponibilidade real (`fetched_at <= as_of`).
+    """
     initialize_calendar_storage()
     clauses: list[str] = []
     args: list[Any] = []
@@ -414,6 +419,11 @@ def list_events(start: str | None = None, end: str | None = None, instrument: st
     if end:
         clauses.append("starts_at < ?")
         args.append(_to_utc_iso(end, "end"))
+    as_of_utc: str | None = None
+    if as_of:
+        as_of_utc = _to_utc_iso(as_of, "as_of")
+        clauses.append("fetched_at <= ?")
+        args.append(as_of_utc)
     if category:
         clauses.append("category = ?")
         args.append(category.upper())
@@ -421,7 +431,7 @@ def list_events(start: str | None = None, end: str | None = None, instrument: st
         clauses.append("affected_instruments_json LIKE ?")
         args.append(f'%"{instrument.upper()}"%')
     where = ("WHERE " + " AND ".join(clauses)) if clauses else ""
-    now_iso = datetime.now(timezone.utc).isoformat()
+    now_iso = as_of_utc or datetime.now(timezone.utc).isoformat()
     order = "ORDER BY starts_at" if start else "ORDER BY (starts_at < ?) ASC, starts_at"
     order_args = [] if start else [now_iso]
     with connect() as db:

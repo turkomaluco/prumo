@@ -127,3 +127,70 @@ def test_refresh_uses_fixed_official_bcb_url_and_imports_valid_ics(tmp_path, mon
     assert result["events_received"] == 2
     assert requested == [calendar.BCB_ICS_URL]
     assert calendar.calendar_status()["stored_event_count"] == 2
+
+
+def test_bcb_redirect_and_host_require_exact_www_bcb_gov_br(tmp_path, monkeypatch):
+    import io
+    import pytest
+    import prumo_engine.intelligence_calendar as calendar
+
+    monkeypatch.setenv("PRUMO_DATA_DIR", str(tmp_path))
+    assert calendar._host_allowed("https://www.bcb.gov.br/outro.ics", calendar.BCB_ICS_URL) is True
+    assert calendar._host_allowed("https://dados.bcb.gov.br/outro.ics", calendar.BCB_ICS_URL) is False
+    assert calendar._host_allowed("https://bcb.gov.br/outro.ics", calendar.BCB_ICS_URL) is False
+
+    class SubdomainResp(io.BytesIO):
+        headers = {"Content-Type": "text/calendar; charset=utf-8"}
+
+        def geturl(self):
+            return "https://dados.bcb.gov.br/acessoinformacao/calendariobc_ics"
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            self.close()
+
+    monkeypatch.setattr(
+        calendar.urllib.request,
+        "urlopen",
+        lambda req, timeout=None: SubdomainResp(SAMPLE_ICS.encode("utf-8")),
+    )
+    res = calendar.refresh_bcb_calendar()
+    assert res["ok"] is False
+    assert "não permitido" in res["message"]
+    assert calendar.calendar_status()["stored_event_count"] == 0
+
+
+def test_list_events_as_of_point_in_time_filter_and_fail_closed_naive(tmp_path, monkeypatch):
+    import pytest
+    from prumo_engine import storage
+
+    monkeypatch.setenv("PRUMO_DATA_DIR", str(tmp_path))
+    events = parse_ics(SAMPLE_ICS)
+    save_events(events)
+
+    # Ajusta fetched_at distintos para simular ingestão em momentos diferentes
+    with storage.connect() as db:
+        db.execute(
+            "UPDATE intelligence_events SET fetched_at = ? WHERE external_id = ?",
+            ("2026-12-08T12:00:00+00:00", "copom-2026-12@example.bcb.gov.br"),
+        )
+        db.execute(
+            "UPDATE intelligence_events SET fetched_at = ? WHERE external_id = ?",
+            ("2026-12-09T15:00:00+00:00", "ipca-2026-12@example.ibge.gov.br"),
+        )
+
+    # Sem as_of: compatibilidade total (retorna os 2 eventos)
+    assert list_events()["count"] == 2
+    # Antes da chegada de qualquer evento
+    assert list_events(as_of="2026-12-08T11:59:59+00:00")["count"] == 0
+    # Entre o 1º e o 2º fetched_at (com conversão BRT -> UTC: 2026-12-08T10:00-03:00 == 13:00Z)
+    mid = list_events(as_of="2026-12-08T10:00:00-03:00")
+    assert mid["count"] == 1
+    assert mid["events"][0]["id"] == "copom-2026-12@example.bcb.gov.br"
+    # Após ambos terem chegado
+    assert list_events(as_of="2026-12-09T15:00:00+00:00")["count"] == 2
+    # Naive as_of recusado (fail-closed)
+    with pytest.raises(ValueError, match="fuso horário"):
+        list_events(as_of="2026-12-09T15:00:00")

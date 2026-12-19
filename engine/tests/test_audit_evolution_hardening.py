@@ -64,18 +64,33 @@ def test_redirect_handler_blocks_foreign_host_before_connection_and_propagates_a
     assert allowed_req is not None
     assert getattr(allowed_req, "_prumo_anchor_url", None) == "https://feeds.example.com/rss.xml"
 
-    # Calendar handler
+    # Calendar handler: exige host exato www.bcb.gov.br (rejeita subdomínio arbitrário e domínio externo)
     ch = intelligence_calendar._ValidatingRedirectHandler()
     req_cal = urllib.request.Request(intelligence_calendar.BCB_ICS_URL)
     req_cal._prumo_anchor_url = intelligence_calendar.BCB_ICS_URL
+    req_cal._prumo_exact_host = True
     fp2 = io.BytesIO(b"")
     with pytest.raises(urllib.error.HTTPError, match="não permitido"):
         ch.redirect_request(req_cal, fp2, 301, "Moved", {}, "https://evil.example.org/cal.ics")
     assert fp2.closed
 
-    ok_cal = ch.redirect_request(req_cal, io.BytesIO(b""), 302, "Found", {}, "https://dados.bcb.gov.br/calendario.ics")
+    fp_sub = io.BytesIO(b"")
+    with pytest.raises(urllib.error.HTTPError, match="não permitido"):
+        ch.redirect_request(req_cal, fp_sub, 302, "Found", {}, "https://dados.bcb.gov.br/calendario.ics")
+    assert fp_sub.closed
+
+    # Mesmo quando o handler global ativo for news._ValidatingRedirectHandler, _prumo_exact_host bloqueia subdomínios
+    fp_sub_news = io.BytesIO(b"")
+    with pytest.raises(urllib.error.HTTPError, match="não permitido"):
+        nh.redirect_request(req_cal, fp_sub_news, 302, "Found", {}, "https://dados.bcb.gov.br/calendario.ics")
+    assert fp_sub_news.closed
+
+    ok_cal = ch.redirect_request(
+        req_cal, io.BytesIO(b""), 302, "Found", {}, "https://www.bcb.gov.br/acessoinformacao/calendariobc_v2.ics"
+    )
     assert ok_cal is not None
     assert getattr(ok_cal, "_prumo_anchor_url", None) == intelligence_calendar.BCB_ICS_URL
+    assert getattr(ok_cal, "_prumo_exact_host", False) is True
 
     # Idempotência do instalador
     news._install_redirect_guard()
@@ -292,6 +307,7 @@ def test_cycle33_sqlite_foreign_keys_https_downgrade_and_sentiment_fallback(
     assert news._host_allowed("http://feeds.reuters.com/r", "https://reuters.com/rss") is False
     assert news._host_allowed("https://user:pass@reuters.com/r", "https://reuters.com/rss") is False
     assert intelligence_calendar._host_allowed("https://www.bcb.gov.br/ics", intelligence_calendar.BCB_ICS_URL) is True
+    assert intelligence_calendar._host_allowed("https://dados.bcb.gov.br/ics", intelligence_calendar.BCB_ICS_URL) is False
     assert intelligence_calendar._host_allowed("http://www.bcb.gov.br/ics", intelligence_calendar.BCB_ICS_URL) is False
     assert intelligence_calendar._host_allowed("https://u:p@www.bcb.gov.br/ics", intelligence_calendar.BCB_ICS_URL) is False
 

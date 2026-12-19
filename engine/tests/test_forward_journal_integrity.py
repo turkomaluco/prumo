@@ -86,3 +86,89 @@ def test_atomic_backup_writes_verified_sha256_and_no_tmp_leftovers(
     assert bkp["sha256"] == actual_sha
     assert sha_file.read_text(encoding="ascii").startswith(actual_sha)
     assert list(dest.parent.glob("*.tmp")) == []
+
+
+def test_parse_dt_utc_and_journal_fail_closed_on_naive_iso_timestamps(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("PRUMO_DATA_DIR", str(tmp_path / "data"))
+    assert forward_journal._parse_dt_utc("2026-12-11T10:00:00") is None
+    assert forward_journal._parse_dt_utc("2026-12-11T10:00:00-03:00") is not None
+
+    with pytest.raises(ValueError, match="fuso horário"):
+        forward_journal.record_market_reaction({
+            "event_uid": "naive-1",
+            "instrument": "WIN",
+            "horizon_minutes": 5,
+            "scheduled_at": "2026-12-11T10:00:00",
+            "available_at": "2026-12-11T10:03:00-03:00",
+            "observed_at": "2026-12-11T10:08:00-03:00",
+            "baseline_price": 130000.0,
+            "observed_price": 130050.0,
+        })
+
+    with pytest.raises(ValueError, match="fuso horário"):
+        forward_journal.summarize_conditional_reactions("WIN", as_of="2026-12-11T10:05:00")
+
+    with pytest.raises(ValueError, match="fuso horário"):
+        forward_journal.capture_event_reactions_from_bars(
+            event_uid="naive-cap",
+            instrument="WIN",
+            scheduled_at="2026-12-11T10:00:00",
+            bars=[],
+        )
+
+    # auto_resolve_from_bars ignora barras com timestamp naive (fail-closed)
+    forward_journal.record_forward_decision({
+        "decision_id": "fj-naive-bar",
+        "symbol": "WIN",
+        "side": "compra",
+        "strategy_id": "test_strat",
+        "entry_price_ref": 130000.0,
+        "stop_price": 129900.0,
+        "target_price": 130200.0,
+        "decision": "CANDIDATO_A_ENTRADA",
+    })
+    res = forward_journal.auto_resolve_from_bars(
+        [{"timestamp": "2099-01-01T10:05:00", "open": 130000.0, "high": 130500.0, "low": 129500.0, "close": 130300.0}],
+        "WIN",
+    )
+    assert res["resolved"] == 0
+
+
+def test_record_market_reaction_preserves_scheduled_and_available_at_distinctly(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("PRUMO_DATA_DIR", str(tmp_path / "data"))
+    sched = "2026-12-11T10:00:00-03:00"
+    avail = "2026-12-11T10:04:00-03:00"
+    obs = "2026-12-11T10:09:00-03:00"
+
+    rec = forward_journal.record_market_reaction({
+        "event_uid": "ipca-distinct-1",
+        "instrument": "WIN",
+        "horizon_minutes": 5,
+        "scheduled_at": sched,
+        "available_at": avail,
+        "observed_at": obs,
+        "baseline_price": 130000.0,
+        "observed_price": 130100.0,
+    })
+    assert rec["scheduled_at"] == sched
+    assert rec["available_at"] == avail
+
+    with storage.connect() as db:
+        row = db.execute(
+            "SELECT scheduled_at, available_at, observed_at FROM intelligence_market_reactions WHERE event_uid = ?",
+            ("ipca-distinct-1",),
+        ).fetchone()
+    assert row["scheduled_at"] == sched
+    assert row["available_at"] == avail
+    assert row["observed_at"] == obs
+
+    # Em as_of entre scheduled_at e available_at (10:02), a reação não aparece
+    s_before_avail = forward_journal.summarize_conditional_reactions("WIN", as_of="2026-12-11T10:02:00-03:00")
+    assert s_before_avail["horizons"]["5"]["count"] == 0
+    # Após observed_at (10:10), aparece normalmente
+    s_after_obs = forward_journal.summarize_conditional_reactions("WIN", as_of="2026-12-11T10:10:00-03:00")
+    assert s_after_obs["horizons"]["5"]["count"] == 1

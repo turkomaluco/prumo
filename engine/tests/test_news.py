@@ -180,3 +180,41 @@ def test_shipped_sources_are_valid_and_user_override_wins(tmp_path, monkeypatch)
     (tmp_path / "news-sources.json").write_text(json.dumps({"rss": [{"id": "xx", "name": "X", "url": "http://inseguro.com/r"}]}))
     with pytest.raises(ValueError, match="https"):
         news.load_sources(config)
+
+
+@pytest.mark.parametrize(
+    "bad_url",
+    [
+        "https://127.0.0.1/rss.xml",
+        "https://[::1]/rss.xml",
+        "https://localhost/rss.xml",
+        "https://sub.localhost/rss.xml",
+        "https://169.254.169.254/latest/meta-data/",
+        "https://[fe80::1]/rss.xml",
+        "https://10.0.0.5/rss.xml",
+        "https://172.16.0.1/rss.xml",
+        "https://192.168.1.10/rss.xml",
+        "https://[fc00::1]/rss.xml",
+        "https://0.0.0.0/rss.xml",
+        "https://8.8.8.8/rss.xml",
+        "https://0177.0.0.1/rss.xml",
+        "https://2130706433/rss.xml",
+        "https://printer.local/rss.xml",
+        "https://metadata.internal/rss.xml",
+        "https://user:pass@feeds.example.com/rss.xml",
+    ],
+)
+def test_local_news_sources_override_rejects_ips_loopback_link_local_and_private_hosts(
+    tmp_path, monkeypatch, bad_url
+):
+    from pathlib import Path
+
+    monkeypatch.setenv("PRUMO_DATA_DIR", str(tmp_path))
+    config = Path(news.__file__).resolve().parents[2] / "config"
+    (tmp_path / "news-sources.json").write_text(
+        json.dumps({"rss": [{"id": "bad_src", "name": "Bad", "url": bad_url}], "gdelt": []}),
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError):
+        news.load_sources(config)
+    assert news._host_allowed(bad_url, "https://feeds.example.com/rss.xml") is False
