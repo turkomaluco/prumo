@@ -2439,3 +2439,21 @@ Foram detectados e formalmente resolvidos **2 conflitos** entre `PLANO_ALPHA_PRU
   - Atualizados `engine/tests/test_audit_evolution_hardening.py` e `engine/tests/test_feed_research_endpoints.py` cobrindo bloqueio fail-closed de `WDO`, `WIN+rico`, override de taxa e tentativa de spoofing `contract_spec={"validated": true}` tanto em `batch_research.run_research_cycle` quanto em `/api/v1/research/cycle` e `/api/v1/backtest/run`.
   - Suíte direcionada (`13` arquivos): **`54 passed in 11.88s`** (`0 failed`, `0 skipped`).
   - **Estado final:** **`AGUARDAR | PAUSA_GERAL_OHLCV_ALPHA_HUNTING`** (`orders_enabled = false`, `entry_permitted = false`, `fail_closed = true`, `WDO.costs_validated = false`, `main` intocada).
+
+
+---
+
+## Ciclo 82 — Suíte Adversarial de Governança, Estatística, Custos, Holdout e Segurança (sem alterar lógica de produção)
+- **Data/Horário:** 2026-12-19 17:27 BRT
+- **Branch de desenvolvimento isolada:** `dev/quant-autonomo-v081` (`main` preservada intacta em `e863f46`)
+- **Arquivos constitucionais, lógica de produção, travas e Holdout:** 100% intocados (`config/params.yaml` SHA-256 `141df5914573b8a59fc25ab53939c6d62334aec96a5863736d2648e0336b6a2c`, `governance/policies/holdout_policy.yaml` SHA-256 `8b4c9db21036f89f385cab12fa769e67ede634bd577ac2d8d15a4ea76bc287e7`). Zero nova família de alpha aberta.
+- **1. Suíte Adversarial Criada (`engine/tests/test_adversarial_governance_suite.py` — 6 grupos / 8 vetores):**
+  - **Ledger (`test_adversarial_1`):** tentativa de `DELETE`/`UPDATE` em trials/hipóteses (bloqueada por triggers SQLite), reset local de `cumulative_n_trials=1` (monotonicidade preservada), herança do piso global em `record_trial`, conflito de `trial_id` duplicado com parâmetros adulterados (bloqueado em fail-closed) e checagem `mode=ro` sobre os 15 bancos reais.
+  - **DSR (`test_adversarial_2`):** histórico de Sharpes contaminado (`NaN`/`Inf`/`bool`/texto) ou curto/plano aplicando piso conservador (`DSR_CONSERVATIVE_FALLBACK_STD = 0,50`) e prevalência do `global_n_trials` real (`>= 89`) sobre `n_trials` local baixo (`2`).
+  - **Custos, `WIN+rico` e `WDO` (`test_adversarial_3_4_5`):** rejeição fail-closed de custos `NaN`/`Inf`/negativo/booleano, override de taxa (`0.0`), corretora inexistente, nota SINACOR falsa/zerada/NaN, `WIN` na corretora `rico` sem nota SINACOR e `WDO` (`costs_validated=false`) em `execution_model`, `batch_research`, `win_m1_mt5_collector` e `safety.evaluate_gate`.
+  - **Holdout e Embargo (`test_adversarial_6`):** acesso sem flag, justificativa `< 15` caracteres, invasão de embargo no `batch_research`, adulteração de cópia de `holdout_policy.yaml` (`boundary_sha256`) e bloqueio real em `data/mt5_raw/win_m1_partitioned` (`2026-11-20` e `2026-11-27`, `0` barras tocadas).
+  - **Feeds e Timestamps (`test_adversarial_7`):** ISO *naive* recusado fail-closed em `forward_journal`, `intelligence_calendar` e `news`; bloqueio de look-ahead (`observed_at < available_at`), SSRF (`127.0.0.1`, `169.254.169.254`, `10.0.0.1`, `localhost`), subdomínio BCB (`dados.bcb.gov.br`), downgrade HTTP, XXE (`<!DOCTYPE`/`<!ENTITY`) e feed stale (`max_feed_age_ms` limitado ao teto `5000 ms`).
+  - **UI / IA / HTTP (`test_adversarial_8`):** verificação estática de `src/lib/prumo/governance.ts` (`assertNotBrowserFrontend`, ausência de `orders_enabled: true` / `entry_permitted: true`), rejeição de payloads forjados em `evaluate_gate` e `/api/v1/decision/evaluate`, e bloqueio HTTP `400` para spoofing de `contract_spec={"validated": true}` em `/api/v1/backtest/run` e `/api/v1/research/cycle`.
+- **2. Verificação Automatizada (`seed=42`, `PYTHONDONTWRITEBYTECODE=1`, `-p no:cacheprovider`):**
+  - Suíte direcionada (`9` arquivos): **`46 passed in 12.62s`** (`0 failed`, `0 skipped`).
+  - **Estado final:** **`AGUARDAR | PAUSA_GERAL_OHLCV_ALPHA_HUNTING`** (`orders_enabled = false`, `entry_permitted = false`, `fail_closed = true`, `WDO.costs_validated = false`, `main` intocada).
