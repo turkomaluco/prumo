@@ -2313,3 +2313,24 @@ Foram detectados e formalmente resolvidos **2 conflitos** entre `PLANO_ALPHA_PRU
   - Criado `engine/tests/test_audit_win_mom_m15_outliers.py` (`2 passed`: prova de invariância exata a mutações em Holdout e quarentena + remoção Top-5/winsorização + fail-closed em violação de travas).
   - Suíte segurança/manifesto/holdout/conversor/triagens (`12` arquivos): **`53 passed`**.
   - **Estado final:** **`AGUARDAR`**, `orders_enabled = false`, `entry_permitted = false`, `fail_closed = true`, `WDO.costs_validated = false` (`BLOQUEADO`), `main` intocada.
+
+
+---
+
+## Ciclo 76 — Triagem Somente-Leitura da Hipótese Pré-Registrada `HYP-WIN-ORB-VOL-M5-0930-v1` no `WIN$` ex-Holdout (`FAMILIA_ENCERRADA_EM_AGUARDAR`)
+- **Data/Horário:** 2026-12-19 08:50 BRT
+- **Branch de desenvolvimento isolada:** `dev/quant-autonomo-v081` (`main` preservada intacta)
+- **Arquivos constitucionais, travas e Holdout:** 100% intactos (`MANIFESTO_PRUMO_QUANT.md`, `governance/policies/validation_thresholds.yaml`, `governance/policies/holdout_policy.yaml`, `config/params.yaml`, `config/original-parameters.json`). Zero alteração em `data/parquet/m1/`.
+- **1. Pré-Registro, Isolamento e Orçamento (`scripts/screen_win_orb_vol_m5_ex_holdout.py`):**
+  - `hypothesis_id`: **`HYP-WIN-ORB-VOL-M5-0930-v1`** | `preregistration_sha256`: `14335e69dc9a8f1970346e83dd7cc3ad3990fe6d56f70b03a2a301aa0454422d` (zero *grid-search*, 100% em retornos log/bps sem preço retroativo bruto).
+  - DuckDB somente leitura (`memory_limit='1GB'`, `threads=2`), **RAM RSS pico: `60,99 MB`** (`<< 2.560 MB`).
+  - Excluídos **`67` pregões de Holdout/Embargo** (`2026-01-07..2026-03-13` e `>= 2026-11-19`) e **`3` pregões em quarentena** (`2024-09-27`, `2025-06-03`, `2025-08-21`) → **`1.178` pregões elegíveis**, `0` barras de Holdout e `0` de quarentena tocadas.
+  - Regra congelada: faixa de abertura M1 `09:00–09:30` BRT, rompimento direcional por cruzamento de fechamento M5 (`09:30–11:00` BRT) condicionado a `RV_(t-1) > mediana(RV_(t-20..t-1))` e volume M5 acima da mediana causal de `20` pregões na mesma faixa horária, horizontes fixos `H1` (`5 min`) e `H2` (`10 min`) sem sobreposição de posições.
+- **2. Resultados Empíricos Negativos e Descarte Imediato (`data/hyp_win_orb_vol_m5_0930_v1_ex_holdout_seed42.json` e `docs/RELATORIO_HYP_WIN_ORB_VOL_M5_0930_V1_EX_HOLDOUT.md`):**
+  - **`H1` (`5 min`, `n=705`):** bruto `-0,8567 bps` (`perm_gross_p=0,9236`), líq. `1x = -2,3567 bps`, `+25% = -2,7317 bps`, `2x = -3,8567 bps`, `IC 95% = [-3,5020, -1,2235] bps`, `perm_net_p = 1,0` (`Bonf = 1,0`), **`0/5` anos líquidos positivos** → **`REPROVADA_DESCARTE_IMEDIATO`**.
+  - **`H2` (`10 min`, `n=669`):** bruto `-0,3770 bps` (`perm_gross_p=0,6744`), líq. `1x = -1,8770 bps`, `+25% = -2,2520 bps`, `2x = -3,3770 bps`, `IC 95% = [-3,4025, -0,2793] bps`, `perm_net_p = 0,9867` (`Bonf = 1,0`), **`0/5` anos líquidos positivos** → **`REPROVADA_DESCARTE_IMEDIATO`**.
+  - **Decisão Formal:** **`FAMILIA_ENCERRADA_EM_AGUARDAR`** (vedados ajustes finos nesta célula; evidência negativa preservada integralmente).
+- **3. Testes Automatizados (`seed=42`, `PYTHONDONTWRITEBYTECODE=1`, `-p no:cacheprovider`):**
+  - Criado `engine/tests/test_screen_win_orb_vol_m5_ex_holdout.py` (`2 passed`: prova de invariância exata a mutações em Holdout e quarentena + descarte imediato + fail-closed em violação de travas).
+  - Suíte segurança/manifesto/holdout/Ciclos 71–76 (`13` arquivos): **`47 passed`**.
+  - **Estado final:** **`AGUARDAR`**, `orders_enabled = false`, `entry_permitted = false`, `fail_closed = true`, `WDO.costs_validated = false` (`BLOQUEADO`), `main` intocada.

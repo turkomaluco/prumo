@@ -1,0 +1,362 @@
+{
+  "schema_version": "prumo-hyp-win-orb-vol-m5-0930-v1",
+  "generated_at_utc": "2026-12-19T11:49:17.033229+00:00",
+  "hypothesis_id": "HYP-WIN-ORB-VOL-M5-0930-v1",
+  "preregistration_sha256": "14335e69dc9a8f1970346e83dd7cc3ad3990fe6d56f70b03a2a301aa0454422d",
+  "preregistered_spec": {
+    "hypothesis_id": "HYP-WIN-ORB-VOL-M5-0930-v1",
+    "instrument": "WIN",
+    "data_series": "data/parquet/m1/WIN$ (series_type=adjusted_continuous; retornos log/bps apenas)",
+    "family": "B_PRICE_BEHAVIOR_ORB_REGIME",
+    "economic_rationale": "Na B3, a janela 09:00-09:30 BRT forma o range inicial de descoberta de preço do WIN antes da abertura do mercado à vista e do fluxo institucional das 10:00-11:00 BRT. Em regimes de volatilidade realizada causal elevada (RV_{t-1} acima da mediana móvel de 20 pregões), rompimentos direcionais em M5 acompanhados por volume intradiário acima da mediana histórica da mesma faixa horária tendem teoricamente a refletir fluxo informacional/institucional com continuação de curto prazo (H1/H2).",
+    "opening_range_brt": [
+      "09:00",
+      "09:30"
+    ],
+    "breakout_window_brt": [
+      "09:30",
+      "11:00"
+    ],
+    "timeframe": "M5",
+    "causal_vol_filter": "RV_{t-1} > median(RV_{t-20..t-1}) usando retornos log M1 intradia (09:00-18:25 BRT)",
+    "causal_volume_filter": "vol_m5(t, bucket) > median(vol_m5(t-20..t-1, bucket)) mesma faixa horária",
+    "breakout_rule": "crossing de fechamento M5: LONG (prev_close <= OR_high e close > OR_high); SHORT (prev_close >= OR_low e close < OR_low)",
+    "horizons_bars_m5": [
+      1,
+      2
+    ],
+    "non_overlapping_positions": true,
+    "cost_model_bps": {
+      "1x": 1.5,
+      "+25%": 1.875,
+      "2x": 3.0
+    },
+    "immediate_discard_criteria": {
+      "max_top5_share_pct": 50.0,
+      "require_net_gt_zero_at": [
+        "1x",
+        "+25%",
+        "2x"
+      ],
+      "require_ci95_low_gt_zero": true,
+      "require_bonferroni_perm_p_le": 0.05,
+      "min_positive_net_years_2022_2026": 3,
+      "discard_status": "FAMILIA_ENCERRADA_EM_AGUARDAR"
+    },
+    "seed": 42
+  },
+  "source_parquet_root": "C:\\Projetos\\prumo\\data\\parquet\\m1",
+  "governance": {
+    "manifesto_version": "v3.1",
+    "operational_decision": "AGUARDAR",
+    "formal_hypothesis_decision": "FAMILIA_ENCERRADA_EM_AGUARDAR",
+    "fine_tuning_prohibited_if_closed": true,
+    "entry_permitted": false,
+    "orders_enabled": false,
+    "fail_closed": true,
+    "prumo_seed": 42,
+    "pythonhashseed": 42,
+    "win_costs_validated": true,
+    "wdo_costs_validated": false,
+    "wdo_status": "BLOQUEADO",
+    "readonly_execution": true,
+    "holdout_touched": false,
+    "holdout_bars_used": 0,
+    "holdout_policy_applied": {
+      "policy_sha256": "8b4c9db21036f89f385cab12fa769e67ede634bd577ac2d8d15a4ea76bc287e7",
+      "boundary_sha256": "5e9289f792efd985cad461acf9e6bab1dda4f7711a906e81b58d5a7b562bb8be",
+      "boundary_signature_verified": true,
+      "default_sealed_holdout": [
+        [
+          "2026-01-07",
+          "2026-03-13"
+        ]
+      ],
+      "expanded_m1_win_embargo": [
+        "2026-11-19",
+        "2026-11-23"
+      ],
+      "expanded_m1_win_oos_holdout": [
+        "2026-11-24",
+        "2026-12-16"
+      ]
+    },
+    "quarantined_gap_sessions": [
+      "2024-09-27",
+      "2025-06-03",
+      "2025-08-21"
+    ],
+    "quarantined_bars_used": 0
+  },
+  "coverage": {
+    "total_win_sessions_in_store": 1248,
+    "excluded_holdout_and_embargo_sessions": 67,
+    "quarantined_gap_sessions_excluded": 3,
+    "eligible_sessions_loaded_incl_warmup": 1178,
+    "eligible_date_range_brt": [
+      "2021-12-20",
+      "2026-11-18"
+    ],
+    "causal_warmup_sessions": 20,
+    "evaluation_start_year": 2022
+  },
+  "horizons": [
+    {
+      "horizon_bars": 1,
+      "horizon_minutes": 5,
+      "sessions_evaluated": 1152,
+      "sessions_passing_high_vol_regime": 569,
+      "breakouts_before_volume_confirmation": 988,
+      "n_signals": 705,
+      "gross_mean_bps": -0.8567,
+      "gross_total_bps": -604.0,
+      "net_1x_mean_bps": -2.3567,
+      "net_1x_total_bps": -1661.5,
+      "net_stress25_mean_bps": -2.7317,
+      "net_stress2x_mean_bps": -3.8567,
+      "gross_hit_rate_pct": 46.95,
+      "net_1x_hit_rate_pct": 42.13,
+      "net_1x_profit_factor": 0.6614,
+      "net_1x_sharpe_per_trade": -0.15394,
+      "top5_net_1x_sum_bps": 242.96,
+      "top5_net_1x_share_pct": null,
+      "passes_top5_le_50pct": false,
+      "bootstrap_ci95_net_1x": {
+        "mean": -2.356733,
+        "ci95_low": -3.50196,
+        "ci95_high": -1.223506,
+        "p_value_le_zero": 1.0,
+        "positive_ci95": false,
+        "n": 705,
+        "seed": 42
+      },
+      "permutation_gross": {
+        "method": "temporal_block_permutation",
+        "block_size": 5,
+        "n_blocks": 141,
+        "observed_mean": -0.856733,
+        "observed_sharpe": -0.055962,
+        "p_value": 0.9236,
+        "null_mean_sharpe": 0.000424,
+        "null_p95_sharpe": 0.059389,
+        "n_permutations": 300,
+        "passed": false,
+        "seed": 42,
+        "orders_enabled": false
+      },
+      "permutation_net_1x": {
+        "method": "temporal_block_permutation",
+        "block_size": 5,
+        "n_blocks": 141,
+        "observed_mean": -2.356733,
+        "observed_sharpe": -0.153941,
+        "p_value": 1.0,
+        "null_mean_sharpe": 0.000905,
+        "null_p95_sharpe": 0.065003,
+        "n_permutations": 300,
+        "passed": false,
+        "seed": 42,
+        "orders_enabled": false
+      },
+      "bonferroni_p_gross": 1.0,
+      "bonferroni_p_net_1x": 1.0,
+      "annual_stability": {
+        "years_evaluated": 5,
+        "positive_gross_years": 3,
+        "positive_net_1x_years": 0,
+        "by_year": {
+          "2022": {
+            "n_signals": 149,
+            "gross_mean_bps": 0.0502,
+            "net_1x_mean_bps": -1.4498,
+            "net_stress25_mean_bps": -1.8248,
+            "net_stress2x_mean_bps": -2.9498,
+            "gross_hit_rate_pct": 48.32,
+            "net_1x_hit_rate_pct": 42.28
+          },
+          "2023": {
+            "n_signals": 151,
+            "gross_mean_bps": -3.4274,
+            "net_1x_mean_bps": -4.9274,
+            "net_stress25_mean_bps": -5.3024,
+            "net_stress2x_mean_bps": -6.4274,
+            "gross_hit_rate_pct": 39.07,
+            "net_1x_hit_rate_pct": 35.1
+          },
+          "2024": {
+            "n_signals": 159,
+            "gross_mean_bps": -1.5544,
+            "net_1x_mean_bps": -3.0544,
+            "net_stress25_mean_bps": -3.4294,
+            "net_stress2x_mean_bps": -4.5544,
+            "gross_hit_rate_pct": 48.43,
+            "net_1x_hit_rate_pct": 41.51
+          },
+          "2025": {
+            "n_signals": 137,
+            "gross_mean_bps": 0.5057,
+            "net_1x_mean_bps": -0.9943,
+            "net_stress25_mean_bps": -1.3693,
+            "net_stress2x_mean_bps": -2.4943,
+            "gross_hit_rate_pct": 50.36,
+            "net_1x_hit_rate_pct": 46.72
+          },
+          "2026": {
+            "n_signals": 109,
+            "gross_mean_bps": 0.77,
+            "net_1x_mean_bps": -0.73,
+            "net_stress25_mean_bps": -1.105,
+            "net_stress2x_mean_bps": -2.23,
+            "gross_hit_rate_pct": 49.54,
+            "net_1x_hit_rate_pct": 46.79
+          }
+        }
+      },
+      "horizon_decision": "REPROVADA_DESCARTE_IMEDIATO",
+      "operational_decision": "AGUARDAR",
+      "entry_permitted": false,
+      "orders_enabled": false,
+      "blockers": [
+        "expectativa liquida 1x <= 0 (-2.3567 bps)",
+        "expectativa sob estresse +25% <= 0 (-2.7317 bps)",
+        "expectativa sob estresse 2x <= 0 (-3.8567 bps)",
+        "IC 95% inferior liquido (1x) <= 0 (-3.50196 bps)",
+        "permutacao liquida sem significancia apos multiplicidade (p=1.0, bonf=1.0)",
+        "Top-5 share invalido (PnL liquido total <= 0)",
+        "anos liquidos positivos insuficientes (0/5 < 3/5)"
+      ]
+    },
+    {
+      "horizon_bars": 2,
+      "horizon_minutes": 10,
+      "sessions_evaluated": 1152,
+      "sessions_passing_high_vol_regime": 569,
+      "breakouts_before_volume_confirmation": 937,
+      "n_signals": 669,
+      "gross_mean_bps": -0.377,
+      "gross_total_bps": -252.19,
+      "net_1x_mean_bps": -1.877,
+      "net_1x_total_bps": -1255.69,
+      "net_stress25_mean_bps": -2.252,
+      "net_stress2x_mean_bps": -3.377,
+      "gross_hit_rate_pct": 48.43,
+      "net_1x_hit_rate_pct": 45.14,
+      "net_1x_profit_factor": 0.7897,
+      "net_1x_sharpe_per_trade": -0.0874,
+      "top5_net_1x_sum_bps": 359.27,
+      "top5_net_1x_share_pct": null,
+      "passes_top5_le_50pct": false,
+      "bootstrap_ci95_net_1x": {
+        "mean": -1.87697,
+        "ci95_low": -3.402522,
+        "ci95_high": -0.279348,
+        "p_value_le_zero": 0.984,
+        "positive_ci95": false,
+        "n": 669,
+        "seed": 42
+      },
+      "permutation_gross": {
+        "method": "temporal_block_permutation",
+        "block_size": 5,
+        "n_blocks": 134,
+        "observed_mean": -0.37697,
+        "observed_sharpe": -0.017554,
+        "p_value": 0.6744,
+        "null_mean_sharpe": -0.001518,
+        "null_p95_sharpe": 0.06065,
+        "n_permutations": 300,
+        "passed": false,
+        "seed": 42,
+        "orders_enabled": false
+      },
+      "permutation_net_1x": {
+        "method": "temporal_block_permutation",
+        "block_size": 5,
+        "n_blocks": 134,
+        "observed_mean": -1.87697,
+        "observed_sharpe": -0.087401,
+        "p_value": 0.9867,
+        "null_mean_sharpe": -0.001579,
+        "null_p95_sharpe": 0.065464,
+        "n_permutations": 300,
+        "passed": false,
+        "seed": 42,
+        "orders_enabled": false
+      },
+      "bonferroni_p_gross": 1.0,
+      "bonferroni_p_net_1x": 1.0,
+      "annual_stability": {
+        "years_evaluated": 5,
+        "positive_gross_years": 3,
+        "positive_net_1x_years": 0,
+        "by_year": {
+          "2022": {
+            "n_signals": 141,
+            "gross_mean_bps": 1.464,
+            "net_1x_mean_bps": -0.036,
+            "net_stress25_mean_bps": -0.411,
+            "net_stress2x_mean_bps": -1.536,
+            "gross_hit_rate_pct": 54.61,
+            "net_1x_hit_rate_pct": 51.77
+          },
+          "2023": {
+            "n_signals": 144,
+            "gross_mean_bps": -3.7585,
+            "net_1x_mean_bps": -5.2585,
+            "net_stress25_mean_bps": -5.6335,
+            "net_stress2x_mean_bps": -6.7585,
+            "gross_hit_rate_pct": 39.58,
+            "net_1x_hit_rate_pct": 36.11
+          },
+          "2024": {
+            "n_signals": 151,
+            "gross_mean_bps": -0.8694,
+            "net_1x_mean_bps": -2.3694,
+            "net_stress25_mean_bps": -2.7444,
+            "net_stress2x_mean_bps": -3.8694,
+            "gross_hit_rate_pct": 49.01,
+            "net_1x_hit_rate_pct": 45.03
+          },
+          "2025": {
+            "n_signals": 130,
+            "gross_mean_bps": 0.7553,
+            "net_1x_mean_bps": -0.7447,
+            "net_stress25_mean_bps": -1.1197,
+            "net_stress2x_mean_bps": -2.2447,
+            "gross_hit_rate_pct": 51.54,
+            "net_1x_hit_rate_pct": 48.46
+          },
+          "2026": {
+            "n_signals": 103,
+            "gross_mean_bps": 1.1231,
+            "net_1x_mean_bps": -0.3769,
+            "net_stress25_mean_bps": -0.7519,
+            "net_stress2x_mean_bps": -1.8769,
+            "gross_hit_rate_pct": 47.57,
+            "net_1x_hit_rate_pct": 44.66
+          }
+        }
+      },
+      "horizon_decision": "REPROVADA_DESCARTE_IMEDIATO",
+      "operational_decision": "AGUARDAR",
+      "entry_permitted": false,
+      "orders_enabled": false,
+      "blockers": [
+        "expectativa liquida 1x <= 0 (-1.8770 bps)",
+        "expectativa sob estresse +25% <= 0 (-2.2520 bps)",
+        "expectativa sob estresse 2x <= 0 (-3.3770 bps)",
+        "IC 95% inferior liquido (1x) <= 0 (-3.402522 bps)",
+        "permutacao liquida sem significancia apos multiplicidade (p=0.9867, bonf=1.0)",
+        "Top-5 share invalido (PnL liquido total <= 0)",
+        "anos liquidos positivos insuficientes (0/5 < 3/5)"
+      ]
+    }
+  ],
+  "hardware": {
+    "duckdb_memory_limit": "1GB",
+    "duckdb_threads": 2,
+    "peak_rss_mb": 60.992,
+    "budget_limit_mb": 2560.0,
+    "within_budget": true
+  }
+}
