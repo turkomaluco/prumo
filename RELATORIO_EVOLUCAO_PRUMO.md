@@ -2185,3 +2185,30 @@ Foram detectados e formalmente resolvidos **2 conflitos** entre `PLANO_ALPHA_PRU
   - `node --experimental-strip-types --test src/lib/prumo/governance.test.ts`: **`8 pass / 0 fail`** (`765,8 ms`).
   - `npm run build` (`tsc --noEmit && vite build`): **OK** (`1699 modules transformed`, `built in 11.08s`).
   - **Estado final:** **`AGUARDAR`**, `orders_enabled = false`, `entry_permitted = false`, `fail_closed = true`, `WDO.costs_validated = false`, `main` intocada.
+
+
+---
+
+## Ciclo 71 — Conversão MT5 M1 CSV Consolidado (`WIN$` e `WDO$`, 2021–2026) para Parquet Particionado por Ano (`data/parquet/m1/`) e Auditoria de Integridade/Rolagem
+- **Data/Horário:** 2026-12-19 07:42 BRT
+- **Branch de desenvolvimento isolada:** `dev/quant-autonomo-v081` (`main` preservada intacta)
+- **Arquivos constitucionais e Holdout:** 100% intactos (`MANIFESTO_PRUMO_QUANT.md`, `governance/policies/validation_thresholds.yaml`, `governance/policies/holdout_policy.yaml`, `config/params.yaml`, `config/original-parameters.json`). Zero pesquisa, otimização ou avaliação sobre o Holdout.
+- **1. Localização e Preservação dos CSVs Brutos Originais (Somente Leitura em `C:\Users\msimc\Desktop\dados hist\`):**
+  - **Consolidados M1 ingeridos:**
+    - `WIN$_M1_202112200903_202612181831.csv` (`43.087.526` B / `41,09 MiB`, `693.158` linhas, SHA-256 `f2f5d21d08101659318a09f59b197c87606ff59a438828333b883bd04f7ec5a5`).
+    - `WDO$_M1_202112200900_202612181829.csv` (`47.929.352` B / `45,71 MiB`, `699.915` linhas, SHA-256 `e354d73c09b79122ad3864b0e411628ab3073f30b9ec9565a00a1627dbc9236a`).
+  - **Arquivos explicitamente deixados fora da ingestão M1 (preservados intactos na origem; sem pasta de quarentena/ticks pré-existente):**
+    - `WIN$_202612031149_202612181831.csv` (`900.456.356` B / `858,7 MiB`, ticks — excluído da ingestão M1).
+    - `WIN$_M1_202112200903_202112301824.csv`, `WIN$_M1_202201030900_202312281824.csv`, `WIN$_M1_202401020900_202612181831.csv` (CSVs antigos divididos subsumidos pelo consolidado).
+- **2. Conversor, Schema Padronizado e Particionamento (`data/parquet/m1/`):**
+  - Implementado módulo `engine/prumo_engine/mt5_csv_parquet_converter.py` (com detecção automática de consolidados e exclusão auditável de ticks/splits) e CLI `scripts/convert_mt5_m1_csv_to_parquet.py` (ZSTD, escrita atômica, deduplicação por `datetime`, leitura streaming com RAM RSS pico de **`391,71 MB`** `<< 2.560 MB`).
+  - Geradas 12 partições anuais em `data/parquet/m1/WIN$/year=2021..2026/data.parquet` (`14.106.490` B, compressão `3,05x`) e `data/parquet/m1/WDO$/year=2021..2026/data.parquet` (`12.821.161` B, compressão `3,74x`) + `data/parquet/m1/manifest.json` (`data/parquet/` adicionado ao `.gitignore`).
+  - Schema Arrow padronizado: `datetime` (`timestamp[us, tz=UTC]`, convertido deterministicamente de `America/Sao_Paulo` `-03:00` documentado nos metadados Arrow e relatórios), `open`, `high`, `low`, `close` (`float64`), `tickvol`, `vol` (`int64`), `spread` (`int32`), `symbol` (`WIN$`/`WDO$`), `series_type="adjusted_continuous"`.
+- **3. Auditoria em JSON/MD (`data/mt5_m1_parquet_audit_2021_2026_seed42.json` e `docs/RELATORIO_AUDITORIA_MT5_M1_PARQUET_2021_2026.md`):**
+  - **Higiene:** `0` duplicatas, `0` nulos/erros de parse, `0` anomalias OHLC inválidas e `0` transições não monotônicas em ambos os ativos; leitura DuckDB verificada (`nulls=0`, `bad_ohlc=0`).
+  - **Alinhamento de pregões `WIN$` × `WDO$`:** **`1.248 / 1.248` pregões em comum (`100,0%` Jaccard)** de `2021-12-20` a `2026-12-18` (`0` exclusivos em qualquer lado); sobreposição minuto a minuto na janela regular comum `09:00–18:25` BRT de **`99,5149%`** (`693.009` correspondências exatas), mais `3.676` barras estruturais na cauda `18:26–18:30` BRT exclusiva do `WDO$`, `1` barra pós-fechamento no `WIN$` (`2026-12-18 18:31 BRT`) e `3` pregões com sobreposição `< 95%` (`2025-08-21`, `2024-09-27`, `2025-06-03`).
+  - **Aviso Explícito de Séries Ajustadas por Rolagem (`adjusted_continuous`):** comprovado quantitativamente que **`99,5233%`** das barras `WIN$` (`689.854 / 693.158`) ficam fora da grade oficial de tick `5 pts` e **`98,7784%`** das barras `WDO$` (`691.365 / 699.915`, `100%` em 2021–2025) ficam fora da grade `0,5 pt`. Documentado aviso crítico nos metadados Parquet, JSON e MD proibindo uso de preços retroativos brutos para tick/slippage/simulação fiel sem revisão e reconciliação com contratos individuais ou fatores de rolagem (Manifesto v3.1 Seção 5.1).
+- **4. Testes Automatizados (`PRUMO_SEED=42`, `PYTHONHASHSEED=42`, `PRUMO_FAIL_CLOSED=true`, `PRUMO_ORDERS_ENABLED=false`):**
+  - `engine/tests/test_mt5_m1_csv_parquet_converter.py`: **`3 passed`**.
+  - Suíte direcionada segurança/manifesto/holdout/rolagem/parquet (`10` arquivos): **`52 passed`**.
+  - **Estado final:** **`AGUARDAR`**, `orders_enabled = false`, `entry_permitted = false`, `fail_closed = true`, `WDO.costs_validated = false` (`BLOQUEADO`), `main` intocada.
