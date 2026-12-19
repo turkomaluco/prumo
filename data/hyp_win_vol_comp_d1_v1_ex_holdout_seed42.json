@@ -1,0 +1,215 @@
+{
+  "schema_version": "prumo-hyp-win-vol-comp-d1-v1",
+  "generated_at_utc": "2026-12-19T12:07:02.265101+00:00",
+  "hypothesis_id": "HYP-WIN-VOL-COMP-D1-v1",
+  "preregistration_sha256": "98052cfdc7a054a6a0b980bb9862dfa267c800331af2f64d70597c66a68d46bf",
+  "preregistered_spec": {
+    "hypothesis_id": "HYP-WIN-VOL-COMP-D1-v1",
+    "instrument": "WIN",
+    "data_series": "data/parquet/m1/WIN$ agregado D1 regular 09:00-18:25 BRT (series_type=adjusted_continuous; retornos log/bps apenas)",
+    "family": "B_F_VOLATILITY_COMPRESSION_EXPANSION_D1",
+    "economic_rationale": "Compressões extremas de amplitude intradiária (range percentual abaixo do percentil 25 causal dos últimos 20 pregões) refletem equilíbrio temporário de fluxo/incerteza pré-evento. Em escala diária (D1), a expansão subsequente no pregão t+1 (abertura -> fechamento regular, sem risco overnight) tem amplitude substancialmente maior em relação à fricção de execução (1,50 bps) do que horizontes M5/M15, testando se há persistência direcional do fechamento do dia comprimido.",
+    "regular_session_brt": [
+      "09:00",
+      "18:25"
+    ],
+    "post_close_excluded": true,
+    "compression_rule": "range_pct_t = (high_t - low_t) / open_t < P25(range_pct_{t-20..t-1})",
+    "direction_rule": "sign(ln(close_t / open_t))",
+    "holding_rule": "entrada teorica na abertura regular de t+1 e saida no fechamento regular de t+1 (sem overnight, sem sobreposicao, sem cruzar lacunas de holdout/quarentena)",
+    "cost_model_bps": {
+      "1x": 1.5,
+      "+25%": 1.875,
+      "2x": 3.0
+    },
+    "immediate_discard_criteria": {
+      "min_signals_n": 100,
+      "max_top5_share_pct": 50.0,
+      "require_net_gt_zero_at": [
+        "1x",
+        "+25%",
+        "2x"
+      ],
+      "require_ci95_low_gt_zero": true,
+      "require_perm_net_p_lt": 0.05,
+      "min_positive_net_years_2022_2026": 3,
+      "discard_status": "FAMILIA_ENCERRADA_EM_AGUARDAR"
+    },
+    "seed": 42
+  },
+  "source_parquet_root": "C:\\Projetos\\prumo\\data\\parquet\\m1",
+  "governance": {
+    "manifesto_version": "v3.1",
+    "operational_decision": "AGUARDAR",
+    "formal_hypothesis_decision": "FAMILIA_ENCERRADA_EM_AGUARDAR",
+    "fine_tuning_prohibited_if_closed": true,
+    "entry_permitted": false,
+    "orders_enabled": false,
+    "fail_closed": true,
+    "prumo_seed": 42,
+    "pythonhashseed": 42,
+    "win_costs_validated": true,
+    "wdo_costs_validated": false,
+    "wdo_status": "BLOQUEADO",
+    "readonly_execution": true,
+    "holdout_touched": false,
+    "holdout_bars_used": 0,
+    "holdout_policy_applied": {
+      "policy_sha256": "8b4c9db21036f89f385cab12fa769e67ede634bd577ac2d8d15a4ea76bc287e7",
+      "boundary_sha256": "5e9289f792efd985cad461acf9e6bab1dda4f7711a906e81b58d5a7b562bb8be",
+      "boundary_signature_verified": true,
+      "default_sealed_holdout": [
+        [
+          "2026-01-07",
+          "2026-03-13"
+        ]
+      ],
+      "expanded_m1_win_embargo": [
+        "2026-11-19",
+        "2026-11-23"
+      ],
+      "expanded_m1_win_oos_holdout": [
+        "2026-11-24",
+        "2026-12-16"
+      ]
+    },
+    "quarantined_gap_sessions": [
+      "2024-09-27",
+      "2025-06-03",
+      "2025-08-21"
+    ],
+    "quarantined_bars_used": 0
+  },
+  "coverage": {
+    "total_win_sessions_in_store": 1248,
+    "excluded_holdout_and_embargo_sessions": 67,
+    "quarantined_gap_sessions_excluded": 3,
+    "eligible_sessions_loaded_incl_warmup": 1178,
+    "eligible_date_range_brt": [
+      "2021-12-20",
+      "2026-11-18"
+    ],
+    "post_close_bars_discarded_in_eligible": 0,
+    "compressed_signal_days_detected": 325,
+    "skipped_boundary_transitions_across_excluded_dates": 1,
+    "zero_direction_days_skipped": 2
+  },
+  "results": {
+    "n_signals": 322,
+    "gross_mean_bps": 4.3962,
+    "gross_total_bps": 1415.56,
+    "net_1x_mean_bps": 2.8962,
+    "net_1x_total_bps": 932.56,
+    "net_stress25_mean_bps": 2.5212,
+    "net_stress2x_mean_bps": 1.3962,
+    "gross_hit_rate_pct": 50.0,
+    "net_1x_hit_rate_pct": 49.38,
+    "net_1x_profit_factor": 1.0683,
+    "net_1x_sharpe_per_trade": 0.02593,
+    "top5_net_1x_sum_bps": 1678.12,
+    "top5_net_1x_share_pct": 179.95,
+    "passes_top5_le_50pct": false,
+    "bootstrap_ci95_net_1x": {
+      "mean": 2.896154,
+      "ci95_low": -6.958891,
+      "ci95_high": 13.175677,
+      "p_value_le_zero": 0.2814,
+      "positive_ci95": false,
+      "n": 322,
+      "seed": 42
+    },
+    "permutation_gross": {
+      "method": "temporal_block_permutation",
+      "block_size": 5,
+      "n_blocks": 65,
+      "observed_mean": 4.396154,
+      "observed_sharpe": 0.039366,
+      "p_value": 0.1628,
+      "null_mean_sharpe": -0.002986,
+      "null_p95_sharpe": 0.061404,
+      "n_permutations": 300,
+      "passed": false,
+      "seed": 42,
+      "orders_enabled": false
+    },
+    "permutation_net_1x": {
+      "method": "temporal_block_permutation",
+      "block_size": 5,
+      "n_blocks": 65,
+      "observed_mean": 2.896154,
+      "observed_sharpe": 0.025934,
+      "p_value": 0.2824,
+      "null_mean_sharpe": -0.002974,
+      "null_p95_sharpe": 0.061594,
+      "n_permutations": 300,
+      "passed": false,
+      "seed": 42,
+      "orders_enabled": false
+    },
+    "annual_stability": {
+      "years_evaluated": 5,
+      "positive_gross_years": 2,
+      "positive_net_1x_years": 2,
+      "by_year": {
+        "2022": {
+          "n_signals": 71,
+          "gross_mean_bps": 9.4494,
+          "net_1x_mean_bps": 7.9494,
+          "net_stress25_mean_bps": 7.5744,
+          "net_stress2x_mean_bps": 6.4494,
+          "gross_hit_rate_pct": 50.7,
+          "net_1x_hit_rate_pct": 50.7
+        },
+        "2023": {
+          "n_signals": 75,
+          "gross_mean_bps": 15.7601,
+          "net_1x_mean_bps": 14.2601,
+          "net_stress25_mean_bps": 13.8851,
+          "net_stress2x_mean_bps": 12.7601,
+          "gross_hit_rate_pct": 52.0,
+          "net_1x_hit_rate_pct": 52.0
+        },
+        "2024": {
+          "n_signals": 66,
+          "gross_mean_bps": -3.4923,
+          "net_1x_mean_bps": -4.9923,
+          "net_stress25_mean_bps": -5.3673,
+          "net_stress2x_mean_bps": -6.4923,
+          "gross_hit_rate_pct": 50.0,
+          "net_1x_hit_rate_pct": 48.48
+        },
+        "2025": {
+          "n_signals": 63,
+          "gross_mean_bps": -0.0114,
+          "net_1x_mean_bps": -1.5114,
+          "net_stress25_mean_bps": -1.8864,
+          "net_stress2x_mean_bps": -3.0114,
+          "gross_hit_rate_pct": 50.79,
+          "net_1x_hit_rate_pct": 49.21
+        },
+        "2026": {
+          "n_signals": 47,
+          "gross_mean_bps": -4.386,
+          "net_1x_mean_bps": -5.886,
+          "net_stress25_mean_bps": -6.261,
+          "net_stress2x_mean_bps": -7.386,
+          "gross_hit_rate_pct": 44.68,
+          "net_1x_hit_rate_pct": 44.68
+        }
+      }
+    },
+    "blockers": [
+      "IC 95% inferior liquido (1x) <= 0 (-6.958891 bps)",
+      "permutacao liquida sem significancia (p=0.2824 >= 0.05)",
+      "Top-5 share (179.95%) excede teto v3.1 (<= 50%)",
+      "anos liquidos positivos insuficientes (2/5 < 3/5)"
+    ]
+  },
+  "hardware": {
+    "duckdb_memory_limit": "1GB",
+    "duckdb_threads": 2,
+    "peak_rss_mb": 52.145,
+    "budget_limit_mb": 2560.0,
+    "within_budget": true
+  }
+}

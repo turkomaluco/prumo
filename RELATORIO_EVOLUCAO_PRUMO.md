@@ -2355,3 +2355,28 @@ Foram detectados e formalmente resolvidos **2 conflitos** entre `PLANO_ALPHA_PRU
 - **3. Testes Automatizados (`seed=42`, `PYTHONDONTWRITEBYTECODE=1`, `-p no:cacheprovider`):**
   - Suíte segurança/manifesto/holdout/SINACOR/conversor/Ciclos 71–76 (`15` arquivos): **`52 passed`**.
   - **Estado final:** **`AGUARDAR`**, `orders_enabled = false`, `entry_permitted = false`, `fail_closed = true`, `WDO.costs_validated = false` (`BLOQUEADO`), `main` intocada.
+
+
+---
+
+## Ciclo 78 — Triagem Somente-Leitura da Hipótese Pré-Registrada `HYP-WIN-VOL-COMP-D1-v1` no `WIN$` Diário ex-Holdout (`FAMILIA_ENCERRADA_EM_AGUARDAR`)
+- **Data/Horário:** 2026-12-19 09:08 BRT
+- **Branch de desenvolvimento isolada:** `dev/quant-autonomo-v081` (`main` preservada intacta)
+- **Arquivos constitucionais, travas e Holdout:** 100% intactos (`MANIFESTO_PRUMO_QUANT.md`, `governance/policies/validation_thresholds.yaml`, `governance/policies/holdout_policy.yaml`, `config/params.yaml`, `config/original-parameters.json`). Zero alteração em `data/parquet/m1/`.
+- **1. Pré-Registro, Isolamento e Orçamento (`scripts/screen_win_vol_comp_d1_ex_holdout.py`):**
+  - `hypothesis_id`: **`HYP-WIN-VOL-COMP-D1-v1`** | `preregistration_sha256`: `98052cfdc7a054a6a0b980bb9862dfa267c800331af2f64d70597c66a68d46bf` (zero *grid-search*, 100% em retornos log/bps sem preço retroativo bruto).
+  - DuckDB somente leitura (`memory_limit='1GB'`, `threads=2`), **RAM RSS pico: `52,14 MB`** (`<< 2.560 MB`).
+  - Excluídos **`67` pregões de Holdout/Embargo** (`2026-01-07..2026-03-13` e `>= 2026-11-19`) e **`3` pregões em quarentena** (`2024-09-27`, `2025-06-03`, `2025-08-21`) → **`1.178` pregões elegíveis**, agregação diária regular estrita (`09:00–18:25` BRT, descartando barras pós-fechamento), `1` transição de fronteira sobre data excluída pulada, `0` barras de Holdout e `0` de quarentena tocadas.
+  - Regra congelada: compressão `range_pct_t = (H_t - L_t) / O_t < P25(range_pct_{t-20..t-1})`, direção `sign(ln(close_t / open_t))`, entrada na abertura de `t+1` e saída no fechamento regular de `t+1` (sem overnight e sem sobreposição).
+- **2. Resultados Empíricos e Descarte Imediato (`data/hyp_win_vol_comp_d1_v1_ex_holdout_seed42.json` e `docs/RELATORIO_HYP_WIN_VOL_COMP_D1_V1_EX_HOLDOUT.md`):**
+  - `N = 322` sinais (`>= 100`), bruto `+4,3962 bps`, líq. `1x = +2,8962 bps`, líq. `+25% = +2,5212 bps`, líq. `2x = +1,3962 bps`.
+  - **Reprovada em 4 critérios formais simultâneos de descarte imediato:**
+    1. `IC 95%` líquido (`1x`): **`[-6,9589, +13,1757]` bps** (`inferior <= 0`).
+    2. Permutação por blocos (`seed=42`): **`p_bruto = 0,1628`**, **`p_liq_1x = 0,2824`** (`>= 0,05` — ruído estatístico).
+    3. Estabilidade anual (`2022–2026 ex-Holdout`): apenas **`2/5` anos líquidos positivos** (`< 3/5` exigidos).
+    4. Concentração Top-5 (`1x`): **`179,95%`** (`>> 50%` — retorno dominado por 5 pregões extremos).
+  - **Decisão Formal:** **`FAMILIA_ENCERRADA_EM_AGUARDAR`** (vedados ajustes finos nesta célula; evidência negativa preservada integralmente).
+- **3. Testes Automatizados (`seed=42`, `PYTHONDONTWRITEBYTECODE=1`, `-p no:cacheprovider`):**
+  - Criado `engine/tests/test_screen_win_vol_comp_d1_ex_holdout.py` (`2 passed`: prova de invariância exata a mutações em Holdout, quarentena e barra pós-fechamento `18:31` + bloqueio de salto em fronteira + fail-closed em violação de travas).
+  - Suíte segurança/manifesto/holdout/Ciclos 71–78 (`14` arquivos): **`49 passed`**.
+  - **Estado final:** **`AGUARDAR`**, `orders_enabled = false`, `entry_permitted = false`, `fail_closed = true`, `WDO.costs_validated = false` (`BLOQUEADO`), `main` intocada.
