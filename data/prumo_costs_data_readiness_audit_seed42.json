@@ -1,0 +1,412 @@
+{
+  "schema_version": "prumo-costs-data-readiness-audit-v1",
+  "generated_at_utc": "2026-12-19T11:59:33.200317+00:00",
+  "governance": {
+    "manifesto_version": "v3.1",
+    "operational_decision": "AGUARDAR",
+    "entry_permitted": false,
+    "orders_enabled": false,
+    "fail_closed": true,
+    "prumo_seed": 42,
+    "pythonhashseed": 42,
+    "win_costs_validated_inter": true,
+    "win_costs_validated_rico": false,
+    "wdo_costs_validated": false,
+    "wdo_decision": "MANTER_BLOQUEADO",
+    "new_strategy_hypothesis_created": false,
+    "holdout_touched": false,
+    "frozen_files_sha256": {
+      "MANIFESTO_PRUMO_QUANT.md": "0e49531956801fd3d57a896a48cb1f0d63b0bcc38618e2b88840a982ffd51b42",
+      "governance/policies/validation_thresholds.yaml": "8d93d078640efc8d23e315709157710075f9af7bdde8722f15627d12b67866ac",
+      "governance/policies/holdout_policy.yaml": "8b4c9db21036f89f385cab12fa769e67ede634bd577ac2d8d15a4ea76bc287e7",
+      "config/params.yaml": "141df5914573b8a59fc25ab53939c6d62334aec96a5863736d2648e0336b6a2c",
+      "config/original-parameters.json": "cefa05f0642ab996f7d63be6ad1e133434126abeb197a189f7fd990a326e07fe",
+      "config/contract-specs.json": "c2ef81140f4504f5d19239c30c07bce646ad45fdb281e38c0403553ef2b08ab4",
+      "config/broker-cost-profiles.json": "dc00b91073e29a399b00cf97a02036f12772215ebd0da24c9492406b6b83ca85"
+    },
+    "holdout_boundary_signature_verified": true
+  },
+  "costs_audit": {
+    "active_broker": "inter",
+    "fail_closed_when_unconfirmed": true,
+    "all_contract_specs_match_official_b3": true,
+    "contract_specs_summary": {
+      "WIN": {
+        "official_b3": {
+          "tick_size": 5.0,
+          "point_value": 0.2,
+          "tick_value_brl": 1.0,
+          "regular_session_brt": "09:00-18:25"
+        },
+        "configured": {
+          "tick_size": 5.0,
+          "point_value": 0.2,
+          "tick_value_brl": 1.0,
+          "per_contract_fee": 0.3,
+          "margin_per_contract": 150.0,
+          "validated": true
+        },
+        "matches_official_b3": true,
+        "fail_closed_if_unvalidated": false
+      },
+      "WDO": {
+        "official_b3": {
+          "tick_size": 0.5,
+          "point_value": 10.0,
+          "tick_value_brl": 5.0,
+          "regular_session_brt": "09:00-18:30"
+        },
+        "configured": {
+          "tick_size": 0.5,
+          "point_value": 10.0,
+          "tick_value_brl": 5.0,
+          "per_contract_fee": 1.2,
+          "margin_per_contract": 150.0,
+          "validated": false
+        },
+        "matches_official_b3": true,
+        "fail_closed_if_unvalidated": true
+      }
+    },
+    "broker_matrix_with_divergences": [
+      {
+        "broker": "btg",
+        "symbol": "WIN",
+        "validated": false,
+        "fail_closed": true,
+        "orders_enabled_allowed": false,
+        "per_side_fee_brl": 0.75,
+        "round_turn_fee_brl": 1.5,
+        "min_round_turn_friction_1tick_each_side_brl": 3.5,
+        "breakeven_points_per_trade": 17.5,
+        "margin_per_contract_brl": 150.0,
+        "contract_specs_per_side_fee_brl": 0.3,
+        "delta_vs_contract_specs_brl": 0.45,
+        "pct_diff_vs_contract_specs": 150.0
+      },
+      {
+        "broker": "btg",
+        "symbol": "WDO",
+        "validated": false,
+        "fail_closed": true,
+        "orders_enabled_allowed": false,
+        "per_side_fee_brl": 1.75,
+        "round_turn_fee_brl": 3.5,
+        "min_round_turn_friction_1tick_each_side_brl": 13.5,
+        "breakeven_points_per_trade": 1.35,
+        "margin_per_contract_brl": 150.0,
+        "contract_specs_per_side_fee_brl": 1.2,
+        "delta_vs_contract_specs_brl": 0.55,
+        "pct_diff_vs_contract_specs": 45.83
+      },
+      {
+        "broker": "clear",
+        "symbol": "WIN",
+        "validated": false,
+        "fail_closed": true,
+        "orders_enabled_allowed": false,
+        "per_side_fee_brl": 0.3,
+        "round_turn_fee_brl": 0.6,
+        "min_round_turn_friction_1tick_each_side_brl": 2.6,
+        "breakeven_points_per_trade": 13.0,
+        "margin_per_contract_brl": 150.0,
+        "contract_specs_per_side_fee_brl": 0.3,
+        "delta_vs_contract_specs_brl": 0.0,
+        "pct_diff_vs_contract_specs": 0.0
+      },
+      {
+        "broker": "clear",
+        "symbol": "WDO",
+        "validated": false,
+        "fail_closed": true,
+        "orders_enabled_allowed": false,
+        "per_side_fee_brl": 1.15,
+        "round_turn_fee_brl": 2.3,
+        "min_round_turn_friction_1tick_each_side_brl": 12.3,
+        "breakeven_points_per_trade": 1.23,
+        "margin_per_contract_brl": 150.0,
+        "contract_specs_per_side_fee_brl": 1.2,
+        "delta_vs_contract_specs_brl": -0.05,
+        "pct_diff_vs_contract_specs": -4.17
+      },
+      {
+        "broker": "inter",
+        "symbol": "WIN",
+        "validated": true,
+        "fail_closed": false,
+        "orders_enabled_allowed": true,
+        "per_side_fee_brl": 0.3,
+        "round_turn_fee_brl": 0.6,
+        "min_round_turn_friction_1tick_each_side_brl": 2.6,
+        "breakeven_points_per_trade": 13.0,
+        "margin_per_contract_brl": 150.0,
+        "contract_specs_per_side_fee_brl": 0.3,
+        "delta_vs_contract_specs_brl": 0.0,
+        "pct_diff_vs_contract_specs": 0.0
+      },
+      {
+        "broker": "inter",
+        "symbol": "WDO",
+        "validated": false,
+        "fail_closed": true,
+        "orders_enabled_allowed": false,
+        "per_side_fee_brl": 1.15,
+        "round_turn_fee_brl": 2.3,
+        "min_round_turn_friction_1tick_each_side_brl": 12.3,
+        "breakeven_points_per_trade": 1.23,
+        "margin_per_contract_brl": 150.0,
+        "contract_specs_per_side_fee_brl": 1.2,
+        "delta_vs_contract_specs_brl": -0.05,
+        "pct_diff_vs_contract_specs": -4.17
+      },
+      {
+        "broker": "rico",
+        "symbol": "WIN",
+        "validated": false,
+        "fail_closed": true,
+        "orders_enabled_allowed": false,
+        "per_side_fee_brl": 0.3,
+        "round_turn_fee_brl": 0.6,
+        "min_round_turn_friction_1tick_each_side_brl": 2.6,
+        "breakeven_points_per_trade": 13.0,
+        "margin_per_contract_brl": 150.0,
+        "contract_specs_per_side_fee_brl": 0.3,
+        "delta_vs_contract_specs_brl": 0.0,
+        "pct_diff_vs_contract_specs": 0.0
+      },
+      {
+        "broker": "rico",
+        "symbol": "WDO",
+        "validated": false,
+        "fail_closed": true,
+        "orders_enabled_allowed": false,
+        "per_side_fee_brl": 1.15,
+        "round_turn_fee_brl": 2.3,
+        "min_round_turn_friction_1tick_each_side_brl": 12.3,
+        "breakeven_points_per_trade": 1.23,
+        "margin_per_contract_brl": 150.0,
+        "contract_specs_per_side_fee_brl": 1.2,
+        "delta_vs_contract_specs_brl": -0.05,
+        "pct_diff_vs_contract_specs": -4.17
+      },
+      {
+        "broker": "xp",
+        "symbol": "WIN",
+        "validated": false,
+        "fail_closed": true,
+        "orders_enabled_allowed": false,
+        "per_side_fee_brl": 0.8,
+        "round_turn_fee_brl": 1.6,
+        "min_round_turn_friction_1tick_each_side_brl": 3.6,
+        "breakeven_points_per_trade": 18.0,
+        "margin_per_contract_brl": 150.0,
+        "contract_specs_per_side_fee_brl": 0.3,
+        "delta_vs_contract_specs_brl": 0.5,
+        "pct_diff_vs_contract_specs": 166.67
+      },
+      {
+        "broker": "xp",
+        "symbol": "WDO",
+        "validated": false,
+        "fail_closed": true,
+        "orders_enabled_allowed": false,
+        "per_side_fee_brl": 1.8,
+        "round_turn_fee_brl": 3.6,
+        "min_round_turn_friction_1tick_each_side_brl": 13.6,
+        "breakeven_points_per_trade": 1.36,
+        "margin_per_contract_brl": 150.0,
+        "contract_specs_per_side_fee_brl": 1.2,
+        "delta_vs_contract_specs_brl": 0.6,
+        "pct_diff_vs_contract_specs": 50.0
+      }
+    ],
+    "fallback_conservative": {
+      "WIN": {
+        "per_contract_fee": 0.6,
+        "margin_per_contract": 200.0,
+        "default_slippage_pts": 10.0,
+        "validated": false
+      },
+      "WDO": {
+        "per_contract_fee": 1.8,
+        "margin_per_contract": 200.0,
+        "default_slippage_pts": 1.0,
+        "validated": false
+      }
+    },
+    "key_divergences_found": [
+      "WDO em contract-specs.json declara R$ 1,20/lado (validated=false), enquanto inter/rico/clear em broker-cost-profiles.json declaram R$ 1,15/lado (+R$ 0,05/lado ou +4,35% de divergencia).",
+      "WIN esta validado APENAS na corretora inter (R$ 0,30/lado, validated=true); rico (R$ 0,30/lado), clear (R$ 0,30/lado), btg (R$ 0,75/lado, +150%) e xp (R$ 0,80/lado, +166,7%) seguem validated=false (fail-closed).",
+      "WDO segue validated=false (MANTER_BLOQUEADO) em 100% das 5 corretoras (inter/rico/clear R$ 1,15; btg R$ 1,75; xp R$ 1,80) e em config/params.yaml.",
+      "Snapshot legado data/b3_cost_audit_20261211_seed42.json possui manifesto_sha256 antigo (1c0ce1a82c09...) e ainda nao inclui a corretora rico (adicionada depois em broker-cost-profiles.json)."
+    ],
+    "sinacor_reconciliation_references": {
+      "cli_script": "scripts/audit_broker_note.py",
+      "core_function": "engine/prumo_engine/broker_costs.py::reconcile_broker_note_costs",
+      "catalog_audit_script": "scripts/audit_b3_costs.py",
+      "sanity_bounds_per_side_brl": {
+        "WIN": [
+          0.1,
+          5.0
+        ],
+        "WDO": [
+          0.5,
+          15.0
+        ]
+      },
+      "wdo_readiness_inter": {
+        "symbol": "WDO",
+        "broker": "inter",
+        "wdo_decision": "MANTER_BLOQUEADO",
+        "allowed_decisions": [
+          "MANTER_BLOQUEADO",
+          "LIBERAR_PESQUISA_PAPER",
+          "DESCARTAR"
+        ],
+        "costs_validated": false,
+        "b3_spec_matches_official": true,
+        "official_spec": {
+          "tick_size": 0.5,
+          "point_value": 10.0,
+          "tick_value_brl": 5.0,
+          "regular_session_brt": "09:00-18:30"
+        },
+        "rationale": "WDO permanece bloqueado (validated=false) até auditoria tarifária por nota SINACOR real.",
+        "operational_decision": "AGUARDAR",
+        "entry_permitted": false,
+        "orders_enabled": false,
+        "fail_closed": true
+      },
+      "wdo_readiness_rico": {
+        "symbol": "WDO",
+        "broker": "rico",
+        "wdo_decision": "MANTER_BLOQUEADO",
+        "allowed_decisions": [
+          "MANTER_BLOQUEADO",
+          "LIBERAR_PESQUISA_PAPER",
+          "DESCARTAR"
+        ],
+        "costs_validated": false,
+        "b3_spec_matches_official": true,
+        "official_spec": {
+          "tick_size": 0.5,
+          "point_value": 10.0,
+          "tick_value_brl": 5.0,
+          "regular_session_brt": "09:00-18:30"
+        },
+        "rationale": "WDO permanece bloqueado (validated=false) até auditoria tarifária por nota SINACOR real.",
+        "operational_decision": "AGUARDAR",
+        "entry_permitted": false,
+        "orders_enabled": false,
+        "fail_closed": true
+      }
+    },
+    "checklist_to_unlock_wdo_costs_validated": [
+      {
+        "step": 1,
+        "title": "Obter nota de corretagem real B3 (SINACOR) de WDO",
+        "details": "Nota real da corretora alvo (inter ou rico) com >= 1 round-turn (contracts_side_count >= 2), note_id, note_date (YYYY-MM-DD) e valores discriminados de emolumentos_brl + taxa_registro_brl (> 0), corretagem_brl e iss_outros_brl na faixa de volume B3.",
+        "status": "PENDENTE"
+      },
+      {
+        "step": 2,
+        "title": "Gerar atestado deterministico SHA-256 via scripts/audit_broker_note.py",
+        "details": "Executar reconcile_broker_note_costs() confirmando b3_sanity_ok=true (R$ 0,50..R$ 15,00/lado), auditar eventual desvio > 15% e arquivar o JSON de atestado SHA-256 (config_mutated=false, orders_enabled=false).",
+        "status": "PENDENTE"
+      },
+      {
+        "step": 3,
+        "title": "Reconciliar e atualizar perfis tarifarios em config/",
+        "details": "Alinhar per_contract_fee (eliminando divergencia R$ 1,15 vs R$ 1,20/lado) e marcar validated=true para WDO apenas na corretora auditada em config/broker-cost-profiles.json e config/contract-specs.json; reexecutar scripts/audit_b3_costs.py.",
+        "status": "PENDENTE"
+      },
+      {
+        "step": 4,
+        "title": "Aditivo constitucional formal para config/params.yaml e testes contratuais",
+        "details": "Por ter SHA-256 congelado (141df591...) em AGENTS.md, test_params_yaml_and_manifesto.py e test_params_yaml_contract.py (alem da Secao 5 do MANIFESTO_PRUMO_QUANT.md), atualizar WDO.costs_validated=true exige revisao/aditivo formal explicito do proprietario atualizando params.yaml, seu SHA-256 e contratos de teste — mantendo SEMPRE orders_enabled=false e fail_closed=true (libera apenas LIBERAR_PESQUISA_PAPER).",
+        "status": "PENDENTE"
+      }
+    ]
+  },
+  "data_readiness_audit": {
+    "m1_manifest_and_audit_parity": true,
+    "duckdb_live_row_check": {
+      "WIN$": 693158,
+      "WDO$": 699915
+    },
+    "coverage": {
+      "win_brt": [
+        "2021-12-20T09:03:00-03:00",
+        "2026-12-18T18:31:00-03:00"
+      ],
+      "wdo_brt": [
+        "2021-12-20T09:00:00-03:00",
+        "2026-12-18T18:29:00-03:00"
+      ],
+      "common_sessions_total": 1248,
+      "excluded_holdout_and_embargo_sessions": 67,
+      "quarantined_gap_sessions": [
+        "2024-09-27",
+        "2025-06-03",
+        "2025-08-21"
+      ],
+      "eligible_sessions_ex_holdout_ex_quarantine": 1178
+    },
+    "data_hygiene": {
+      "win_nulls": 0,
+      "wdo_nulls": 0,
+      "win_duplicates": 0,
+      "wdo_duplicates": 0,
+      "win_invalid_ohlc": 0,
+      "wdo_invalid_ohlc": 0,
+      "win_post_close_bars": [
+        {
+          "datetime_brt": "2026-12-18T18:31:00-03:00",
+          "kind": "post_close"
+        }
+      ],
+      "wdo_post_close_bars": []
+    },
+    "rollover_and_slippage_readiness_v31_sec51": {
+      "series_type": "adjusted_continuous",
+      "win_off_5pt_tick_grid_bars": 689854,
+      "win_off_5pt_tick_grid_pct": 99.5233,
+      "wdo_off_0_5pt_tick_grid_bars": 691365,
+      "wdo_off_0_5pt_tick_grid_pct": 98.7784,
+      "preserves_raw_price_and_rollover_factor_per_bar": false,
+      "ready_for_return_log_bps_screening_ex_holdout": true,
+      "ready_for_faithful_tick_slippage_simulation": false,
+      "required_for_sec51_compliance": "Para simulação fiel de tick, spread, slippage e valor nocional (Manifesto v3.1 Seção 5.1), é obrigatório obter contratos individuais datados (ex.: WING/J/M/Q/V/Z e WDOF..Z) ou série contínua auditada preservando preço bruto + fator de ajuste por barra + janela de bloqueio nos últimos 30 min do dia de vencimento."
+    },
+    "ticks_csv_external_audit": {
+      "file_name": "WIN$_202612031149_202612181831.csv",
+      "source_path": "C:\\Users\\msimc\\Desktop\\dados hist\\WIN$_202612031149_202612181831.csv",
+      "present_and_readable": true,
+      "bytes": 900456356,
+      "size_mib": 858.74,
+      "last_write_time_brt": "2026-12-19 07:32:55",
+      "sha256": "f60e21cabac0093e6df64af5fe936817c2fc1d34981b454b6933f76c47bd850b",
+      "format": "MT5 tab-separated tick export (<DATE>, <TIME>, <BID>, <ASK>, <LAST>, <VOLUME>, <FLAGS>)",
+      "sample_first_tick": "2026.12.03 11:49:33.749 | LAST=172745 (grade exata 5 pts) | VOL=4.0 | FLAGS=56",
+      "ingested_into_m1_parquet": false,
+      "holdout_overlap_warning": "A cobertura 2026-12-03..2026-12-18 intersecta a faixa selada expanded_m1_win (2026-11-24..2026-12-16). Vedado para descoberta/otimização de estratégias; usar apenas com governança formal de Holdout ou coletar janelas futuras fora de Holdout para calibração de microestrutura."
+    }
+  },
+  "hardware_readiness": {
+    "policy_target_hardware": "Windows 64-bit | Intel Celeron 6305 | 8 GB RAM",
+    "duckdb_memory_limit": "1GB",
+    "max_workers": 2,
+    "max_ram_gb_per_process": 2.5,
+    "this_audit_peak_rss_mb": 48.391,
+    "observed_cycles_71_76_peak_rss_mb": {
+      "cycle_71_csv_to_parquet": 391.71,
+      "cycle_72_explore_m1_regimes": 56.72,
+      "cycle_73_screen_cross_asset": 94.07,
+      "cycle_74_screen_win_momentum": 93.84,
+      "cycle_75_audit_outliers": 65.87,
+      "cycle_76_screen_win_orb": 60.99
+    },
+    "within_budget": true,
+    "hardware_ready": true
+  }
+}

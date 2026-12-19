@@ -2334,3 +2334,24 @@ Foram detectados e formalmente resolvidos **2 conflitos** entre `PLANO_ALPHA_PRU
   - Criado `engine/tests/test_screen_win_orb_vol_m5_ex_holdout.py` (`2 passed`: prova de invariância exata a mutações em Holdout e quarentena + descarte imediato + fail-closed em violação de travas).
   - Suíte segurança/manifesto/holdout/Ciclos 71–76 (`13` arquivos): **`47 passed`**.
   - **Estado final:** **`AGUARDAR`**, `orders_enabled = false`, `entry_permitted = false`, `fail_closed = true`, `WDO.costs_validated = false` (`BLOQUEADO`), `main` intocada.
+
+
+---
+
+## Ciclo 77 — Auditoria Somente-Leitura de Prontidão de Custos, Dados e Hardware (Manifesto v3.1 — sem nova hipótese)
+- **Data/Horário:** 2026-12-19 09:00 BRT
+- **Branch de desenvolvimento isolada:** `dev/quant-autonomo-v081` (`main` preservada intacta)
+- **Arquivos constitucionais, travas e Holdout:** 100% intactos (`config/params.yaml` SHA-256 `141df591...`, `governance/policies/holdout_policy.yaml` SHA-256 `8b4c9db2...`, `MANIFESTO_PRUMO_QUANT.md` SHA-256 `0e495319...`, `validation_thresholds.yaml` SHA-256 `8d93d078...`). Zero nova hipótese de estratégia.
+- **1. Auditoria de Custos e Divergências (`scripts/audit_costs_and_data_readiness.py`):**
+  - Especificações contratuais B3 (`WIN`: `R$ 0,20/pt`, tick `5 pts`; `WDO`: `R$ 10,00/pt`, tick `0,5 pt`) 100% aderentes ao Manifesto v3.1.
+  - **`WIN`:** validado apenas na corretora `inter` (`R$ 0,30/lado`, breakeven `1x = 13,0 pts`, `validated = true`); `rico` (`R$ 0,30`), `clear` (`R$ 0,30`), `btg` (`R$ 0,75`, `+150%`) e `xp` (`R$ 0,80`, `+166,7%`) permanecem `validated = false` (`fail_closed`).
+  - **`WDO`:** `validated = false` (`MANTER_BLOQUEADO`) em 100% das 5 corretoras (`inter`/`rico`/`clear` `R$ 1,15/lado`; `btg` `R$ 1,75`; `xp` `R$ 1,80`) e em `config/params.yaml`. Identificada divergência de **`+R$ 0,05/lado` (`+4,35%`)** entre `config/contract-specs.json` (`R$ 1,20/lado`) e `inter`/`rico`/`clear` (`R$ 1,15/lado`) em `config/broker-cost-profiles.json`, além de defasagem no snapshot legado `data/b3_cost_audit_20261211_seed42.json` (pré-`rico` e pré-v3.1).
+  - Checklist objetivo de 4 etapas documentado para destravar `WDO.costs_validated` (nota SINACOR real `>= 1` round-turn → atestado `SHA-256` via `scripts/audit_broker_note.py` → atualização coordenada de `broker-cost-profiles.json`/`contract-specs.json` + `audit_b3_costs.py` → aditivo constitucional formal para `config/params.yaml` e testes contratuais, mantendo `orders_enabled = false`).
+- **2. Prontidão de Dados M1, Ticks e Hardware (`data/prumo_costs_data_readiness_audit_seed42.json` e `docs/RELATORIO_PRONTIDAO_CUSTOS_E_DADOS_V31.md`):**
+  - Base M1 `data/parquet/m1/`: paridade 100% entre `manifest.json` e auditoria (`WIN$` `693.158` barras, `WDO$` `699.915` barras; `0` nulos/duplicatas/OHLC inválidos; `1.178` pregões elegíveis ex-Holdout e ex-quarentena; `1` barra pós-fechamento no `WIN$` em `2026-12-18 18:31 BRT`).
+  - Rolagem/slippage (Seção 5.1): **`99,5233%`** (`WIN$`) e **`98,7784%`** (`WDO$`) fora da grade de tick B3 (`series_type = adjusted_continuous` sem preço bruto/fator por barra) → pronta para triagem em retornos log/bps ex-Holdout, **não pronta** para simulação fiel de tick/slippage sobre preços retroativos brutos.
+  - Arquivo de ticks externo `WIN$_202612031149_202612181831.csv` (`900.456.356` B / `858,74 MiB`, SHA-256 `f60e21cabac0093e6df64af5fe936817c2fc1d34981b454b6933f76c47bd850b`, NÃO ingerido na base M1): íntegro, formato MT5 ticks em milissegundos na grade de `5 pts`, porém intersecta integralmente o Holdout `expanded_m1_win` (`2026-11-24..2026-12-16`) — vedado para descoberta/otimização.
+  - Hardware: DuckDB `memory_limit='1GB'`, `threads=2`, **RAM RSS pico desta auditoria: `48,39 MB`** (`<< 2.560 MB`).
+- **3. Testes Automatizados (`seed=42`, `PYTHONDONTWRITEBYTECODE=1`, `-p no:cacheprovider`):**
+  - Suíte segurança/manifesto/holdout/SINACOR/conversor/Ciclos 71–76 (`15` arquivos): **`52 passed`**.
+  - **Estado final:** **`AGUARDAR`**, `orders_enabled = false`, `entry_permitted = false`, `fail_closed = true`, `WDO.costs_validated = false` (`BLOQUEADO`), `main` intocada.
