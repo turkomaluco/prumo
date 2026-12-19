@@ -2212,3 +2212,33 @@ Foram detectados e formalmente resolvidos **2 conflitos** entre `PLANO_ALPHA_PRU
   - `engine/tests/test_mt5_m1_csv_parquet_converter.py`: **`3 passed`**.
   - Suíte direcionada segurança/manifesto/holdout/rolagem/parquet (`10` arquivos): **`52 passed`**.
   - **Estado final:** **`AGUARDAR`**, `orders_enabled = false`, `entry_permitted = false`, `fail_closed = true`, `WDO.costs_validated = false` (`BLOQUEADO`), `main` intocada.
+
+
+---
+
+## Ciclo 72 — Análise Exploratória Somente-Leitura de Regimes Intradiários e Correlação M1/M5/M15 (`WIN$` × `WDO$`, ex-Holdout)
+- **Data/Horário:** 2026-12-19 08:06 BRT
+- **Branch de desenvolvimento isolada:** `dev/quant-autonomo-v081` (`main` preservada intacta)
+- **Arquivos constitucionais, travas e Holdout:** 100% intactos (`MANIFESTO_PRUMO_QUANT.md`, `governance/policies/validation_thresholds.yaml`, `governance/policies/holdout_policy.yaml`, `config/params.yaml`, `config/original-parameters.json`). Zero alteração em `data/parquet/m1/`.
+- **Conflito Constitucional de Holdout Documentado e Resolvido (Protocolo `AGENTS.md`):**
+  - **Conflito:** a solicitação mencionou correlação "nos 1.248 pregões comuns" e simultaneamente determinou **"SEM tocar no holdout"**.
+  - **Regra Constitucional Prevalecente (`MANIFESTO_PRUMO_QUANT.md` v3.1 / `governance/policies/holdout_policy.yaml`):** proibição absoluta de leitura/análise sobre faixas seladas de Holdout (`2026-01-07..2026-03-13` e embargo/OOS `expanded_m1_win` `>= 2026-11-19`).
+  - **Resolução:** `scripts/explore_m1_regimes.py` carrega `holdout_guard.load_holdout_policy()` em runtime e exclui os **`67` pregões de Holdout/Embargo** diretamente na cláusula `WHERE` do DuckDB antes de qualquer métrica, analisando estritamente **`1.181` pregões comuns ex-Holdout** (`2021-12-20` → `2026-11-18`) com **`0` barras de Holdout tocadas** (comprovado por teste unitário de mutação extrema em `engine/tests/test_explore_m1_regimes.py`).
+- **1. Metodologia e Orçamento Computacional (`scripts/explore_m1_regimes.py`):**
+  - DuckDB somente leitura (`memory_limit='1GB'`, `threads=2`), **RAM RSS pico medida: `56,72 MB`** (`<< 2.560 MB`).
+  - Cálculos restritos a **retornos logarítmicos intradia `ln(close_t / close_{t-1})`** e **range percentual `(high - low) / open`** no mesmo pregão; nenhum preço retroativo bruto de `WIN$`/`WDO$` (`adjusted_continuous`) foi usado para tick, slippage ou simulação financeira.
+- **2. Principais Achados (`data/mt5_m1_exploratory_regimes_seed42.json` e `docs/RELATORIO_EXPLORATORIO_M1_WIN_WDO_2021_2026.md`):**
+  - **Perfil intradiário 30 min (`09:00–18:25` BRT):**
+    - `WIN$`: pico de volatilidade realizada e volume em **`10:30–11:00` BRT** (`34,12 bps`, range M1 `0,0998%`, `54.999` contratos/min = `10,36%` do volume diário), seguido de `10:00–10:30` (`32,69 bps`, `10,10%`) e `09:00–09:30` (`31,12 bps`, `7,24%`); vale em **`18:00–18:25`** (`13,52 bps`, `0,86%`).
+    - `WDO$`: pico em **`09:00–09:30` BRT** (`27,19 bps`, range M1 `0,0809%`, `9.770` contratos/min = `10,06%` do volume diário), seguido de `09:30–10:00` (`25,15 bps`, `9,75%`); vale em **`18:00–18:25`** (`10,21 bps`, `0,82%`).
+  - **Correlação `WIN$` × `WDO$` (retornos log, `1.181` pregões comuns ex-Holdout):**
+    - Global: **`M1 = -0,4623`** (`n=654.262`), **`M5 = -0,49565`** (`n=130.029`), **`M15 = -0,51599`** (`n=42.955`) — efeito Epps consistente (correlação inversa mais intensa em horizontes maiores).
+    - Estabilidade rolling (`60` pregões): **`100,0%` das janelas negativas** nos 3 timeframes (mediana `M1 = -0,4604`, `M5 = -0,4967`, `M15 = -0,5142`; faixa `M15` de `-0,6325` a `-0,3793`). Anual `2022–2026 ex-Holdout`: `M1` entre `-0,4238` e `-0,4888`; `M15` entre `-0,5003` e `-0,5800`.
+  - **Diagnóstico dos 3 pregões com sobreposição `< 95%` (todos em 2024–2025, fora do Holdout):**
+    - `2024-09-27` (`90,62%`, `WDO$`): ausência contínua de `53 min` no fechamento (`17:32–18:24` BRT).
+    - `2025-06-03` (`90,64%`, `WIN$`): lacuna matinal contínua de `52 min` (`09:04–09:55` BRT, retorno na lacuna `-0,1163%`).
+    - `2025-08-21` (`86,75%`, `WIN$`): lacuna crítica matinal de `69 min` (`09:17–10:25` BRT, retorno `+0,8832%`) + interrupções em `10:27–10:29` (`-0,9604%`) e `10:31–10:32` (`+0,5272%`) durante a janela de pico de volatilidade — exigindo quarentena fail-closed (`block_sessions_with_gaps=true`, zero interpolação sintética) em pesquisas cross-asset.
+- **3. Testes Automatizados (`seed=42`, `PYTHONDONTWRITEBYTECODE=1`, `-p no:cacheprovider`):**
+  - Criado `engine/tests/test_explore_m1_regimes.py` (`2 passed`: prova de invariância/zero vazamento de Holdout + fail-closed em violação de travas).
+  - Suíte segurança/manifesto/holdout/conversor/exploratório (`9` arquivos): **`47 passed`**.
+  - **Estado final:** **`AGUARDAR`**, `orders_enabled = false`, `entry_permitted = false`, `fail_closed = true`, `WDO.costs_validated = false` (`BLOQUEADO`), `main` intocada.
