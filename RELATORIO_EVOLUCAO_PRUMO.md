@@ -2290,3 +2290,26 @@ Foram detectados e formalmente resolvidos **2 conflitos** entre `PLANO_ALPHA_PRU
   - Criado `engine/tests/test_screen_win_momentum_ex_holdout.py` (`2 passed`: prova de invariância exata a mutações extremas em Holdout e quarentena + fail-closed em violação de travas).
   - Suíte segurança/manifesto/holdout/conversor/triagens (`11` arquivos): **`51 passed`**.
   - **Estado final:** **`AGUARDAR`**, `orders_enabled = false`, `entry_permitted = false`, `fail_closed = true`, `WDO.costs_validated = false` (`BLOQUEADO`), `main` intocada.
+
+
+---
+
+## Ciclo 75 — Auditoria de Sensibilidade sem Outliers em `SCR-WIN-MOM-M15-1000_1100-H1-v1` (ex-Holdout)
+- **Data/Horário:** 2026-12-19 08:36 BRT
+- **Branch de desenvolvimento isolada:** `dev/quant-autonomo-v081` (`main` preservada intacta)
+- **Arquivos constitucionais, travas e Holdout:** 100% intactos (`MANIFESTO_PRUMO_QUANT.md`, `governance/policies/validation_thresholds.yaml`, `governance/policies/holdout_policy.yaml`, `config/params.yaml`, `config/original-parameters.json`). Zero alteração em `data/parquet/m1/`.
+- **1. Escopo e Isolamento (`scripts/audit_win_mom_m15_outliers.py`):**
+  - DuckDB somente leitura (`memory_limit='1GB'`, `threads=2`), **RAM RSS pico: `65,87 MB`** (`<< 2.560 MB`).
+  - Excluídos **`67` pregões de Holdout/Embargo** (`2026-01-07..2026-03-13` e `>= 2026-11-19`) e **`3` pregões em quarentena** (`2024-09-27`, `2025-06-03`, `2025-08-21`) → **`1.178` pregões elegíveis**, `0` barras de Holdout e `0` de quarentena tocadas.
+  - Reproduzida com paridade exata a célula `SCR-WIN-MOM-M15-1000_1100-H1-v1` do Ciclo 74 (`n=625`, `10:00–11:00` BRT, M15, H1, `seed=42`, retornos log/bps sem preço retroativo bruto para tick/slippage).
+- **2. Resultados de Sensibilidade (`data/mt5_m1_win_mom_m15_outliers_audit_seed42.json` e `docs/RELATORIO_AUDITORIA_OUTLIERS_WIN_MOM_M15_EX_HOLDOUT.md`):**
+  - **`baseline_raw` (`n=625`):** bruto `+2,1764 bps`, líq. `1x = +0,6764 bps`, `+25% = +0,3014 bps`, `2x = -0,8236 bps`, `IC95% inf = -1,5697 bps`, `perm_net_p = 0,2924`, `3/5` anos líq.>0, **`Top-5 share = 154,80%`** (`>> 50%`) → **`REPROVADA_MANTER_AGUARDAR`**.
+  - **`remove_top5_outliers` (`n=620`):** bruto cai para `+1,1264 bps`, **líq. `1x` vira negativo (`-0,3736 bps`)**, `+25% = -0,7486 bps`, `2x = -1,8736 bps`, `IC95% inf = -2,4148 bps`, `perm_net_p = 0,6312`, `2/5` anos → **`REPROVADA_MANTER_AGUARDAR`**.
+  - **`winsor_p95` (`n=625`, `[p05, p95]`):** líq. `1x = +0,1040 bps`, **`+25% = -0,2710 bps`**, `2x = -1,3960 bps`, `IC95% inf = -1,8845 bps`, `perm_net_p = 0,4884`, `2/5` anos, **`Top-5 share = 352,53%`** → **`REPROVADA_MANTER_AGUARDAR`**.
+  - **`winsor_p99` (`n=625`, `[p01, p99]`):** líq. `1x = +0,3150 bps`, **`+25% = -0,0600 bps`**, `2x = -1,1850 bps`, `IC95% inf = -1,8148 bps`, `perm_net_p = 0,4053`, `3/5` anos, **`Top-5 share = 184,17%`** → **`REPROVADA_MANTER_AGUARDAR`**.
+  - **`winsor_mad_3sigma` (`n=625`, `mediana ± 3×1,4826×MAD`):** líq. `1x = +0,2401 bps`, **`+25% = -0,1349 bps`**, `2x = -1,2599 bps`, `IC95% inf = -1,8640 bps`, `perm_net_p = 0,4385`, `3/5` anos, **`Top-5 share = 234,84%`** → **`REPROVADA_MANTER_AGUARDAR`**.
+  - **Veredito Explícito (`FAMILIA_ENCERRADA_EM_AGUARDAR`):** **100% dos cenários reprovados** por concentração Top-5 (`>> 50%` ou PnL negativo), falha sob estresse `+25%` (em todos os cenários tratados) e `2x` (em todos os 5 cenários), `IC 95% inferior <= 0` e permutação líquida reprovada. A pequena expectativa líquida do baseline era puramente artefato de cauda dos 5 maiores outliers; família encerrada em **`FAMILIA_ENCERRADA_EM_AGUARDAR`** (sem promover ordens).
+- **3. Testes Automatizados (`seed=42`, `PYTHONDONTWRITEBYTECODE=1`, `-p no:cacheprovider`):**
+  - Criado `engine/tests/test_audit_win_mom_m15_outliers.py` (`2 passed`: prova de invariância exata a mutações em Holdout e quarentena + remoção Top-5/winsorização + fail-closed em violação de travas).
+  - Suíte segurança/manifesto/holdout/conversor/triagens (`12` arquivos): **`53 passed`**.
+  - **Estado final:** **`AGUARDAR`**, `orders_enabled = false`, `entry_permitted = false`, `fail_closed = true`, `WDO.costs_validated = false` (`BLOQUEADO`), `main` intocada.

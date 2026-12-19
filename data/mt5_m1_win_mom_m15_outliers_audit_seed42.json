@@ -1,0 +1,730 @@
+{
+  "schema_version": "prumo-win-mom-m15-outliers-audit-v1",
+  "generated_at_utc": "2026-12-19T11:34:57.940135+00:00",
+  "target_candidate_id": "SCR-WIN-MOM-M15-1000_1100-H1-v1",
+  "source_parquet_root": "C:\\Projetos\\prumo\\data\\parquet\\m1",
+  "governance": {
+    "manifesto_version": "v3.1",
+    "operational_decision": "AGUARDAR",
+    "final_audit_verdict": "REPROVADA_MANTER_AGUARDAR",
+    "entry_permitted": false,
+    "orders_enabled": false,
+    "fail_closed": true,
+    "prumo_seed": 42,
+    "pythonhashseed": 42,
+    "win_costs_validated": true,
+    "wdo_costs_validated": false,
+    "wdo_status": "BLOQUEADO",
+    "readonly_execution": true,
+    "holdout_touched": false,
+    "holdout_bars_used": 0,
+    "holdout_policy_applied": {
+      "policy_sha256": "8b4c9db21036f89f385cab12fa769e67ede634bd577ac2d8d15a4ea76bc287e7",
+      "boundary_sha256": "5e9289f792efd985cad461acf9e6bab1dda4f7711a906e81b58d5a7b562bb8be",
+      "boundary_signature_verified": true,
+      "default_sealed_holdout": [
+        [
+          "2026-01-07",
+          "2026-03-13"
+        ]
+      ],
+      "expanded_m1_win_embargo": [
+        "2026-11-19",
+        "2026-11-23"
+      ],
+      "expanded_m1_win_oos_holdout": [
+        "2026-11-24",
+        "2026-12-16"
+      ]
+    },
+    "quarantined_gap_sessions": [
+      "2024-09-27",
+      "2025-06-03",
+      "2025-08-21"
+    ],
+    "quarantined_bars_used": 0,
+    "top5_share_ceiling_pct_v31": 50.0,
+    "cost_assumptions_bps": {
+      "base_1x_bps": 1.5,
+      "stress_25pct_bps": 1.875,
+      "stress_2x_bps": 3.0
+    }
+  },
+  "coverage": {
+    "total_win_sessions_in_store": 1248,
+    "excluded_holdout_and_embargo_sessions": 67,
+    "quarantined_gap_sessions_excluded": 3,
+    "eligible_sessions_loaded_incl_warmup": 1178,
+    "eligible_date_range_brt": [
+      "2021-12-20",
+      "2026-11-18"
+    ]
+  },
+  "distribution_diagnostics": {
+    "n_trades_baseline": 625,
+    "median_gross_bps": 2.0065,
+    "mad_raw_gross_bps": 15.732,
+    "mad_sigma_gross_bps": 23.3242,
+    "p01_gross_bps": -60.014,
+    "p05_gross_bps": -44.8511,
+    "p95_gross_bps": 47.3286,
+    "p99_gross_bps": 74.0252,
+    "top5_positive_trades": [
+      {
+        "session_date": "2025-04-07",
+        "bar_start_brt": "10:45",
+        "direction": "LONG",
+        "z_score": 3.9945,
+        "gross_bps": 212.8142,
+        "net_1x_bps": 211.3142
+      },
+      {
+        "session_date": "2022-10-31",
+        "bar_start_brt": "10:15",
+        "direction": "LONG",
+        "z_score": 1.9332,
+        "gross_bps": 132.1471,
+        "net_1x_bps": 130.6471
+      },
+      {
+        "session_date": "2022-10-31",
+        "bar_start_brt": "10:30",
+        "direction": "LONG",
+        "z_score": 4.5262,
+        "gross_bps": 131.276,
+        "net_1x_bps": 129.776
+      },
+      {
+        "session_date": "2022-12-12",
+        "bar_start_brt": "10:30",
+        "direction": "SHORT",
+        "z_score": -2.5967,
+        "gross_bps": 105.6784,
+        "net_1x_bps": 104.1784
+      },
+      {
+        "session_date": "2022-12-02",
+        "bar_start_brt": "10:45",
+        "direction": "LONG",
+        "z_score": 2.4789,
+        "gross_bps": 79.967,
+        "net_1x_bps": 78.467
+      }
+    ],
+    "bottom5_negative_trades": [
+      {
+        "session_date": "2025-04-07",
+        "bar_start_brt": "10:30",
+        "direction": "SHORT",
+        "z_score": -2.9474,
+        "gross_bps": -85.1635,
+        "net_1x_bps": -86.6635
+      },
+      {
+        "session_date": "2022-12-02",
+        "bar_start_brt": "10:30",
+        "direction": "SHORT",
+        "z_score": -3.0594,
+        "gross_bps": -84.2423,
+        "net_1x_bps": -85.7423
+      },
+      {
+        "session_date": "2022-03-10",
+        "bar_start_brt": "10:00",
+        "direction": "LONG",
+        "z_score": 2.7131,
+        "gross_bps": -70.1617,
+        "net_1x_bps": -71.6617
+      },
+      {
+        "session_date": "2026-10-05",
+        "bar_start_brt": "10:45",
+        "direction": "SHORT",
+        "z_score": -1.5349,
+        "gross_bps": -62.6431,
+        "net_1x_bps": -64.1431
+      },
+      {
+        "session_date": "2023-03-15",
+        "bar_start_brt": "10:30",
+        "direction": "LONG",
+        "z_score": 1.9722,
+        "gross_bps": -62.0802,
+        "net_1x_bps": -63.5802
+      }
+    ]
+  },
+  "scenarios": [
+    {
+      "scenario_id": "baseline_raw",
+      "description": "Série original de SCR-WIN-MOM-M15-1000_1100-H1-v1 (paridade exata com Ciclo 74)",
+      "n_signals": 625,
+      "removed_count": 0,
+      "clipped_count": 0,
+      "clamp_bounds_gross_bps": null,
+      "gross_mean_bps": 2.1764,
+      "gross_total_bps": 1360.23,
+      "net_1x_mean_bps": 0.6764,
+      "net_1x_total_bps": 422.73,
+      "net_stress25_mean_bps": 0.3014,
+      "net_stress2x_mean_bps": -0.8236,
+      "gross_hit_rate_pct": 52.0,
+      "net_1x_hit_rate_pct": 50.72,
+      "net_1x_profit_factor": 1.0675,
+      "net_1x_sharpe_per_trade": 0.02393,
+      "top5_net_1x_sum_bps": 654.38,
+      "top5_net_1x_share_pct": 154.8,
+      "passes_top5_le_50pct": false,
+      "bootstrap_ci95_net_1x": {
+        "mean": 0.67636,
+        "ci95_low": -1.569681,
+        "ci95_high": 3.008901,
+        "p_value_le_zero": 0.2675,
+        "positive_ci95": false,
+        "n": 625,
+        "seed": 42
+      },
+      "permutation_gross": {
+        "method": "temporal_block_permutation",
+        "block_size": 5,
+        "n_blocks": 125,
+        "observed_mean": 2.17636,
+        "observed_sharpe": 0.077007,
+        "p_value": 0.0332,
+        "null_mean_sharpe": 0.001019,
+        "null_p95_sharpe": 0.070483,
+        "n_permutations": 300,
+        "passed": true,
+        "seed": 42,
+        "orders_enabled": false
+      },
+      "permutation_net_1x": {
+        "method": "temporal_block_permutation",
+        "block_size": 5,
+        "n_blocks": 125,
+        "observed_mean": 0.67636,
+        "observed_sharpe": 0.023932,
+        "p_value": 0.2924,
+        "null_mean_sharpe": 0.001064,
+        "null_p95_sharpe": 0.069573,
+        "n_permutations": 300,
+        "passed": false,
+        "seed": 42,
+        "orders_enabled": false
+      },
+      "annual_stability": {
+        "years_evaluated": 5,
+        "positive_gross_years": 4,
+        "positive_net_1x_years": 3,
+        "by_year": {
+          "2022": {
+            "n_signals": 127,
+            "gross_mean_bps": 3.0049,
+            "net_1x_mean_bps": 1.5049,
+            "net_stress25_mean_bps": 1.1299,
+            "net_stress2x_mean_bps": 0.0049
+          },
+          "2023": {
+            "n_signals": 116,
+            "gross_mean_bps": 1.777,
+            "net_1x_mean_bps": 0.277,
+            "net_stress25_mean_bps": -0.098,
+            "net_stress2x_mean_bps": -1.223
+          },
+          "2024": {
+            "n_signals": 137,
+            "gross_mean_bps": 0.9013,
+            "net_1x_mean_bps": -0.5987,
+            "net_stress25_mean_bps": -0.9737,
+            "net_stress2x_mean_bps": -2.0987
+          },
+          "2025": {
+            "n_signals": 144,
+            "gross_mean_bps": 4.9402,
+            "net_1x_mean_bps": 3.4402,
+            "net_stress25_mean_bps": 3.0652,
+            "net_stress2x_mean_bps": 1.9402
+          },
+          "2026": {
+            "n_signals": 101,
+            "gross_mean_bps": -0.6177,
+            "net_1x_mean_bps": -2.1177,
+            "net_stress25_mean_bps": -2.4927,
+            "net_stress2x_mean_bps": -3.6177
+          }
+        }
+      },
+      "verdict": "REPROVADA_MANTER_AGUARDAR",
+      "operational_decision": "AGUARDAR",
+      "entry_permitted": false,
+      "orders_enabled": false,
+      "blockers": [
+        "expectativa sob estresse 2x <= 0 (-0.8236 bps)",
+        "IC 95% inferior liquido (1x) <= 0 (-1.569681 bps)",
+        "permutacao por blocos liquida (1x) reprovada (p=0.2924)",
+        "concentracao Top-5 (154.80%) excede teto v3.1 (<= 50%)"
+      ]
+    },
+    {
+      "scenario_id": "remove_top5_outliers",
+      "description": "Remoção exata dos 5 maiores trades positivos (teste de concentração Top-5)",
+      "n_signals": 620,
+      "removed_count": 5,
+      "clipped_count": 0,
+      "clamp_bounds_gross_bps": null,
+      "gross_mean_bps": 1.1264,
+      "gross_total_bps": 698.34,
+      "net_1x_mean_bps": -0.3736,
+      "net_1x_total_bps": -231.66,
+      "net_stress25_mean_bps": -0.7486,
+      "net_stress2x_mean_bps": -1.8736,
+      "gross_hit_rate_pct": 51.61,
+      "net_1x_hit_rate_pct": 50.32,
+      "net_1x_profit_factor": 0.963,
+      "net_1x_sharpe_per_trade": -0.01464,
+      "top5_net_1x_sum_bps": 347.13,
+      "top5_net_1x_share_pct": null,
+      "passes_top5_le_50pct": false,
+      "bootstrap_ci95_net_1x": {
+        "mean": -0.373641,
+        "ci95_low": -2.414778,
+        "ci95_high": 1.533876,
+        "p_value_le_zero": 0.6128,
+        "positive_ci95": false,
+        "n": 620,
+        "seed": 42
+      },
+      "permutation_gross": {
+        "method": "temporal_block_permutation",
+        "block_size": 5,
+        "n_blocks": 124,
+        "observed_mean": 1.126359,
+        "observed_sharpe": 0.044142,
+        "p_value": 0.1495,
+        "null_mean_sharpe": -0.000886,
+        "null_p95_sharpe": 0.068988,
+        "n_permutations": 300,
+        "passed": false,
+        "seed": 42,
+        "orders_enabled": false
+      },
+      "permutation_net_1x": {
+        "method": "temporal_block_permutation",
+        "block_size": 5,
+        "n_blocks": 124,
+        "observed_mean": -0.373641,
+        "observed_sharpe": -0.014643,
+        "p_value": 0.6312,
+        "null_mean_sharpe": -0.00087,
+        "null_p95_sharpe": 0.070664,
+        "n_permutations": 300,
+        "passed": false,
+        "seed": 42,
+        "orders_enabled": false
+      },
+      "annual_stability": {
+        "years_evaluated": 5,
+        "positive_gross_years": 3,
+        "positive_net_1x_years": 2,
+        "by_year": {
+          "2022": {
+            "n_signals": 123,
+            "gross_mean_bps": -0.5484,
+            "net_1x_mean_bps": -2.0484,
+            "net_stress25_mean_bps": -2.4234,
+            "net_stress2x_mean_bps": -3.5484
+          },
+          "2023": {
+            "n_signals": 116,
+            "gross_mean_bps": 1.777,
+            "net_1x_mean_bps": 0.277,
+            "net_stress25_mean_bps": -0.098,
+            "net_stress2x_mean_bps": -1.223
+          },
+          "2024": {
+            "n_signals": 137,
+            "gross_mean_bps": 0.9013,
+            "net_1x_mean_bps": -0.5987,
+            "net_stress25_mean_bps": -0.9737,
+            "net_stress2x_mean_bps": -2.0987
+          },
+          "2025": {
+            "n_signals": 143,
+            "gross_mean_bps": 3.4865,
+            "net_1x_mean_bps": 1.9865,
+            "net_stress25_mean_bps": 1.6115,
+            "net_stress2x_mean_bps": 0.4865
+          },
+          "2026": {
+            "n_signals": 101,
+            "gross_mean_bps": -0.6177,
+            "net_1x_mean_bps": -2.1177,
+            "net_stress25_mean_bps": -2.4927,
+            "net_stress2x_mean_bps": -3.6177
+          }
+        }
+      },
+      "verdict": "REPROVADA_MANTER_AGUARDAR",
+      "operational_decision": "AGUARDAR",
+      "entry_permitted": false,
+      "orders_enabled": false,
+      "blockers": [
+        "expectativa liquida 1x <= 0 (-0.3736 bps)",
+        "expectativa sob estresse +25% <= 0 (-0.7486 bps)",
+        "expectativa sob estresse 2x <= 0 (-1.8736 bps)",
+        "IC 95% inferior liquido (1x) <= 0 (-2.414778 bps)",
+        "permutacao por blocos liquida (1x) reprovada (p=0.6312)",
+        "Top-5 share invalido (PnL liquido total <= 0)"
+      ]
+    },
+    {
+      "scenario_id": "winsor_p95",
+      "description": "Winsorização simétrica nos percentis p05 / p95 dos retornos brutos (bps)",
+      "n_signals": 625,
+      "removed_count": 0,
+      "clipped_count": 64,
+      "clamp_bounds_gross_bps": [
+        -44.8511,
+        47.3286
+      ],
+      "gross_mean_bps": 1.604,
+      "gross_total_bps": 1002.5,
+      "net_1x_mean_bps": 0.104,
+      "net_1x_total_bps": 65.0,
+      "net_stress25_mean_bps": -0.271,
+      "net_stress2x_mean_bps": -1.396,
+      "gross_hit_rate_pct": 52.0,
+      "net_1x_hit_rate_pct": 50.72,
+      "net_1x_profit_factor": 1.0109,
+      "net_1x_sharpe_per_trade": 0.00439,
+      "top5_net_1x_sum_bps": 229.14,
+      "top5_net_1x_share_pct": 352.53,
+      "passes_top5_le_50pct": false,
+      "bootstrap_ci95_net_1x": {
+        "mean": 0.104,
+        "ci95_low": -1.88453,
+        "ci95_high": 2.179916,
+        "p_value_le_zero": 0.4631,
+        "positive_ci95": false,
+        "n": 625,
+        "seed": 42
+      },
+      "permutation_gross": {
+        "method": "temporal_block_permutation",
+        "block_size": 5,
+        "n_blocks": 125,
+        "observed_mean": 1.604,
+        "observed_sharpe": 0.067637,
+        "p_value": 0.0631,
+        "null_mean_sharpe": 0.001283,
+        "null_p95_sharpe": 0.075039,
+        "n_permutations": 300,
+        "passed": false,
+        "seed": 42,
+        "orders_enabled": false
+      },
+      "permutation_net_1x": {
+        "method": "temporal_block_permutation",
+        "block_size": 5,
+        "n_blocks": 125,
+        "observed_mean": 0.104,
+        "observed_sharpe": 0.004385,
+        "p_value": 0.4884,
+        "null_mean_sharpe": 0.001336,
+        "null_p95_sharpe": 0.072442,
+        "n_permutations": 300,
+        "passed": false,
+        "seed": 42,
+        "orders_enabled": false
+      },
+      "annual_stability": {
+        "years_evaluated": 5,
+        "positive_gross_years": 4,
+        "positive_net_1x_years": 2,
+        "by_year": {
+          "2022": {
+            "n_signals": 127,
+            "gross_mean_bps": 1.3942,
+            "net_1x_mean_bps": -0.1058,
+            "net_stress25_mean_bps": -0.4808,
+            "net_stress2x_mean_bps": -1.6058
+          },
+          "2023": {
+            "n_signals": 116,
+            "gross_mean_bps": 2.1143,
+            "net_1x_mean_bps": 0.6143,
+            "net_stress25_mean_bps": 0.2393,
+            "net_stress2x_mean_bps": -0.8857
+          },
+          "2024": {
+            "n_signals": 137,
+            "gross_mean_bps": 0.8245,
+            "net_1x_mean_bps": -0.6755,
+            "net_stress25_mean_bps": -1.0505,
+            "net_stress2x_mean_bps": -2.1755
+          },
+          "2025": {
+            "n_signals": 144,
+            "gross_mean_bps": 3.8351,
+            "net_1x_mean_bps": 2.3351,
+            "net_stress25_mean_bps": 1.9601,
+            "net_stress2x_mean_bps": 0.8351
+          },
+          "2026": {
+            "n_signals": 101,
+            "gross_mean_bps": -0.8421,
+            "net_1x_mean_bps": -2.3421,
+            "net_stress25_mean_bps": -2.7171,
+            "net_stress2x_mean_bps": -3.8421
+          }
+        }
+      },
+      "verdict": "REPROVADA_MANTER_AGUARDAR",
+      "operational_decision": "AGUARDAR",
+      "entry_permitted": false,
+      "orders_enabled": false,
+      "blockers": [
+        "expectativa sob estresse +25% <= 0 (-0.2710 bps)",
+        "expectativa sob estresse 2x <= 0 (-1.3960 bps)",
+        "IC 95% inferior liquido (1x) <= 0 (-1.88453 bps)",
+        "permutacao por blocos liquida (1x) reprovada (p=0.4884)",
+        "concentracao Top-5 (352.53%) excede teto v3.1 (<= 50%)"
+      ]
+    },
+    {
+      "scenario_id": "winsor_p99",
+      "description": "Winsorização simétrica nos percentis p01 / p99 dos retornos brutos (bps)",
+      "n_signals": 625,
+      "removed_count": 0,
+      "clipped_count": 14,
+      "clamp_bounds_gross_bps": [
+        -60.014,
+        74.0252
+      ],
+      "gross_mean_bps": 1.815,
+      "gross_total_bps": 1134.4,
+      "net_1x_mean_bps": 0.315,
+      "net_1x_total_bps": 196.9,
+      "net_stress25_mean_bps": -0.06,
+      "net_stress2x_mean_bps": -1.185,
+      "gross_hit_rate_pct": 52.0,
+      "net_1x_hit_rate_pct": 50.72,
+      "net_1x_profit_factor": 1.0318,
+      "net_1x_sharpe_per_trade": 0.01215,
+      "top5_net_1x_sum_bps": 362.63,
+      "top5_net_1x_share_pct": 184.17,
+      "passes_top5_le_50pct": false,
+      "bootstrap_ci95_net_1x": {
+        "mean": 0.315036,
+        "ci95_low": -1.814839,
+        "ci95_high": 2.478667,
+        "p_value_le_zero": 0.3633,
+        "positive_ci95": false,
+        "n": 625,
+        "seed": 42
+      },
+      "permutation_gross": {
+        "method": "temporal_block_permutation",
+        "block_size": 5,
+        "n_blocks": 125,
+        "observed_mean": 1.815036,
+        "observed_sharpe": 0.069976,
+        "p_value": 0.0631,
+        "null_mean_sharpe": 0.001302,
+        "null_p95_sharpe": 0.075065,
+        "n_permutations": 300,
+        "passed": false,
+        "seed": 42,
+        "orders_enabled": false
+      },
+      "permutation_net_1x": {
+        "method": "temporal_block_permutation",
+        "block_size": 5,
+        "n_blocks": 125,
+        "observed_mean": 0.315036,
+        "observed_sharpe": 0.012146,
+        "p_value": 0.4053,
+        "null_mean_sharpe": 0.00135,
+        "null_p95_sharpe": 0.073806,
+        "n_permutations": 300,
+        "passed": false,
+        "seed": 42,
+        "orders_enabled": false
+      },
+      "annual_stability": {
+        "years_evaluated": 5,
+        "positive_gross_years": 4,
+        "positive_net_1x_years": 3,
+        "by_year": {
+          "2022": {
+            "n_signals": 127,
+            "gross_mean_bps": 2.0839,
+            "net_1x_mean_bps": 0.5839,
+            "net_stress25_mean_bps": 0.2089,
+            "net_stress2x_mean_bps": -0.9161
+          },
+          "2023": {
+            "n_signals": 116,
+            "gross_mean_bps": 1.7982,
+            "net_1x_mean_bps": 0.2982,
+            "net_stress25_mean_bps": -0.0768,
+            "net_stress2x_mean_bps": -1.2018
+          },
+          "2024": {
+            "n_signals": 137,
+            "gross_mean_bps": 0.9013,
+            "net_1x_mean_bps": -0.5987,
+            "net_stress25_mean_bps": -0.9737,
+            "net_stress2x_mean_bps": -2.0987
+          },
+          "2025": {
+            "n_signals": 144,
+            "gross_mean_bps": 4.151,
+            "net_1x_mean_bps": 2.651,
+            "net_stress25_mean_bps": 2.276,
+            "net_stress2x_mean_bps": 1.151
+          },
+          "2026": {
+            "n_signals": 101,
+            "gross_mean_bps": -0.5948,
+            "net_1x_mean_bps": -2.0948,
+            "net_stress25_mean_bps": -2.4698,
+            "net_stress2x_mean_bps": -3.5948
+          }
+        }
+      },
+      "verdict": "REPROVADA_MANTER_AGUARDAR",
+      "operational_decision": "AGUARDAR",
+      "entry_permitted": false,
+      "orders_enabled": false,
+      "blockers": [
+        "expectativa sob estresse +25% <= 0 (-0.0600 bps)",
+        "expectativa sob estresse 2x <= 0 (-1.1850 bps)",
+        "IC 95% inferior liquido (1x) <= 0 (-1.814839 bps)",
+        "permutacao por blocos liquida (1x) reprovada (p=0.4053)",
+        "concentracao Top-5 (184.17%) excede teto v3.1 (<= 50%)"
+      ]
+    },
+    {
+      "scenario_id": "winsor_mad_3sigma",
+      "description": "Winsorização robusta simétrica em mediana ± 3,0 × (1,4826 × MAD)",
+      "n_signals": 625,
+      "removed_count": 0,
+      "clipped_count": 11,
+      "clamp_bounds_gross_bps": [
+        -67.9661,
+        71.9791
+      ],
+      "gross_mean_bps": 1.7401,
+      "gross_total_bps": 1087.56,
+      "net_1x_mean_bps": 0.2401,
+      "net_1x_total_bps": 150.06,
+      "net_stress25_mean_bps": -0.1349,
+      "net_stress2x_mean_bps": -1.2599,
+      "gross_hit_rate_pct": 52.0,
+      "net_1x_hit_rate_pct": 50.72,
+      "net_1x_profit_factor": 1.0241,
+      "net_1x_sharpe_per_trade": 0.00924,
+      "top5_net_1x_sum_bps": 352.4,
+      "top5_net_1x_share_pct": 234.84,
+      "passes_top5_le_50pct": false,
+      "bootstrap_ci95_net_1x": {
+        "mean": 0.240095,
+        "ci95_low": -1.864008,
+        "ci95_high": 2.390969,
+        "p_value_le_zero": 0.4032,
+        "positive_ci95": false,
+        "n": 625,
+        "seed": 42
+      },
+      "permutation_gross": {
+        "method": "temporal_block_permutation",
+        "block_size": 5,
+        "n_blocks": 125,
+        "observed_mean": 1.740095,
+        "observed_sharpe": 0.066953,
+        "p_value": 0.0631,
+        "null_mean_sharpe": 0.001354,
+        "null_p95_sharpe": 0.074975,
+        "n_permutations": 300,
+        "passed": false,
+        "seed": 42,
+        "orders_enabled": false
+      },
+      "permutation_net_1x": {
+        "method": "temporal_block_permutation",
+        "block_size": 5,
+        "n_blocks": 125,
+        "observed_mean": 0.240095,
+        "observed_sharpe": 0.009238,
+        "p_value": 0.4385,
+        "null_mean_sharpe": 0.001402,
+        "null_p95_sharpe": 0.073178,
+        "n_permutations": 300,
+        "passed": false,
+        "seed": 42,
+        "orders_enabled": false
+      },
+      "annual_stability": {
+        "years_evaluated": 5,
+        "positive_gross_years": 4,
+        "positive_net_1x_years": 3,
+        "by_year": {
+          "2022": {
+            "n_signals": 127,
+            "gross_mean_bps": 1.8649,
+            "net_1x_mean_bps": 0.3649,
+            "net_stress25_mean_bps": -0.0101,
+            "net_stress2x_mean_bps": -1.1351
+          },
+          "2023": {
+            "n_signals": 116,
+            "gross_mean_bps": 1.777,
+            "net_1x_mean_bps": 0.277,
+            "net_stress25_mean_bps": -0.098,
+            "net_stress2x_mean_bps": -1.223
+          },
+          "2024": {
+            "n_signals": 137,
+            "gross_mean_bps": 0.9013,
+            "net_1x_mean_bps": -0.5987,
+            "net_stress25_mean_bps": -0.9737,
+            "net_stress2x_mean_bps": -2.0987
+          },
+          "2025": {
+            "n_signals": 144,
+            "gross_mean_bps": 4.0685,
+            "net_1x_mean_bps": 2.5685,
+            "net_stress25_mean_bps": 2.1935,
+            "net_stress2x_mean_bps": 1.0685
+          },
+          "2026": {
+            "n_signals": 101,
+            "gross_mean_bps": -0.6411,
+            "net_1x_mean_bps": -2.1411,
+            "net_stress25_mean_bps": -2.5161,
+            "net_stress2x_mean_bps": -3.6411
+          }
+        }
+      },
+      "verdict": "REPROVADA_MANTER_AGUARDAR",
+      "operational_decision": "AGUARDAR",
+      "entry_permitted": false,
+      "orders_enabled": false,
+      "blockers": [
+        "expectativa sob estresse +25% <= 0 (-0.1349 bps)",
+        "expectativa sob estresse 2x <= 0 (-1.2599 bps)",
+        "IC 95% inferior liquido (1x) <= 0 (-1.864008 bps)",
+        "permutacao por blocos liquida (1x) reprovada (p=0.4385)",
+        "concentracao Top-5 (234.84%) excede teto v3.1 (<= 50%)"
+      ]
+    }
+  ],
+  "hardware": {
+    "duckdb_memory_limit": "1GB",
+    "duckdb_threads": 2,
+    "peak_rss_mb": 65.871,
+    "budget_limit_mb": 2560.0,
+    "within_budget": true
+  }
+}
