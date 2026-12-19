@@ -152,20 +152,43 @@ def test_batch_research_wdo_fail_closed_and_overlap_flag(tmp_path: Path, monkeyp
         })
         px = c
 
+    # WDO (costs_validated=False) falha fechado explicitamente com require_validated_costs=True
+    with pytest.raises(ValueError, match="nao validado"):
+        batch_research.run_research_cycle(
+            bars=bars,
+            symbol="WDO",
+            window_bars=300,
+            step_bars=150,
+            max_windows=2,
+            use_ai_audit=False,
+        )
+
+    # Corretora não validada (ex.: rico sem nota SINACOR) também falha fechado mesmo no WIN
+    with pytest.raises(ValueError, match="nao validado"):
+        batch_research.run_research_cycle(
+            bars=bars,
+            symbol="WIN",
+            broker_id="rico",
+            window_bars=300,
+            step_bars=150,
+            max_windows=2,
+            use_ai_audit=False,
+        )
+
+    # WIN com custos validados (inter) executa e preserva sinalização de sobreposição e travas
     report = batch_research.run_research_cycle(
         bars=bars,
-        symbol="WDO",
+        symbol="WIN",
+        broker_id="inter",
         window_bars=300,
         step_bars=150,
         max_windows=2,
         use_ai_audit=False,
     )
-    assert report["costs_validated"] is False
+    assert report["costs_validated"] is True
     assert report["overlapping_windows"] is True
+    assert report["decision"] == "AGUARDAR"
     assert report["orders_enabled"] is False
-    if report["validation"] is not None:
-        assert report["validation"]["approved"] is False
-        assert any("WDO" in b for b in report["validation"]["blockers"])
 
     with pytest.raises(ValueError, match="não suportado"):
         batch_research.run_research_cycle(bars=bars, symbol="PETR4")

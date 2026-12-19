@@ -17,7 +17,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from . import holdout_guard, research_ledger
+from . import broker_costs, holdout_guard, research_ledger
 from .ai import ai_status, run_read_only_review
 from .execution_model import load_contract_specs, run_unified_backtest
 from .forward_journal import backup_database
@@ -162,14 +162,32 @@ def run_research_cycle(
     holdout_audit_reason: str | None = None,
     holdout_policy_path: Path | None = None,
     holdout_audit_log_path: Path | None = None,
+    broker_id: str | None = None,
 ) -> dict[str, Any]:
     """Executa ciclo de pesquisa por janelas deslizantes com calibração sem vazamento,
     consolidação global de N/Sharpes para o DSR e guarda formal de Holdout/Embargo."""
-    specs = load_contract_specs(config_dir)
+    eff_cfg_dir = config_dir if config_dir is not None else (Path(__file__).resolve().parents[2] / "config")
+    specs = load_contract_specs(eff_cfg_dir)
     sym_key = symbol.upper()
     if sym_key not in specs:
         raise ValueError(f"Contrato não suportado: {symbol}")
     spec = specs[sym_key]
+
+    eff_fee = float(spec.per_contract_fee)
+    eff_margin = float(spec.margin_per_contract)
+    eff_validated = bool(spec.validated)
+    if broker_id is not None:
+        brk_cost = broker_costs.resolve_broker_costs(eff_cfg_dir, symbol=sym_key, broker_id=broker_id)
+        eff_fee = float(brk_cost["per_contract_fee"])
+        eff_margin = float(brk_cost["margin_per_contract"])
+        eff_validated = bool(spec.validated) and bool(brk_cost["validated"])
+
+    if not eff_validated:
+        broker_note = f" / broker={broker_id}" if broker_id else ""
+        raise ValueError(
+            f"Perfil de custos nao validado para {spec.symbol}{broker_note} "
+            "(fail-closed: require_validated_costs=True)"
+        )
 
     # Trava técnica de Holdout e Embargo antes de processar qualquer barra
     bar_days = sorted({
@@ -243,11 +261,14 @@ def run_research_cycle(
                     signals=signals,
                     symbol=spec.symbol,
                     spec_overrides={
-                        "per_contract_fee": spec.per_contract_fee,
-                        "margin_per_contract": spec.margin_per_contract,
-                        "validated": spec.validated,
+                        "per_contract_fee": eff_fee,
+                        "margin_per_contract": eff_margin,
+                        "validated": eff_validated,
                     },
                     units=1,
+                    require_validated_costs=True,
+                    broker_id=broker_id,
+                    config_dir=eff_cfg_dir,
                 )
                 candidate_returns[cand_name].extend(bt["returns"])
                 if cand_idx == 0:
@@ -283,7 +304,7 @@ def run_research_cycle(
         if len(all_returns) >= 10:
             neighbor_nets = [sum(candidate_returns[name]) for name, _, _ in BASELINE_CANDIDATE_GRID]
             # Avalia estresse conservador de +25% sobre o custo médio observado para alimentar a suíte v3.1
-            est_cost_drag = (float(spec.per_contract_fee) * 2.0 + float(spec.tick_size) * float(spec.point_value)) / 10_000.0
+            est_cost_drag = (float(eff_fee) * 2.0 + float(spec.tick_size) * float(spec.point_value)) / 10_000.0
             stressed_returns_sum = sum(r - 0.25 * est_cost_drag for r in all_returns[-2000:])
             validation_report = full_validation_suite(
                 all_returns[-2000:],
@@ -295,7 +316,7 @@ def run_research_cycle(
                 cost_stress_25pct_profitable=bool(stressed_returns_sum > 0.0),
                 family_iteration_budget=family_budget,
             )
-            if not spec.validated:
+            if not eff_validated:
                 validation_report["approved"] = False
                 blocker = f"Custos específicos do contrato {spec.symbol} não validados (fail-closed)"
                 if blocker not in validation_report["blockers"]:
@@ -305,7 +326,7 @@ def run_research_cycle(
         if use_ai_audit and ai_status()["enabled"] and validation_report is not None:
             ai_review = run_read_only_review({
                 "symbol": spec.symbol,
-                "costs_validated": spec.validated,
+                "costs_validated": eff_validated,
                 "completed_windows": completed,
                 "effective_trials": effective_trials,
                 "validation": validation_report,
@@ -315,7 +336,7 @@ def run_research_cycle(
         overlapping_windows = step_bars < window_bars
         report = {
             "symbol": spec.symbol,
-            "costs_validated": spec.validated,
+            "costs_validated": eff_validated,
             "completed_windows_total": completed,
             "windows_processed_now": processed_now,
             "effective_trials": effective_trials,

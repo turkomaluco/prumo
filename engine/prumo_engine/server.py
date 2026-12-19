@@ -608,16 +608,24 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(200, result)
             elif path == "/api/v1/backtest/run":
                 enforce_memory_budget(context="http:/api/v1/backtest/run")
+                raw_spec = dict(raw["contract_spec"]) if isinstance(raw.get("contract_spec"), dict) else None
+                if raw_spec is not None:
+                    # Nunca permite que cliente HTTP falsifique `validated=True` sobre ativo/corretora não auditada
+                    raw_spec.pop("validated", None)
+                brk_id = raw.get("broker_id") or raw.get("broker")
                 with WORKLOAD_GUARD.acquire("heavy_research"):
                     result = run_unified_backtest(
                         bars=raw.get("bars", []),
                         signals=raw.get("signals", []),
                         symbol=raw.get("symbol", "WIN"),
-                        spec_overrides=raw.get("contract_spec"),
+                        spec_overrides=raw_spec,
                         units=raw.get("units", 1),
                         spread_ticks=raw.get("spread_ticks", 1.0),
                         max_hold_bars=raw.get("max_hold_bars", 20),
                         initial_capital=raw.get("initial_capital", 10_000.0),
+                        require_validated_costs=True,
+                        broker_id=str(brk_id).strip() if brk_id else None,
+                        config_dir=CONFIG_DIR,
                     )
                 enforce_memory_budget(context="http:/api/v1/backtest/run:done")
                 self._send(200, result)
@@ -810,6 +818,7 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(201, result)
             elif path == "/api/v1/research/cycle":
                 enforce_memory_budget(context="http:/api/v1/research/cycle")
+                brk_id = raw.get("broker_id") or raw.get("broker")
                 with WORKLOAD_GUARD.acquire("heavy_research"):
                     result = run_research_cycle(
                         bars=raw.get("bars") or [],
@@ -819,6 +828,7 @@ class Handler(BaseHTTPRequestHandler):
                         step_bars=int(raw.get("step_bars", 250)),
                         max_windows=int(raw.get("max_windows", 5)),
                         use_ai_audit=bool(raw.get("use_ai_audit", False)),
+                        broker_id=str(brk_id).strip() if brk_id else None,
                     )
                 enforce_memory_budget(context="http:/api/v1/research/cycle:done")
                 self._send(200, result)

@@ -92,6 +92,7 @@ def test_feed_status_and_research_cycle_via_http(tmp_path, monkeypatch) -> None:
             assert out_win["orders_enabled"] is False
             assert out_win["windows_processed_now"] == 2
 
+        # WDO (costs_validated=False) bloqueado fail-closed via require_validated_costs=True (HTTP 400)
         wdo_payload = json.dumps({
             "symbol": "WDO",
             "bars": _make_bars(80, base_price=5500.0, step_pts=3.0),
@@ -106,13 +107,73 @@ def test_feed_status_and_research_cycle_via_http(tmp_path, monkeypatch) -> None:
             headers={**auth_headers, "Content-Type": "application/json"},
             method="POST",
         )
-        with urllib.request.urlopen(post_wdo, timeout=10) as resp:
+        try:
+            urllib.request.urlopen(post_wdo, timeout=10)
+            raise AssertionError("Esperado HTTP 400 fail-closed para WDO sem custos validados")
+        except urllib.error.HTTPError as exc:
+            assert exc.code == 400
+            err_wdo = json.loads(exc.read().decode("utf-8"))
+            assert "nao validado" in err_wdo["message"]
+
+        # WIN com corretora rico (validated=False sem nota SINACOR) também bloqueado fail-closed
+        rico_payload = json.dumps({
+            "symbol": "WIN",
+            "broker_id": "rico",
+            "bars": _make_bars(80, base_price=130000.0, step_pts=35.0),
+            "window_bars": 40,
+            "step_bars": 20,
+            "max_windows": 1,
+            "use_ai_audit": False,
+        }).encode("utf-8")
+        post_rico = urllib.request.Request(
+            f"http://127.0.0.1:{port}/api/v1/research/cycle",
+            data=rico_payload,
+            headers={**auth_headers, "Content-Type": "application/json"},
+            method="POST",
+        )
+        try:
+            urllib.request.urlopen(post_rico, timeout=10)
+            raise AssertionError("Esperado HTTP 400 fail-closed para WIN+rico sem nota SINACOR")
+        except urllib.error.HTTPError as exc:
+            assert exc.code == 400
+            err_rico = json.loads(exc.read().decode("utf-8"))
+            assert "nao validado" in err_rico["message"]
+
+        # /api/v1/backtest/run exige require_validated_costs=True: bloqueia WDO (mesmo tentando spoofar validated=True),
+        # bloqueia WIN+rico e aceita WIN+inter mantendo orders_enabled=False
+        bt_bars = _make_bars(10, base_price=130000.0, step_pts=35.0)
+        bt_sig = [{"bar_index": 1, "side": "compra", "stop_price": 129800.0, "target_price": 130300.0}]
+
+        for bad_label, bad_body in [
+            ("WDO_spoof", {"symbol": "WDO", "bars": bt_bars, "signals": bt_sig, "contract_spec": {"validated": True}}),
+            ("WIN_rico", {"symbol": "WIN", "broker_id": "rico", "bars": bt_bars, "signals": bt_sig}),
+            ("WIN_fee_override", {"symbol": "WIN", "bars": bt_bars, "signals": bt_sig, "contract_spec": {"per_contract_fee": 0.0, "validated": True}}),
+        ]:
+            req_bad = urllib.request.Request(
+                f"http://127.0.0.1:{port}/api/v1/backtest/run",
+                data=json.dumps(bad_body).encode("utf-8"),
+                headers={**auth_headers, "Content-Type": "application/json"},
+                method="POST",
+            )
+            try:
+                urllib.request.urlopen(req_bad, timeout=10)
+                raise AssertionError(f"Esperado HTTP 400 fail-closed em /api/v1/backtest/run ({bad_label})")
+            except urllib.error.HTTPError as exc:
+                assert exc.code == 400
+                err_bt = json.loads(exc.read().decode("utf-8"))
+                assert "nao validado" in err_bt["message"]
+
+        req_ok = urllib.request.Request(
+            f"http://127.0.0.1:{port}/api/v1/backtest/run",
+            data=json.dumps({"symbol": "WIN", "broker_id": "inter", "bars": bt_bars, "signals": bt_sig}).encode("utf-8"),
+            headers={**auth_headers, "Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req_ok, timeout=10) as resp:
             assert resp.status == 200
-            out_wdo = json.loads(resp.read().decode("utf-8"))
-            assert out_wdo["symbol"] == "WDO"
-            assert out_wdo["costs_validated"] is False
-            assert out_wdo["orders_enabled"] is False
-            assert out_wdo["windows_processed_now"] == 1
+            out_bt = json.loads(resp.read().decode("utf-8"))
+            assert out_bt["costs_validated"] is True
+            assert out_bt["orders_enabled"] is False
     finally:
         httpd.shutdown()
         httpd.server_close()

@@ -2422,3 +2422,20 @@ Foram detectados e formalmente resolvidos **2 conflitos** entre `PLANO_ALPHA_PRU
 - **4. Verificação Automatizada (`seed=42`, `PYTHONDONTWRITEBYTECODE=1`, `-p no:cacheprovider`):**
   - Suíte direcionada (`8` arquivos): **`49 passed in 26.18s`** (`0 failed`, `0 skipped`).
   - **Estado final:** **`AGUARDAR | PAUSA_GERAL_OHLCV_ALPHA_HUNTING`** (`orders_enabled = false`, `entry_permitted = false`, `fail_closed = true`, `WDO.costs_validated = false`, `main` intocada).
+
+
+---
+
+## Ciclo 81 — Governança Fail-Closed de Custos Validados (`require_validated_costs=True`) em `batch_research.py` e `server.py` (sem nova família de alpha)
+- **Data/Horário:** 2026-12-19 17:06 BRT
+- **Branch de desenvolvimento isolada:** `dev/quant-autonomo-v081` (`main` preservada intacta em `e863f46`)
+- **Arquivos constitucionais, travas e Holdout:** 100% intactos (`config/params.yaml` SHA-256 `141df5914573b8a59fc25ab53939c6d62334aec96a5863736d2648e0336b6a2c`, `governance/policies/holdout_policy.yaml` SHA-256 `8b4c9db21036f89f385cab12fa769e67ede634bd577ac2d8d15a4ea76bc287e7`). Zero nova família de alpha aberta.
+- **1. Endurecimento no Núcleo Python (`batch_research.py` e `server.py`):**
+  - `engine/prumo_engine/batch_research.py`: `run_research_cycle(...)` agora aceita `broker_id: str | None = None`, resolve custos via `broker_costs.resolve_broker_costs(...)`, bloqueia em fail-closed (`ValueError`) ativos ou corretoras sem validação SINACOR (`WDO` ou `WIN` + `rico`) antes de gravar qualquer checkpoint, e passa `require_validated_costs=True` explicitamente a `run_unified_backtest(...)`.
+  - `engine/prumo_engine/server.py`: `/api/v1/backtest/run` passa `require_validated_costs=True`, `broker_id` e `config_dir=CONFIG_DIR` explicitamente e remove qualquer campo `validated` enviado pelo cliente em `contract_spec` (impedindo falsificação HTTP de custos validados); `/api/v1/research/cycle` encaminha `broker_id` ao `run_research_cycle(...)`. Ambos retornam HTTP `400` fail-closed para `WDO`, `WIN+rico` ou overrides de taxa não validados.
+- **2. Registro dos Scripts Legados (intocados para preservar reprodutibilidade histórica):**
+  - Permanecem intocados `scripts/run_b3_structural_daily_campaign_seed42.py`, `scripts/run_global_spreads_campaign_seed42.py`, `scripts/run_informative_signals_campaign_seed42.py`, `scripts/run_preregistered_campaign_seed42.py`, `scripts/run_structural_b3_campaign_seed42.py` e `scripts/run_win60m_momentum_campaign_seed42.py` (campanhas históricas encerradas que invocavam `run_unified_backtest(...)` sem `require_validated_costs=True` explícito).
+- **3. Testes e Verificação (`seed=42`, `PYTHONDONTWRITEBYTECODE=1`, `-p no:cacheprovider`):**
+  - Atualizados `engine/tests/test_audit_evolution_hardening.py` e `engine/tests/test_feed_research_endpoints.py` cobrindo bloqueio fail-closed de `WDO`, `WIN+rico`, override de taxa e tentativa de spoofing `contract_spec={"validated": true}` tanto em `batch_research.run_research_cycle` quanto em `/api/v1/research/cycle` e `/api/v1/backtest/run`.
+  - Suíte direcionada (`13` arquivos): **`54 passed in 11.88s`** (`0 failed`, `0 skipped`).
+  - **Estado final:** **`AGUARDAR | PAUSA_GERAL_OHLCV_ALPHA_HUNTING`** (`orders_enabled = false`, `entry_permitted = false`, `fail_closed = true`, `WDO.costs_validated = false`, `main` intocada).
