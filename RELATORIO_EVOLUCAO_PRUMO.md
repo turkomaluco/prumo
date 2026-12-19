@@ -2268,3 +2268,25 @@ Foram detectados e formalmente resolvidos **2 conflitos** entre `PLANO_ALPHA_PRU
   - Criado `engine/tests/test_screen_cross_asset_m5_m15.py` (`2 passed`: prova de invariância exata a mutações em Holdout e quarentena + determinismo `seed=42` + fail-closed em violação de travas).
   - Suíte segurança/manifesto/holdout/triagem (`10` arquivos): **`49 passed`**.
   - **Estado final:** **`AGUARDAR`**, `orders_enabled = false`, `entry_permitted = false`, `fail_closed = true`, `WDO.costs_validated = false` (`BLOQUEADO`), `main` intocada.
+
+
+---
+
+## Ciclo 74 — Triagem Somente-Leitura de Momentum/Continuação no `WIN$` ex-Holdout (`M5` e `M15`, Horizontes 1/2/3 Barras)
+- **Data/Horário:** 2026-12-19 08:24 BRT
+- **Branch de desenvolvimento isolada:** `dev/quant-autonomo-v081` (`main` preservada intacta)
+- **Arquivos constitucionais, travas e Holdout:** 100% intactos (`MANIFESTO_PRUMO_QUANT.md`, `governance/policies/validation_thresholds.yaml`, `governance/policies/holdout_policy.yaml`, `config/params.yaml`, `config/original-parameters.json`). Zero alteração em `data/parquet/m1/`.
+- **1. Escopo, Isolamento de Holdout e Quarentena (`scripts/screen_win_momentum_ex_holdout.py`):**
+  - DuckDB somente leitura (`memory_limit='1GB'`, `threads=2`), **RAM RSS pico: `93,84 MB`** (`<< 2.560 MB`).
+  - Dos `1.248` pregões `WIN$` em `data/parquet/m1/WIN$/`, excluídos **`67` pregões de Holdout/Embargo** (`2026-01-07..2026-03-13` e `>= 2026-11-19`) e **`3` pregões com lacunas em quarentena** (`2024-09-27`, `2025-06-03`, `2025-08-21`), totalizando **`1.178` pregões elegíveis** (`dez/2021` warm-up causal + avaliação `2022–2026 ex-Holdout`), com `0` barras de Holdout e `0` de quarentena tocadas.
+  - Sinais estritamente causais (`t-1`, `sigma` em `20` pregões anteriores, impulso pré-especificado `|z_t| >= 1,5`, posições não sobrepostas, sem atravessar fechamento), 100% em retornos logarítmicos / bps (sem preços retroativos brutos para tick/slippage), penalidade conservadora `WIN$` (`1x=1,50 bps`, `+25%=1,875 bps`, `2x=3,00 bps`) e correção de multiplicidade (Bonferroni sobre `12` células).
+- **2. Principais Achados (`data/mt5_m1_win_momentum_screen_ex_holdout_seed42.json` e `docs/RELATORIO_TRIAGEM_WIN_MOMENTUM_M5_M15_EX_HOLDOUT.md`):**
+  - **Contraste entre janelas (`10:00–11:00` vs. `09:00–10:00` BRT):** todas as `6` células em `10:00–11:00` apresentaram retorno **bruto** positivo (`+0,57` a `+2,18 bps`), enquanto em `09:00–10:00` os horizontes curtos (`M5 H1/H2/H3` e `M15 H1`) foram negativos mesmo no bruto (`-0,13` a `-0,33 bps`), confirmando maior persistência direcional bruta na abertura do mercado à vista/EUA (`10:00–11:00`).
+  - **Resultado líquido e rigor estatístico (reprovação geral — `AGUARDAR`):**
+    - `11` de `12` células ficaram **negativas já após custos `1x` (`-0,415` a `-1,828 bps`)**.
+    - Única célula positiva líquida em `1x` e `+25%`: **`SCR-WIN-MOM-M15-1000_1100-H1-v1`** (`n=625`, bruto `+2,1764 bps` com `perm_gross_p=0,0332` nominal / `0,3984` Bonferroni; líq. `1x = +0,6764 bps`; líq. `+25% = +0,3014 bps`; líq. `2x = -0,8236 bps`; `3/5` anos líquidos positivos). Porém **falha** nos critérios v3.1: `IC 95% inferior líq. 1x = -1,5697 bps <= 0`, `perm_net_p = 0,2924` (`Bonferroni = 1,0`) e negativa sob estresse `2x`.
+    - Todas as `12` células permanecem estritamente em **`AGUARDAR`** (sem promoção, sem ordens, sem evidência estatística robusta após custos e multiplicidade).
+- **3. Testes Automatizados (`seed=42`, `PYTHONDONTWRITEBYTECODE=1`, `-p no:cacheprovider`):**
+  - Criado `engine/tests/test_screen_win_momentum_ex_holdout.py` (`2 passed`: prova de invariância exata a mutações extremas em Holdout e quarentena + fail-closed em violação de travas).
+  - Suíte segurança/manifesto/holdout/conversor/triagens (`11` arquivos): **`51 passed`**.
+  - **Estado final:** **`AGUARDAR`**, `orders_enabled = false`, `entry_permitted = false`, `fail_closed = true`, `WDO.costs_validated = false` (`BLOQUEADO`), `main` intocada.
