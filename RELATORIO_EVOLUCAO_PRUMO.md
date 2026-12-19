@@ -2242,3 +2242,29 @@ Foram detectados e formalmente resolvidos **2 conflitos** entre `PLANO_ALPHA_PRU
   - Criado `engine/tests/test_explore_m1_regimes.py` (`2 passed`: prova de invariância/zero vazamento de Holdout + fail-closed em violação de travas).
   - Suíte segurança/manifesto/holdout/conversor/exploratório (`9` arquivos): **`47 passed`**.
   - **Estado final:** **`AGUARDAR`**, `orders_enabled = false`, `entry_permitted = false`, `fail_closed = true`, `WDO.costs_validated = false` (`BLOQUEADO`), `main` intocada.
+
+
+---
+
+## Ciclo 73 — Triagem Cross-Asset Somente-Leitura ex-Holdout em M5 e M15 (`WIN$` × `WDO$`, 2022–2026)
+- **Data/Horário:** 2026-12-19 08:14 BRT
+- **Branch de desenvolvimento isolada:** `dev/quant-autonomo-v081` (`main` preservada intacta)
+- **Arquivos constitucionais, travas e Holdout:** 100% intactos (`MANIFESTO_PRUMO_QUANT.md`, `governance/policies/validation_thresholds.yaml`, `governance/policies/holdout_policy.yaml`, `config/params.yaml`, `config/original-parameters.json`). Zero alteração em `data/parquet/m1/`.
+- **1. Escopo, Isolamento de Holdout e Quarentena (`scripts/screen_cross_asset_m5_m15.py`):**
+  - Leitura somente leitura via DuckDB (`memory_limit='1GB'`, `threads=2`), **RAM RSS pico: `94,07 MB`** (`<< 2.560 MB`).
+  - Dos `1.248` pregões comuns em `data/parquet/m1/`, foram excluídos **`67` pregões de Holdout/Embargo** (`2026-01-07..2026-03-13` e `>= 2026-11-19`) e **`3` pregões com lacunas em quarentena fail-closed** (`2024-09-27`, `2025-06-03`, `2025-08-21`), totalizando **`1.178` pregões elegíveis** (dez/2021 como warm-up causal + avaliação `2022–2026 ex-Holdout`), com `0` barras de Holdout e `0` barras de quarentena tocadas.
+  - Sinais estritamente causais (`t-1`, `beta` e `sigma` em janela móvel de `20` pregões anteriores, limiar pré-especificado `|z_t| >= 1,5`, zero *grid-search*), expressos exclusivamente em retornos logarítmicos / bps (sem preços retroativos brutos para tick/slippage).
+  - Penalidades conservadoras explícitas em bps: `WIN$` (`1x=1,50`, `+25%=1,875`, `2x=3,00`), `WDO$` (`1x=2,50`, `+25%=3,125`, `2x=5,00`; `costs_validated=false` → `BLOQUEADO`), `SPREAD WIN/WDO` (`1x=4,00`, `+25%=5,00`, `2x=8,00`; `BLOQUEADO`).
+- **2. Resultados Empíricos Negativos Preservados (`data/mt5_m1_cross_asset_screen_m5_m15_seed42.json` e `docs/RELATORIO_TRIAGEM_CROSS_ASSET_M5_M15_EX_HOLDOUT.md`):**
+  - Nenhum dos 6 candidatos de divergência/reversão cross-asset (`M5`/`M15`) apresentou expectativa líquida positiva ou significância estatística (teste de permutação por blocos `seed=42`, `300` permutações; **`0/5` anos positivos líquidos** em todos os candidatos):
+    - `SCR-WIN-XASSET-M5-1000-1100-v1` (`n=1.864`): bruto `-0,3068 bps` (`p=0,8007`), líq. `1x = -1,8068 bps`, `+25% = -2,1818 bps` (`0/5` anos líq.>0, `AGUARDAR`).
+    - `SCR-WIN-XASSET-M15-1000-1100-v1` (`n=652`): bruto `-2,0827 bps` (`p=0,9701`), líq. `1x = -3,5827 bps`, `+25% = -3,9577 bps` (`0/5` anos líq.>0, `AGUARDAR`).
+    - `SCR-WDO-XASSET-M5-0900-1100-v1` (`n=3.324`): bruto `+0,0379 bps` (`p=0,3987`), líq. `1x = -2,4621 bps`, `+25% = -3,0871 bps` (`0/5` anos líq.>0, `BLOQUEADO`).
+    - `SCR-WDO-XASSET-M15-0900-1100-v1` (`n=1.099`): bruto `+0,8609 bps` (`p=0,1429` — não significativo mesmo bruto), líq. `1x = -1,6391 bps`, `+25% = -2,2641 bps` (`0/5` anos líq.>0, `BLOQUEADO`).
+    - `SCR-SPREAD-WINWDO-M5-1000-1100-v1` (`n=1.864`): bruto `+0,0772 bps` (`p=0,3455`), líq. `1x = -3,9228 bps` (`0/5` anos líq.>0, `BLOQUEADO`).
+    - `SCR-SPREAD-WINWDO-M15-1000-1100-v1` (`n=652`): bruto `-0,5244 bps` (`p=0,8239`), líq. `1x = -4,5244 bps` (`0/5` anos líq.>0, `BLOQUEADO`).
+  - Conclusão científica: evidência negativa preservada integralmente — reversão mecânica de 1 barra sobre divergência residual `WIN$`/`WDO$` em M5/M15 nos horários de pico não gera vantagem matemática líquida (no `WIN$` M15 `10:00–11:00` há até sinal oposto de persistência/continuação bruta, e no `WDO$` o leve efeito bruto de `+0,86 bps` em M15 é estatisticamente indistinguível de ruído e eliminado pelos custos, além do bloqueio `WDO.costs_validated=false`).
+- **3. Testes Automatizados (`seed=42`, `PYTHONDONTWRITEBYTECODE=1`, `-p no:cacheprovider`):**
+  - Criado `engine/tests/test_screen_cross_asset_m5_m15.py` (`2 passed`: prova de invariância exata a mutações em Holdout e quarentena + determinismo `seed=42` + fail-closed em violação de travas).
+  - Suíte segurança/manifesto/holdout/triagem (`10` arquivos): **`49 passed`**.
+  - **Estado final:** **`AGUARDAR`**, `orders_enabled = false`, `entry_permitted = false`, `fail_closed = true`, `WDO.costs_validated = false` (`BLOQUEADO`), `main` intocada.
