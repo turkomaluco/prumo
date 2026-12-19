@@ -1,11 +1,12 @@
-﻿import argparse
+﻿from __future__ import annotations
+
+import argparse
 import os
 import sys
 import time
 from datetime import datetime
 from pathlib import Path
-import openai
-from openai import OpenAI
+from typing import Any
 
 OPENROUTER_URL = "https://openrouter.ai/api/v1"
 NVIDIA_URL = "https://integrate.api.nvidia.com/v1"
@@ -138,49 +139,73 @@ def build_batches(
     return batches
 
 
-def resolve_client_and_model() -> tuple[OpenAI, str]:
+def import_openai_sdk() -> Any:
+    """Importa o SDK `openai` sob demanda apenas em execucao real (nao dry-run)."""
+    try:
+        import openai
+    except ModuleNotFoundError:
+        print(
+            "ERRO: Dependencia opcional 'openai' nao instalada neste ambiente Python. "
+            "Instale o pacote `openai` para execucao real ou utilize `--dry-run` "
+            "(fail-closed: nenhuma chamada externa realizada; travas inalteradas).",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+    return openai
+
+
+def resolve_client_and_model() -> tuple[Any, str]:
+    openai_mod = import_openai_sdk()
+
     or_key = os.environ.get("OPENROUTER_API_KEY", "").strip()
     if or_key:
         model = os.environ.get("PRUMO_AUDIT_MODEL", DEFAULT_MODEL).strip()
-        return OpenAI(base_url=OPENROUTER_URL, api_key=or_key), model
+        return openai_mod.OpenAI(base_url=OPENROUTER_URL, api_key=or_key), model
 
     nv_key = os.environ.get("NVIDIA_API_KEY", "").strip()
     if nv_key:
         model = os.environ.get("PRUMO_AUDIT_MODEL", "nvidia/nemotron-3-ultra-550b-a55b").strip()
-        return OpenAI(base_url=NVIDIA_URL, api_key=nv_key), model
+        return openai_mod.OpenAI(base_url=NVIDIA_URL, api_key=nv_key), model
 
     print("ERRO: Defina OPENROUTER_API_KEY ou NVIDIA_API_KEY antes de executar.", file=sys.stderr)
     sys.exit(1)
 
 
-def format_api_error(exc: Exception, model_id: str) -> str:
-    if isinstance(exc, openai.AuthenticationError):
-        return (
-            f"[ERRO 401 - AUTENTICACAO] Chave de API invalida, ausente ou sem conta ativa no provedor "
-            f"(modelo: {model_id}). Verifique se a chave real foi exportada sem espacos extras."
-        )
-    if isinstance(exc, openai.RateLimitError):
-        return (
-            f"[ERRO 429 - LIMITE DE REQUISICOES / COTA] Limite de RPM/TPM, cota gratuita ou saldo atingido "
-            f"(modelo: {model_id}). Aumente --sleep-seconds ou aguarde o reset."
-        )
-    if isinstance(exc, openai.APIStatusError):
-        status = exc.status_code
-        if status == 502:
+def format_api_error(exc: Exception, model_id: str, openai_mod: Any | None = None) -> str:
+    if openai_mod is None:
+        try:
+            import openai as openai_mod
+        except ModuleNotFoundError:
+            openai_mod = None
+
+    if openai_mod is not None:
+        if isinstance(exc, openai_mod.AuthenticationError):
             return (
-                f"[ERRO 502 - BAD GATEWAY] Gateway sem resposta valida do provedor upstream "
-                f"(modelo: {model_id})."
+                f"[ERRO 401 - AUTENTICACAO] Chave de API invalida, ausente ou sem conta ativa no provedor "
+                f"(modelo: {model_id}). Verifique se a chave real foi exportada sem espacos extras."
             )
-        if status == 503:
+        if isinstance(exc, openai_mod.RateLimitError):
             return (
-                f"[ERRO 503 - SERVICE UNAVAILABLE] Modelo ou provedor temporariamente indisponivel "
-                f"(modelo: {model_id})."
+                f"[ERRO 429 - LIMITE DE REQUISICOES / COTA] Limite de RPM/TPM, cota gratuita ou saldo atingido "
+                f"(modelo: {model_id}). Aumente --sleep-seconds ou aguarde o reset."
             )
-        return f"[ERRO HTTP {status}] Falha na API para o modelo {model_id}: {exc.message}"
-    if isinstance(exc, openai.APITimeoutError):
-        return f"[TIMEOUT] Requisicao para {model_id} excedeu o tempo limite."
-    if isinstance(exc, openai.APIConnectionError):
-        return f"[ERRO DE CONEXAO] Nao foi possivel conectar ao endpoint da API ({model_id})."
+        if isinstance(exc, openai_mod.APIStatusError):
+            status = exc.status_code
+            if status == 502:
+                return (
+                    f"[ERRO 502 - BAD GATEWAY] Gateway sem resposta valida do provedor upstream "
+                    f"(modelo: {model_id})."
+                )
+            if status == 503:
+                return (
+                    f"[ERRO 503 - SERVICE UNAVAILABLE] Modelo ou provedor temporariamente indisponivel "
+                    f"(modelo: {model_id})."
+                )
+            return f"[ERRO HTTP {status}] Falha na API para o modelo {model_id}: {exc.message}"
+        if isinstance(exc, openai_mod.APITimeoutError):
+            return f"[TIMEOUT] Requisicao para {model_id} excedeu o tempo limite."
+        if isinstance(exc, openai_mod.APIConnectionError):
+            return f"[ERRO DE CONEXAO] Nao foi possivel conectar ao endpoint da API ({model_id})."
     return f"[ERRO INESPERADO] {type(exc).__name__}: {exc}"
 
 
