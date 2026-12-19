@@ -2380,3 +2380,23 @@ Foram detectados e formalmente resolvidos **2 conflitos** entre `PLANO_ALPHA_PRU
   - Criado `engine/tests/test_screen_win_vol_comp_d1_ex_holdout.py` (`2 passed`: prova de invariância exata a mutações em Holdout, quarentena e barra pós-fechamento `18:31` + bloqueio de salto em fronteira + fail-closed em violação de travas).
   - Suíte segurança/manifesto/holdout/Ciclos 71–78 (`14` arquivos): **`49 passed`**.
   - **Estado final:** **`AGUARDAR`**, `orders_enabled = false`, `entry_permitted = false`, `fail_closed = true`, `WDO.costs_validated = false` (`BLOQUEADO`), `main` intocada.
+
+
+---
+
+## Ciclo 79 — Formalização da Pausa Geral do Alpha Hunting em Barras OHLCV (`PAUSA_GERAL_OHLCV_ALPHA_HUNTING`)
+- **Data/Horário:** 2026-12-19 09:13 BRT
+- **Branch de desenvolvimento isolada:** `dev/quant-autonomo-v081` (`main` preservada intacta em `e863f46`)
+- **Arquivos constitucionais, travas e Holdout:** 100% intactos (`config/params.yaml` SHA-256 `141df5914573b8a59fc25ab53939c6d62334aec96a5863736d2648e0336b6a2c`, `governance/policies/holdout_policy.yaml` SHA-256 `8b4c9db21036f89f385cab12fa769e67ede634bd577ac2d8d15a4ea76bc287e7`). Nenhuma nova hipótese de estratégia criada.
+- **1. Formalização da Pausa (`docs/REGISTRO_PAUSA_GERAL_OHLCV_ALPHA_HUNTING.md`):**
+  - Declarado oficialmente o estado **`PAUSA_GERAL_OHLCV_ALPHA_HUNTING`** após o encerramento sistemático dos Ciclos 71–78 para preservar o orçamento estatístico (`N` no *Trial Ledger*) contra inflação de múltiplos testes sem nova fonte informacional.
+  - **Famílias encerradas em `FAMILIA_ENCERRADA_EM_AGUARDAR` (vedada reabertura por *grid-search* de janela, limiar ou horizonte):**
+    - Triagem cross-asset `WIN$` × `WDO$` M5/M15 (Ciclo 73 — rejeição geral `0/5` anos líquidos positivos);
+    - `SCR-WIN-MOM-M15-1000_1100-H1-v1` (Ciclos 74–75 — reprovada sem Top-5 e sob winsorização `p95`/`p99`/`MAD 3σ`);
+    - `HYP-WIN-ORB-VOL-M5-0930-v1` (Ciclo 76 — negativa já no bruto e `0/5` anos líquidos positivos);
+    - `HYP-WIN-VOL-COMP-D1-v1` (Ciclo 78 — reprovada em `IC 95%`, permutação `p=0,2824`, `2/5` anos e Top-5 `179,95%`).
+  - **Invariantes mantidas:** exclusão estrita dos `67` pregões de Holdout/Embargo, quarentena fail-closed dos `3` pregões com gap (`2024-09-27`, `2025-06-03`, `2025-08-21`), manutenção de `WIN$_202612031149_202612181831.csv` fora da ingestão M1, e preservação de `WDO.costs_validated = false` (`BLOQUEADO`, pendente reconciliação SINACOR + divergência `R$ 1,15` vs. `R$ 1,20/lado` + aditivo constitucional de `params.yaml`), `orders_enabled = false`, `entry_permitted = false`, `fail_closed = true`, `PRUMO_SEED = 42` e `PYTHONHASHSEED = 42`.
+  - **Próximo foco permitido apenas:** governança/custos (SINACOR, contratos datados/rolagem Seção 5.1), estabilidade da suíte `pytest` e, exclusivamente mediante nova fonte de informação externa/auditada, pré-registro isolado.
+- **2. Verificação Automatizada (`seed=42`, `PYTHONDONTWRITEBYTECODE=1`, `-p no:cacheprovider`):**
+  - Suíte segurança, manifesto, holdout e Ciclos 71–78 (`14` arquivos): **`49 passed`**.
+  - **Estado final:** **`AGUARDAR`** (`PAUSA_GERAL_OHLCV_ALPHA_HUNTING`, `orders_enabled = false`, `entry_permitted = false`, `fail_closed = true`, `WDO.costs_validated = false`, `main` intocada).
