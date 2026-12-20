@@ -2540,3 +2540,19 @@ Foram detectados e formalmente resolvidos **2 conflitos** entre `PLANO_ALPHA_PRU
   - Criada suíte unitária `engine/tests/test_capture_mt5_ticks_isolated.py` (`10` casos: `--dry-run`, bloqueio Holdout/Embargo/boundary/retroativas, escrita atômica + manifesto + limpeza `.tmp`, detecção de ausência de Bid/Ask, guarda AST anti-roteamento e clamp de lote).
   - Suíte consolidada (`11` arquivos: novo coletor, Missão 01, Missão 02, Gate Adversarial M02, segurança, Manifesto v3.1, `params.yaml`, Holdout/Embargo, custos/MT5 e suíte adversarial): **`79 passed in 14.59s`** (`0 failed`, `0 skipped`).
 - **4. Estado final:** **`AGUARDAR | PAUSA_GERAL_OHLCV_ALPHA_HUNTING`** (base M02 congelada em `CONGELAR_BASE_M02`, sem push).
+
+
+---
+
+## Ciclo 87 — Protocolo Formal de Pré-Registro do Hunter Alpha (`v1`, Fail-Closed, Sem Pesquisa de Alpha)
+- **Data/Horário:** 2026-12-19 23:35 BRT
+- **Branch de desenvolvimento isolada:** `dev/quant-autonomo-v081` (base `2a4a809`, `main` preservada intacta em `e863f46`; sem push)
+- **Arquivos constitucionais, `canonical_store/`, Holdout, Trial Ledger real e lógica de produção:** 100% intocados (`5/5` SHA-256 confirmados; `orders_enabled = false`, `entry_permitted = false`, `fail_closed = true`, `WDO.costs_validated = false`, `WIN+rico validated = false`, `PRUMO_SEED = 42`, `PYTHONHASHSEED = 42`). Zero pesquisa de alpha executada e zero família OHLCV reaberta.
+- **1. Protocolo & Validador Isolado Criados:**
+  - Especificação formal: `docs/PROTOCOLO_PRE_REGISTRO_HUNTER_ALPHA_V1.md`.
+  - Validador/gerador isolado com CLI `--validate`, `--hash-only` e `--emit-dir`: `research/hunter_alpha_prereg/prereg_protocol.py` (`hunter-alpha-prereg-v1`). Exige os `14` campos obrigatórios (`hypothesis_id`, `economic_mechanism`, `instrument`, `source_dataset_id`, `rolling_policy`, `duplicate_policy`, `timestamp_availability_rule`, `decision_price_rule`, `execution_cost_profile`, `trial_budget_family`, `max_trials_family`, `holdout_policy_ref`, `seed=42`, `rejection_criteria`) e bloqueia em fail-closed (`exit code != 0`) reabertura das 4 famílias OHLCV encerradas nos Ciclos 71–84 (`cross_asset_ohlcv`, `win_momentum_m15`, `win_orb_vol_m5`, `win_vol_comp_d1`, salvo `reopen_override` auditado com SHA-256 64 hex), `WDO` / `WIN+rico` / spoofing `validated=true` / custo zero, `adjusted_continuous` em execução/tick/slippage, ticks trade-only sem Bid/Ask como livro, interseção com Holdout/Embargo ou `boundary_sha256` adulterado, e grid search irrestrito (`max_trials_family > 10`).
+  - Template válido NÃO-OHLCV (`status = RASCUNHO_NAO_EXECUTADO`): `research/hunter_alpha_prereg/examples/hyp_win_event_pit_template_seed42.json` (`HYP-WIN-EVENT_PIT-001-v1`, SHA-256 canônico `f32e262593e36fa4ede053f04035067387953c8889b54f3adff4db6632392cc7`, `trial_ledger_mutated = false`, `operational_decision = AGUARDAR`).
+- **2. Testes & Verificação (`seed=42`, `PYTHONDONTWRITEBYTECODE=1`, `-p no:cacheprovider`):**
+  - Criada suíte unitária `engine/tests/test_hunter_alpha_prereg_protocol.py` (`12` casos cobrindo CLI `--validate`/`--hash-only`/`--emit-dir`, bloqueio das 4 famílias OHLCV encerradas, bloqueio `WDO`/`WIN+rico`/spoofing/custo zero, bloqueio `adjusted_continuous` em execução e ticks trade-only como livro, bloqueio de Holdout/Embargo/`boundary_sha256`, reprodutibilidade SHA-256 `seed=42`, grid search e campos ausentes com exit code `!= 0`).
+  - Suíte consolidada (`12` arquivos: novo protocolo Hunter Alpha, coletor L1, Missão 01, Missão 02, Gate Adversarial M02, segurança, Manifesto v3.1, `params.yaml`, Holdout/Embargo, custos/MT5 e suíte adversarial): **`91 passed in 55.47s`** (`0 failed`, `0 skipped`).
+- **3. Estado final:** **`AGUARDAR | PAUSA_GERAL_OHLCV_ALPHA_HUNTING`** (sem push).

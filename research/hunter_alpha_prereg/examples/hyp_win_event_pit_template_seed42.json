@@ -1,0 +1,63 @@
+{
+  "schema": "hunter-alpha-prereg-v1",
+  "status": "RASCUNHO_NAO_EXECUTADO",
+  "hypothesis_id": "HYP-WIN-EVENT_PIT-001-v1",
+  "title": "Reação condicional pós-evento macroeconômico point-in-time com spread L1 Bid/Ask em contrato datado WIN",
+  "economic_mechanism": "Anúncios macroeconômicos oficiais BCB/IBGE/FOMC registrados com timestamp real de disponibilidade (available_at) induzem reprecificação assimétrica de liquidez e alargamento transitório de spread L1 Bid/Ask em contratos datados do mini-índice WIN, constituindo fonte de informação ortogonal às barras OHLCV já esgotadas.",
+  "instrument": "WIN",
+  "source_dataset_id": "FUTURE-CAPTURE-MT5-L1-BBO-WING27+CALENDAR-PIT-v1",
+  "rolling_policy": {
+    "series_type": "l1_bbo_ticks_dated",
+    "intended_usage": "EXECUTION_VALIDATION",
+    "requires_formal_conversion": false,
+    "contract_type": "dated_contract_b3",
+    "notes": "Contrato datado individual com Bid/Ask reais capturados prospectivamente via tools/capture_mt5_ticks_isolated.py; nunca utiliza série adjusted_continuous nem ticks trade-only."
+  },
+  "duplicate_policy": {
+    "policy_name": "PRESERVE_ALL_ORIGINAL_TICKS_AND_CLASSIFY",
+    "rows_dropped": 0,
+    "read_mode": "INCLUDE_ALL",
+    "sensitivity_mode": "EXCLUDE_EXACT_CONSECUTIVE_DUPLICATE"
+  },
+  "timestamp_availability_rule": {
+    "point_in_time": true,
+    "no_lookahead": true,
+    "availability_field": "available_at",
+    "timezone": "America/Sao_Paulo (-03:00) -> UTC ISO-8601 (ms)",
+    "naive_timestamps_rejected": true,
+    "notes": "Eventos de calendário entram no sinal estritamente quando timestamp_tick >= available_at (max(scheduled_at, fetched_at)) conforme forward_journal.py e intelligence_calendar.py."
+  },
+  "decision_price_rule": {
+    "causal_lag_only": true,
+    "uses_adjusted_price_as_executable": false,
+    "description": "Sinal calculado exclusivamente com estado BBO/evento disponível até t-1; simulação executável preenchida no Bid/Ask real subsequente em contrato datado com slippage conservador >= 1 tick (5 pts)."
+  },
+  "execution_cost_profile": {
+    "broker_id": "inter",
+    "per_contract_fee_brl": 0.30,
+    "slippage_pts": 5.0,
+    "cost_stress_scenarios": [1.0, 1.25, 2.0],
+    "notes": "Custo auditado real WIN/inter (R$ 0,30/lado; R$ 0,60/round-turn). WDO e WIN+rico permanecem bloqueados em fail-closed."
+  },
+  "trial_budget_family": "win_event_pit_l1_bbo",
+  "max_trials_family": 3,
+  "parameter_grid_combinations": 3,
+  "grid_search_unrestricted": false,
+  "holdout_policy_ref": {
+    "policy_path": "governance/policies/holdout_policy.yaml",
+    "policy_sha256": "8b4c9db21036f89f385cab12fa769e67ede634bd577ac2d8d15a4ea76bc287e7",
+    "boundary_profile": "expanded_m1_win",
+    "research_window_start": "2026-12-21",
+    "research_window_end": "2027-02-12"
+  },
+  "seed": 42,
+  "rejection_criteria": {
+    "dsr_min": 0.95,
+    "pbo_max": 0.10,
+    "cpcv_min": 0.60,
+    "top5_share_max": 0.50,
+    "cost_stress_min_pct": 25.0,
+    "ic95_lower_gt_zero": true,
+    "oos_mintrl_multiplier_min": 1.20
+  }
+}
