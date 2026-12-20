@@ -222,6 +222,69 @@ def _record_holdout_audit_event(audit_log_path: Path, event: dict[str, Any]) -> 
         fh.write(json.dumps(event, ensure_ascii=False, sort_keys=True) + "\n")
 
 
+ALLOWED_TICK_DUPLICATE_POLICIES: frozenset[str] = frozenset({
+    "INCLUDE_ALL",
+    "EXCLUDE_EXACT_CONSECUTIVE_DUPLICATE",
+})
+
+
+def _resolve_dataset_dir(storage_path: str | Path, *, catalog_path: Path | None = None, repo_root: Path = REPO_ROOT) -> Path:
+    ds_dir = Path(storage_path)
+    if ds_dir.is_absolute():
+        return ds_dir
+    if catalog_path is not None:
+        cand_cat = (catalog_path.parent / ds_dir).resolve()
+        if cand_cat.exists():
+            return cand_cat
+    return (repo_root / ds_dir).resolve()
+
+
+def verify_canonical_dataset_integrity(
+    ds_meta: dict[str, Any],
+    *,
+    catalog_path: Path | None = None,
+    repo_root: Path = REPO_ROOT,
+) -> dict[str, Any]:
+    """Verifica criptograficamente todas as partições Parquet em disco contra `dataset_sha256` (fail-closed)."""
+    ds_id = str(ds_meta.get("dataset_id", "UNKNOWN"))
+    expected_sha = str(ds_meta.get("dataset_sha256") or "").strip().lower()
+    expected_parts = int(ds_meta.get("partition_files_count", 0))
+    if len(expected_sha) != 64 or expected_parts < 1:
+        raise IngestionIntegrityError(
+            f"Metadados de integridade inválidos/incompletos para {ds_id} (fail-closed)"
+        )
+    ds_dir = _resolve_dataset_dir(ds_meta["storage_path"], catalog_path=catalog_path, repo_root=repo_root)
+    if not ds_dir.is_dir():
+        raise IngestionIntegrityError(f"Diretório de partições ausente em disco para {ds_id}: {ds_dir}")
+
+    stray_tmps = sorted(ds_dir.rglob("*.tmp"))
+    if stray_tmps:
+        raise IngestionIntegrityError(
+            f"Resíduos temporários (.tmp) encontrados em {ds_id} (ingestão interrompida/incompleta): "
+            f"{[p.name for p in stray_tmps[:5]]}"
+        )
+
+    glob_pattern = "date=*/data.parquet" if ds_meta.get("granularity") == "TICK_MS" else "year=*/data.parquet"
+    part_files = sorted(ds_dir.glob(glob_pattern))
+    if len(part_files) != expected_parts:
+        raise IngestionIntegrityError(
+            f"Contagem de partições divergente em {ds_id}: esperado={expected_parts}, encontrado={len(part_files)}"
+        )
+
+    actual_sha = _hash_partition_files(part_files, ds_dir)
+    if actual_sha != expected_sha:
+        raise IngestionIntegrityError(
+            f"Corrupção/adulteração detectada em {ds_id} (mismatch SHA-256 fail-closed): "
+            f"esperado={expected_sha[:16]}..., calculado={actual_sha[:16]}..."
+        )
+    return {
+        "dataset_id": ds_id,
+        "verified": True,
+        "partition_files_count": len(part_files),
+        "dataset_sha256": actual_sha,
+    }
+
+
 def enforce_canonical_holdout_guard(
     *,
     dataset_id: str,
@@ -230,6 +293,7 @@ def enforce_canonical_holdout_guard(
     audit_log_path: Path,
     allow_sealed_holdout_once: bool = False,
     audit_reason: str | None = None,
+    policy_path: Path | None = None,
 ) -> dict[str, Any]:
     """Proteção fail-closed unificada de Holdout/Embargo (Entrega C): bloqueia, registra JSONL e proíbe fallback silencioso."""
     # Valida formato ISO-8601 estrito (YYYY-MM-DD)
@@ -242,9 +306,9 @@ def enforce_canonical_holdout_guard(
         raise ValueError(f"Intervalo invertido: {d0.isoformat()} > {d1.isoformat()}")
 
     s0, s1 = d0.isoformat(), d1.isoformat()
-    ov_def, _ = holdout_guard.find_holdout_overlaps(s0, s1, boundary_profile="default")
-    ov_emb, _ = holdout_guard.find_embargo_overlaps(s0, s1, boundary_profile="expanded_m1_win")
-    ov_exp_all, _ = holdout_guard.find_holdout_overlaps(s0, s1, boundary_profile="expanded_m1_win")
+    ov_def, _ = holdout_guard.find_holdout_overlaps(s0, s1, boundary_profile="default", policy_path=policy_path)
+    ov_emb, _ = holdout_guard.find_embargo_overlaps(s0, s1, boundary_profile="expanded_m1_win", policy_path=policy_path)
+    ov_exp_all, _ = holdout_guard.find_holdout_overlaps(s0, s1, boundary_profile="expanded_m1_win", policy_path=policy_path)
     ov_exp = [r for r in ov_exp_all if r == ["2026-11-24", "2026-12-16"]]
 
     overlaps: list[dict[str, Any]] = []
@@ -395,8 +459,11 @@ def read_canonical_dataset(
     audit_reason: str | None = None,
     formal_rollover_conversion_validated: bool = False,
     limit: int | None = None,
+    policy_path: Path | None = None,
+    verify_integrity: bool = True,
+    tick_duplicate_policy: str | None = None,
 ) -> dict[str, Any]:
-    """Camada de leitura canônica com guarda fail-closed de Rollover, WDO e Holdout (DuckDB <= 1 GB, threads <= 2)."""
+    """Camada de leitura canônica com guarda fail-closed de Rollover, WDO, Holdout, Integridade SHA-256 e Duplicatas de Ticks."""
     hardware_budget.enforce_memory_budget(context=f"read_canonical:{dataset_id}:start")
     catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
     ds_map = {d["dataset_id"]: d for d in catalog.get("canonical_datasets", [])}
@@ -410,6 +477,16 @@ def read_canonical_dataset(
         formal_rollover_conversion_validated=formal_rollover_conversion_validated,
     )
 
+    # Política explícita obrigatória de leitura de duplicatas para datasets TICK_MS (Entrega D / Errata)
+    eff_tick_policy: str | None = None
+    if ds_meta.get("granularity") == "TICK_MS":
+        if not tick_duplicate_policy or str(tick_duplicate_policy).strip().upper() not in ALLOWED_TICK_DUPLICATE_POLICIES:
+            raise CanonicalGovernanceError(
+                f"Dataset de ticks ({dataset_id}) exige tick_duplicate_policy explícita "
+                f"em {sorted(ALLOWED_TICK_DUPLICATE_POLICIES)} (recebido={tick_duplicate_policy!r}; fail-closed)."
+            )
+        eff_tick_policy = str(tick_duplicate_policy).strip().upper()
+
     audit_log_path = catalog_path.parent / "holdout_access_audit.jsonl"
     guard_res = enforce_canonical_holdout_guard(
         dataset_id=dataset_id,
@@ -418,12 +495,14 @@ def read_canonical_dataset(
         audit_log_path=audit_log_path,
         allow_sealed_holdout_once=allow_sealed_holdout_once,
         audit_reason=audit_reason,
+        policy_path=policy_path,
     )
 
-    ds_dir = Path(ds_meta["storage_path"])
-    if not ds_dir.is_absolute():
-        cand_cat = (catalog_path.parent / ds_dir).resolve()
-        ds_dir = cand_cat if cand_cat.exists() else (REPO_ROOT / ds_dir).resolve()
+    integrity_res: dict[str, Any] | None = None
+    if verify_integrity:
+        integrity_res = verify_canonical_dataset_integrity(ds_meta, catalog_path=catalog_path)
+
+    ds_dir = _resolve_dataset_dir(ds_meta["storage_path"], catalog_path=catalog_path)
     glob_expr = (ds_dir / "**" / "*.parquet").as_posix().replace("'", "''")
 
     con = duckdb.connect(":memory:")
@@ -434,6 +513,8 @@ def read_canonical_dataset(
         params: list[Any] = [start_date[:10], end_date[:10]]
         if exclude_blocked_sessions and ds_meta["granularity"] != "TICK_MS":
             clauses.append("session_blocked = FALSE")
+        if eff_tick_policy == "EXCLUDE_EXACT_CONSECUTIVE_DUPLICATE":
+            clauses.append("duplicate_class != 'EXACT_CONSECUTIVE_DUPLICATE'")
         lim_sql = f" LIMIT {int(limit)}" if limit is not None else ""
         sql = (
             f"SELECT * FROM read_parquet('{glob_expr}', hive_partitioning=true) "
@@ -450,6 +531,8 @@ def read_canonical_dataset(
         "dataset_id": dataset_id,
         "usage": usage,
         "holdout_guard": guard_res,
+        "integrity_check": integrity_res,
+        "tick_duplicate_policy": eff_tick_policy,
         "row_count": len(rows),
         "rows": rows,
         "orders_enabled": False,
@@ -662,25 +745,45 @@ _OHLCV_ARROW_SCHEMA = pa.schema([
 
 
 def _write_ohlcv_partitioned_parquet(rows: list[dict[str, Any]], dataset_dir: Path) -> list[Path]:
-    """Grava partições anuais ZSTD de forma determinística (atômica via .tmp + os.replace)."""
+    """Grava partições anuais ZSTD de forma determinística e transacional (staging .tmp -> commit atômico, limpeza em erro)."""
     by_year: dict[int, list[dict[str, Any]]] = {}
     for r in rows:
         by_year.setdefault(int(r["year"]), []).append(r)
 
+    staged: list[tuple[Path, Path]] = []
+    try:
+        for yr in sorted(by_year.keys()):
+            yr_rows = sorted(by_year[yr], key=lambda x: x["timestamp_utc"])
+            part_dir = dataset_dir / f"year={yr}"
+            part_dir.mkdir(parents=True, exist_ok=True)
+            dest = part_dir / "data.parquet"
+            tmp = part_dir / ".data.parquet.tmp"
+            table = pa.Table.from_pydict(
+                {col.name: [r[col.name] for r in yr_rows] for col in _OHLCV_ARROW_SCHEMA},
+                schema=_OHLCV_ARROW_SCHEMA,
+            )
+            pq.write_table(table, tmp, compression="zstd", use_dictionary=True, write_statistics=True)
+            staged.append((tmp, dest))
+    except Exception:
+        for tmp_p, _ in staged:
+            if tmp_p.exists():
+                try:
+                    tmp_p.unlink()
+                except OSError:
+                    pass
+        # Limpa eventual .tmp do ano corrente que falhou no meio da escrita
+        if dataset_dir.is_dir():
+            for stray in dataset_dir.rglob("*.tmp"):
+                try:
+                    stray.unlink()
+                except OSError:
+                    pass
+        raise
+
     written: list[Path] = []
-    for yr in sorted(by_year.keys()):
-        yr_rows = sorted(by_year[yr], key=lambda x: x["timestamp_utc"])
-        part_dir = dataset_dir / f"year={yr}"
-        part_dir.mkdir(parents=True, exist_ok=True)
-        dest = part_dir / "data.parquet"
-        tmp = part_dir / ".data.parquet.tmp"
-        table = pa.Table.from_pydict(
-            {col.name: [r[col.name] for r in yr_rows] for col in _OHLCV_ARROW_SCHEMA},
-            schema=_OHLCV_ARROW_SCHEMA,
-        )
-        pq.write_table(table, tmp, compression="zstd", use_dictionary=True, write_statistics=True)
-        os.replace(tmp, dest)
-        written.append(dest)
+    for tmp_p, dest_p in staged:
+        os.replace(tmp_p, dest_p)
+        written.append(dest_p)
     return written
 
 
@@ -951,6 +1054,20 @@ def ingest_mt5_ticks_canonical_streaming(
                 )
                 _get_writer(day_iso).write_table(sub_table)
             hardware_budget.enforce_memory_budget(context="ingest_ticks_canonical:batch")
+    except Exception:
+        for w in writers.values():
+            try:
+                w.close()
+            except Exception:
+                pass
+        writers.clear()
+        for tmp_p, _ in tmp_paths.values():
+            if tmp_p.exists():
+                try:
+                    tmp_p.unlink()
+                except OSError:
+                    pass
+        raise
     finally:
         for w in writers.values():
             w.close()
@@ -1090,6 +1207,66 @@ def build_canonical_historical_base(
             "size_bytes": p.stat().st_size,
         }
 
+    current_source_manifest = [
+        {"file_name": fn, "size_bytes": info["size_bytes"], "sha256": info["sha256"]}
+        for fn, info in sorted(source_index.items())
+    ]
+
+    # 1b. Fast-Path Criptográfico Forense de Idempotência (Etapa 2 — Celeron 6305 / 8 GB RAM):
+    # Valida SHA-256 real dos 15 CSVs originais E SHA-256 real de todas as partições Parquet em disco
+    # ANTES de executar split-check ou parse OHLCV (~1,6M dicts). Qualquer 1-byte alterado desativa o fast-path.
+    if (
+        existing_catalog
+        and existing_catalog.get("source_integrity_manifest") == current_source_manifest
+        and isinstance(existing_catalog.get("canonical_datasets"), list)
+        and (
+            (not include_ticks_858mb and all(d.get("granularity") != "TICK_MS" for d in existing_catalog["canonical_datasets"]))
+            or (
+                include_ticks_858mb
+                and (
+                    not any(info["meta"]["origin"] == "MT5_TICKS_EXPORT" for info in source_index.values())
+                    or any(d.get("granularity") == "TICK_MS" for d in existing_catalog["canonical_datasets"])
+                )
+            )
+        )
+    ):
+        all_partitions_intact = True
+        for prev_ds in existing_catalog["canonical_datasets"]:
+            try:
+                verify_canonical_dataset_integrity(prev_ds, catalog_path=catalog_path, repo_root=repo_root)
+            except IngestionIntegrityError:
+                all_partitions_intact = False
+                break
+        if all_partitions_intact:
+            peak_rss_mb = max(peak_rss_mb, hardware_budget.get_process_rss_mb())
+            elapsed_fast = round(time.perf_counter() - t_start, 3)
+            fast_events = [
+                {
+                    "dataset_id": d["dataset_id"],
+                    "action": "SKIPPED_IDEMPOTENT",
+                    "reason": "fast_path_source_and_output_sha256_match",
+                }
+                for d in existing_catalog["canonical_datasets"]
+            ]
+            fast_catalog = dict(existing_catalog)
+            fast_catalog["generated_at_utc"] = datetime.now(timezone.utc).isoformat()
+            fast_catalog["idempotency_fast_path_used"] = True
+            fast_catalog["idempotency_events"] = fast_events
+            fast_catalog["hardware_metrics"] = {
+                "target_hardware": "Intel Celeron 6305 / 8 GB RAM",
+                "ram_budget_limit_mb": round(hardware_budget.MAX_RAM_GB_PER_PROCESS * 1024.0, 2),
+                "duckdb_memory_limit": "1GB",
+                "duckdb_threads": hardware_budget.clamp_workers(2),
+                "current_rss_mb": round(hardware_budget.get_process_rss_mb(), 3),
+                "peak_rss_mb": round(peak_rss_mb, 3),
+                "elapsed_sec": elapsed_fast,
+            }
+            catalog_path.parent.mkdir(parents=True, exist_ok=True)
+            tmp_cat = catalog_path.with_suffix(".json.tmp")
+            tmp_cat.write_text(json.dumps(fast_catalog, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+            os.replace(tmp_cat, catalog_path)
+            return fast_catalog
+
     # 2. Comprovação de duplicação 100% dos 3 fragmentos WIN$_M1 vs consolidado
     split_check = m01.verify_win_m1_split_vs_consolidated(dados_dir)
     redundant_split_names = set(split_check.get("split_files", [])) if split_check.get("exact_row_by_row_match") else set()
@@ -1111,6 +1288,27 @@ def build_canonical_historical_base(
             ),
         })
 
+    # Fast-path parcial por grupo OHLCV (quando apenas 1 partição ou 1 arquivo mudou, evita re-parse dos grupos intactos)
+    intact_ohlcv_group_files: set[str] = set()
+    intact_ohlcv_datasets_by_id: dict[str, dict[str, Any]] = {}
+    for ds_id, prev_ds in existing_by_id.items():
+        if prev_ds.get("granularity") == "TICK_MS":
+            continue
+        prev_src = prev_ds.get("source_files") or []
+        if prev_src and all(
+            (sf["file_name"] in source_index)
+            and (source_index[sf["file_name"]]["sha256"] == sf["sha256"])
+            and (source_index[sf["file_name"]]["size_bytes"] == sf["size_bytes"])
+            for sf in prev_src
+        ):
+            try:
+                verify_canonical_dataset_integrity(prev_ds, catalog_path=catalog_path, repo_root=repo_root)
+                intact_ohlcv_datasets_by_id[ds_id] = prev_ds
+                for sf in prev_src:
+                    intact_ohlcv_group_files.add(sf["file_name"])
+            except IngestionIntegrityError:
+                pass
+
     # 3. Classifica demais OHLCV (checando truncamento silencioso antes de aceitar)
     accepted_ohlcv_groups: dict[tuple[str, str, str], list[str]] = {}  # (origin, granularity, symbol) -> [file_names]
     tick_files: list[str] = []
@@ -1123,8 +1321,12 @@ def build_canonical_historical_base(
             tick_files.append(fname)
             continue
 
-        # Checa truncamento silencioso de forma leve (contagem de linhas + 1ª/última data)
-        # Parse completo só para arquivos elegíveis ou verificação exata de truncamento
+        if fname in intact_ohlcv_group_files:
+            key = (meta["origin"], meta["granularity"], meta["symbol"])
+            accepted_ohlcv_groups.setdefault(key, []).append(fname)
+            continue
+
+        # Parse completo só para arquivos novos/alterados ou cuja partição precisou ser reconstruída
         rows, pstats = _parse_ohlcv_csv_to_canonical_rows(
             info["path"],
             meta,
@@ -1163,13 +1365,25 @@ def build_canonical_historical_base(
         ]
 
         # Verificação estrita de idempotência: mesmos source_sha256 + partições intactas em disco -> SKIPPED_IDEMPOTENT
-        prev_ds = existing_by_id.get(ds_id)
+        prev_ds = intact_ohlcv_datasets_by_id.get(ds_id) or existing_by_id.get(ds_id)
         if prev_ds is not None and prev_ds.get("source_files") == src_entries:
-            part_files = sorted(ds_dir.glob("year=*/data.parquet")) if ds_dir.is_dir() else []
-            if part_files and _hash_partition_files(part_files, ds_dir) == prev_ds.get("dataset_sha256"):
+            try:
+                verify_canonical_dataset_integrity(prev_ds, catalog_path=catalog_path, repo_root=repo_root)
                 canonical_datasets.append(prev_ds)
                 idempotency_events.append({"dataset_id": ds_id, "action": "SKIPPED_IDEMPOTENT", "reason": "source_sha256_and_output_hash_match"})
                 continue
+            except IngestionIntegrityError:
+                # Se alguma partição foi corrompida, garante que todos os arquivos do grupo estejam parseados para reconstrução
+                for fn_need in fnames:
+                    if "parsed_rows" not in source_index[fn_need]:
+                        m_need = source_index[fn_need]["meta"]
+                        r_n, st_n = _parse_ohlcv_csv_to_canonical_rows(
+                            source_index[fn_need]["path"],
+                            m_need,
+                            quarantine_sessions=QUARANTINED_M1_GAP_SESSIONS if (m_need["origin"] == "MT5_OHLCV_EXPORT" and m_need["granularity"] == "M1") else frozenset(),
+                        )
+                        source_index[fn_need]["parsed_rows"] = r_n
+                        source_index[fn_need]["parse_stats"] = st_n
 
         # Merge somente dentro da MESMA origem/granularidade/ativo e com prova de paridade exata
         merged_rows = source_index[fnames[0]]["parsed_rows"]
@@ -1338,15 +1552,15 @@ def build_canonical_historical_base(
             "peak_rss_mb": round(peak_rss_mb, 3),
             "elapsed_sec": elapsed_total,
         },
+        "idempotency_fast_path_used": False,
         "idempotency_events": idempotency_events,
         "canonical_datasets": canonical_datasets,
         "repo_reference_datasets": repo_reference_datasets,
         "rejected_sources": rejected_sources,
-        "source_integrity_manifest": [
-            {"file_name": fn, "size_bytes": info["size_bytes"], "sha256": info["sha256"]}
-            for fn, info in sorted(source_index.items())
-        ],
+        "source_integrity_manifest": current_source_manifest,
     }
+    if "reconciliation_errata" in existing_catalog:
+        catalog["reconciliation_errata"] = existing_catalog["reconciliation_errata"]
 
     catalog_path.parent.mkdir(parents=True, exist_ok=True)
     tmp_cat = catalog_path.with_suffix(".json.tmp")

@@ -436,13 +436,14 @@ def test_08_timestamp_normalization_sorting_and_invalid_query_rejection(tmp_path
         "2025-05-05T12:05:00+00:00",
     ]
 
-    # Ticks: 09:00:01 sem .mmm normalizado para 12:00:01.000+00:00
+    # Ticks: 09:00:01 sem .mmm normalizado para 12:00:01.000+00:00 (com política explícita de duplicatas)
     tk_res = cp.read_canonical_dataset(
         catalog_path,
         dataset_id="DS-MT5-RAW-TICKS-WIN-v1",
         start_date="2025-05-05",
         end_date="2025-05-05",
         usage="MICROSTRUCTURE_TAPE_DIAGNOSTIC_EX_HOLDOUT",
+        tick_duplicate_policy="INCLUDE_ALL",
     )
     assert tk_res["rows"][-1]["timestamp_utc"] == "2025-05-05T12:00:01.000+00:00"
     assert tk_res["rows"][-1]["timestamp_brt"] == "2025-05-05T09:00:01.000-03:00"

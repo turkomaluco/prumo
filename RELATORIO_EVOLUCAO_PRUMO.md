@@ -2498,3 +2498,25 @@ Foram detectados e formalmente resolvidos **2 conflitos** entre `PLANO_ALPHA_PRU
 - **3. Verificação Automatizada (`seed=42`, `PYTHONDONTWRITEBYTECODE=1`, `-p no:cacheprovider`):**
   - Suíte consolidada (`8` arquivos: Missão 02, Missão 01, segurança, Manifesto v3.1, `params.yaml`, Holdout/Embargo e suíte adversarial): **`49 passed in 17.94s`** (`0 failed`, `0 skipped`).
 - **4. Estado final:** **`AGUARDAR | PAUSA_GERAL_OHLCV_ALPHA_HUNTING`** (parada formal concluída; aguardando revisão independente do GPT-6).
+
+
+---
+
+## Ciclo 85 — Gate Adversarial da Base M02 & Fast-Path Criptográfico de Idempotência (`CONGELAR_BASE_M02`)
+- **Data/Horário:** 2026-12-19 22:48 BRT
+- **Branch de desenvolvimento isolada:** `dev/quant-autonomo-v081` (base `3a2e579`, `main` preservada intacta em `e863f46`; sem push)
+- **Arquivos constitucionais, lógica de produção (`engine/prumo_engine/`), CSVs originais, travas e Holdout:** 100% intocados (`5/5` SHA-256 verificados; `orders_enabled = false`, `entry_permitted = false`, `fail_closed = true`, `WDO.costs_validated = false`, `PRUMO_SEED = 42`, `PYTHONHASHSEED = 42`). Zero nova hipótese OHLCV aberta.
+- **1. Hardening Adversarial & Fast-Path em `research/mission02_canonical_base/canonical_pipeline.py`:**
+  - `verify_canonical_dataset_integrity()`: validação criptográfica SHA-256 em disco de todas as partições Parquet e rejeição de `.tmp` órfãos antes de qualquer leitura (`read_canonical_dataset(..., verify_integrity=True)`).
+  - Gravação transacional em duas fases (staging `.tmp` → commit `os.replace`) com limpeza determinística em erro em `_write_ohlcv_partitioned_parquet()` e `ingest_mt5_ticks_canonical_streaming()` (zero artefato parcial ou `.tmp`).
+  - Propagação de `policy_path` em `enforce_canonical_holdout_guard()` e `read_canonical_dataset()` para bloqueio fail-closed em adulteração de `boundary_sha256` em `holdout_policy.yaml`.
+  - Obrigatoriedade fail-closed de `tick_duplicate_policy` (`INCLUDE_ALL` ou `EXCLUDE_EXACT_CONSECUTIVE_DUPLICATE`) para leitura de `DS-MT5-RAW-TICKS-WIN-v1` (mantendo `rows_dropped = 0`, `45.358` `EXACT_CONSECUTIVE_DUPLICATE`).
+  - Fast-path criptográfico forense de idempotência (global + parcial por grupo OHLCV) validando SHA-256 real dos 15 CSVs originais e das 35 partições ZSTD antes do parse OHLCV, preservando `reconciliation_errata` e todos os 7 `dataset_sha256`.
+- **2. Ganho Medido no Run #2 Real (Intel Celeron 6305 / 8 GB RAM):**
+  - Antes (`3a2e579`): `147,530 s` | pico RSS `1.440,652 MB` | `7/7 SKIPPED_IDEMPOTENT`.
+  - Depois (Fast-Path Forense): **`3,590 s`** (**41,1× mais rápido**, `-97,57%`) | pico RSS **`65,066 MB`** (**22,1× menos RAM**, `-95,48%`) | **`7/7 SKIPPED_IDEMPOTENT`** com os **7 `dataset_sha256` 100% idênticos**.
+- **3. Suíte Adversarial & Validação (`seed=42`, `PYTHONDONTWRITEBYTECODE=1`, `-p no:cacheprovider`):**
+  - Criada `engine/tests/test_mission02_adversarial_gate.py` (`8` testes cobrindo os 7 vetores adversariais + fast-path e travas de custos `WDO`/`WIN+rico`) e alinhado `test_08` em `engine/tests/test_mission02_canonical_base.py` à política explícita `tick_duplicate_policy="INCLUDE_ALL"`.
+  - Suíte consolidada (`9` arquivos): **`57 passed in 11.06s`** (`0 failed`, `0 skipped`).
+- **4. Relatório Formal & Veredito:**
+  - Gerado `docs/RELATORIO_FASE0_GATE_M02.md` com achados classificados (`0 CRÍTICO`, `1 ALTO` corrigido, `4 MÉDIO` corrigidos, `2 BAIXO` documentados) e veredito formal **`CONGELAR_BASE_M02`**, mantendo **`AGUARDAR | PAUSA_GERAL_OHLCV_ALPHA_HUNTING`**.

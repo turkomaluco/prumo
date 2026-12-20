@@ -1,6 +1,6 @@
 {
   "schema": "prumo-mission02-canonical-catalog-v1",
-  "generated_at_utc": "2026-12-20T01:16:03.780529+00:00",
+  "generated_at_utc": "2026-12-20T01:46:27.585446+00:00",
   "seed": 42,
   "operational_decision": "AGUARDAR",
   "research_status": "PAUSA_GERAL_OHLCV_ALPHA_HUNTING",
@@ -19,45 +19,45 @@
     "ram_budget_limit_mb": 2560.0,
     "duckdb_memory_limit": "1GB",
     "duckdb_threads": 2,
-    "current_rss_mb": 1440.656,
-    "peak_rss_mb": 1440.652,
-    "elapsed_sec": 147.53
+    "current_rss_mb": 65.066,
+    "peak_rss_mb": 65.066,
+    "elapsed_sec": 3.59
   },
   "idempotency_events": [
     {
       "dataset_id": "DS-MT5-ADJ-M1-WDO-v1",
       "action": "SKIPPED_IDEMPOTENT",
-      "reason": "source_sha256_and_output_hash_match"
+      "reason": "fast_path_source_and_output_sha256_match"
     },
     {
       "dataset_id": "DS-MT5-ADJ-M1-WIN-v1",
       "action": "SKIPPED_IDEMPOTENT",
-      "reason": "source_sha256_and_output_hash_match"
+      "reason": "fast_path_source_and_output_sha256_match"
     },
     {
       "dataset_id": "DS-PROFITCHART-ADJ-D1-WDO-v1",
       "action": "SKIPPED_IDEMPOTENT",
-      "reason": "source_sha256_and_output_hash_match"
+      "reason": "fast_path_source_and_output_sha256_match"
     },
     {
       "dataset_id": "DS-PROFITCHART-ADJ-D1-WIN-v1",
       "action": "SKIPPED_IDEMPOTENT",
-      "reason": "source_sha256_and_output_hash_match"
+      "reason": "fast_path_source_and_output_sha256_match"
     },
     {
       "dataset_id": "DS-PROFITCHART-ADJ-M5-WDO-v1",
       "action": "SKIPPED_IDEMPOTENT",
-      "reason": "source_sha256_and_output_hash_match"
+      "reason": "fast_path_source_and_output_sha256_match"
     },
     {
       "dataset_id": "DS-PROFITCHART-ADJ-M5-WIN-v1",
       "action": "SKIPPED_IDEMPOTENT",
-      "reason": "source_sha256_and_output_hash_match"
+      "reason": "fast_path_source_and_output_sha256_match"
     },
     {
       "dataset_id": "DS-MT5-RAW-TICKS-WIN-v1",
       "action": "SKIPPED_IDEMPOTENT",
-      "reason": "source_sha256_and_output_hash_match"
+      "reason": "fast_path_source_and_output_sha256_match"
     }
   ],
   "canonical_datasets": [
@@ -987,5 +987,6 @@
       "target_hardware": "Intel Celeron 6305 / 8 GB RAM",
       "future_optimization": "Antecipar checagem de source_sha256 + dataset_sha256 antes do parse OHLCV no passo 3 para reduzir tempo e pico de RAM em execucoes no-op futuras."
     }
-  }
+  },
+  "idempotency_fast_path_used": true
 }
