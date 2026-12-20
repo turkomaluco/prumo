@@ -1,0 +1,275 @@
+"""Testes unitários do coletor isolado somente-leitura tools/capture_mt5_ticks_isolated.py.
+
+Cobre:
+1. Modo --dry-run (Python + CLI real sem conectar ao MT5 nem gravar arquivos).
+2. Bloqueio fail-closed de Holdout/Embargo (2026-11-19..2026-12-16 e 2026-01-07..2026-03-13),
+   adulteração de boundary_sha256 e datas retroativas.
+3. Escrita atômica Parquet ZSTD particionada por pregão (America/Sao_Paulo), manifesto SHA-256,
+   classificação de duplicatas (rows_dropped=0) e zero resíduos .tmp em falha mid-write.
+4. Detecção explícita de ausência de Bid/Ask (trade-only FLAGS=56 -> MissingBBOError fail-closed).
+5. Guarda AST estática anti-roteamento de ordens e clamp de batch_size para Celeron 6305 / 8 GB RAM.
+"""
+from __future__ import annotations
+
+import ast
+import hashlib
+import json
+import os
+import subprocess
+import sys
+from datetime import date, datetime, timezone
+from pathlib import Path
+from typing import Any
+
+import pyarrow.parquet as pq
+import pytest
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+TOOLS_DIR = REPO_ROOT / "tools"
+ENGINE_DIR = REPO_ROOT / "engine"
+for _p in (TOOLS_DIR, ENGINE_DIR):
+    if str(_p) not in sys.path:
+        sys.path.insert(0, str(_p))
+
+import capture_mt5_ticks_isolated as cap  # noqa: E402
+from prumo_engine import holdout_guard  # noqa: E402
+
+
+def _make_sample_bbo_ticks(day_iso: str = "2026-12-21") -> list[dict[str, Any]]:
+    """Cria lote determinístico com Bid/Ask reais + duplicata consecutiva + evento distinto no mesmo ms."""
+    base_dt = datetime.fromisoformat(f"{day_iso}T10:00:00.100-03:00").astimezone(timezone.utc)
+    ms0 = int(base_dt.timestamp() * 1000)
+    return [
+        {"time_msc": ms0, "bid": 168000.0, "ask": 168005.0, "last": 168005.0, "volume": 5.0, "flags": 62},
+        {"time_msc": ms0, "bid": 168000.0, "ask": 168005.0, "last": 168005.0, "volume": 5.0, "flags": 62},
+        {"time_msc": ms0, "bid": 168000.0, "ask": 168010.0, "last": 168005.0, "volume": 2.0, "flags": 62},
+        {"time_msc": ms0 + 250, "bid": 168005.0, "ask": 168010.0, "last": 168010.0, "volume": 10.0, "flags": 62},
+    ]
+
+
+# ---------------------------------------------------------------------------
+# 1. MODO --dry-run (PYTHON E CLI SEM MT5)
+# ---------------------------------------------------------------------------
+
+def test_01_dry_run_mode_validates_without_mt5_or_disk_writes(tmp_path: Path) -> None:
+    out_dir = tmp_path / "out_dry"
+    res = cap.run_capture_cli(
+        symbol="WING27",
+        session_date="2026-12-21",
+        output_dir=out_dir,
+        dry_run=True,
+        batch_size=10_000,
+        reference_today_brt=date(2026, 12, 21),
+    )
+    assert res["mode"] == "DRY_RUN"
+    assert res["mt5_connected"] is False
+    assert res["files_written"] == 0
+    assert res["orders_enabled"] is False
+    assert res["entry_permitted"] is False
+    assert res["fail_closed"] is True
+    assert res["operational_decision"] == "AGUARDAR"
+    assert res["seed"] == 42
+    assert not out_dir.exists()
+
+    # Execução real da CLI em subprocesso com --dry-run (data futura segura)
+    env = dict(os.environ)
+    env.update({
+        "PRUMO_SEED": "42",
+        "PYTHONHASHSEED": "42",
+        "PRUMO_FAIL_CLOSED": "true",
+        "PRUMO_ORDERS_ENABLED": "false",
+        "PYTHONDONTWRITEBYTECODE": "1",
+    })
+    proc = subprocess.run(
+        [
+            sys.executable,
+            str(TOOLS_DIR / "capture_mt5_ticks_isolated.py"),
+            "--symbol",
+            "WING27",
+            "--session-date",
+            "2026-12-21",
+            "--output-dir",
+            str(out_dir),
+            "--dry-run",
+        ],
+        capture_output=True,
+        text=True,
+        env=env,
+        check=False,
+    )
+    assert proc.returncode == 0, proc.stderr
+    payload = json.loads(proc.stdout)
+    assert payload["mode"] == "DRY_RUN"
+    assert payload["orders_enabled"] is False
+    assert payload["mt5_connected"] is False
+
+
+# ---------------------------------------------------------------------------
+# 2. BLOQUEIO FAIL-CLOSED DE HOLDOUT, EMBARGO, BOUNDARY SHA-256 E RETROATIVAS
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize(
+    "blocked_day",
+    [
+        "2026-01-15",  # HOLDOUT_DEFAULT
+        "2026-11-19",  # início EMBARGO_EXPANDED
+        "2026-11-23",  # fim EMBARGO_EXPANDED
+        "2026-11-24",  # início HOLDOUT_EXPANDED
+        "2026-12-16",  # fim HOLDOUT_EXPANDED
+    ],
+)
+def test_02_holdout_and_embargo_dates_blocked_fail_closed(tmp_path: Path, blocked_day: str) -> None:
+    with pytest.raises(cap.TickCaptureBlockedDateError, match="BLOQUEADO"):
+        cap.run_capture_cli(
+            symbol="WING27",
+            session_date=blocked_day,
+            output_dir=tmp_path / "out_ho",
+            dry_run=True,
+            reference_today_brt=date(2026, 1, 1),
+        )
+
+
+def test_02b_retroactive_date_and_tampered_boundary_sha256_blocked(tmp_path: Path) -> None:
+    # Data retroativa (< reference_today_brt) -> bloqueada em fail-closed
+    with pytest.raises(cap.TickCaptureBlockedDateError, match="data retroativa"):
+        cap.validate_capture_session_date("2026-12-18", reference_today_brt=date(2026, 12, 21))
+
+    # Adulteração em cópia temporária de holdout_policy.yaml -> bloqueia por boundary_sha256
+    real_policy = REPO_ROOT / "governance" / "policies" / "holdout_policy.yaml"
+    tampered = tmp_path / "holdout_policy_tampered.yaml"
+    tampered.write_text(real_policy.read_text(encoding="utf-8").replace("2026-12-16", "2026-12-01"), encoding="utf-8")
+    with pytest.raises(holdout_guard.HoldoutAccessError, match="boundary_sha256"):
+        cap.validate_capture_session_date(
+            "2026-12-21",
+            reference_today_brt=date(2026, 12, 21),
+            policy_path=tampered,
+        )
+
+
+# ---------------------------------------------------------------------------
+# 3. ESCRITA ATÔMICA PARQUET ZSTD, MANIFESTO SHA-256 E ZERO RESÍDUO .tmp
+# ---------------------------------------------------------------------------
+
+def test_03_atomic_parquet_write_manifest_sha256_and_cleanup_on_failure(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    out_dir = tmp_path / "capture_ok"
+    ticks = _make_sample_bbo_ticks("2026-12-21")
+
+    manifest = cap.write_ticks_partitioned_atomic(
+        ticks,
+        output_dir=out_dir,
+        symbol="WING27",
+        session_date="2026-12-21",
+        batch_size=100,
+        require_bbo=True,
+        reference_today_brt=date(2026, 12, 21),
+    )
+    assert manifest["record_count"] == 4
+    assert manifest["rows_dropped"] == 0
+    assert manifest["orders_enabled"] is False
+    assert manifest["operational_decision"] == "AGUARDAR"
+    assert manifest["bbo_audit"]["bbo_present"] is True
+    assert manifest["bbo_audit"]["diagnosis"] == "BBO_PRESENT"
+    assert manifest["duplicate_classification"] == {
+        "UNIQUE_MS": 2,
+        "EXACT_CONSECUTIVE_DUPLICATE": 1,
+        "SAME_MS_DISTINCT_EVENT": 1,
+    }
+    assert list(out_dir.rglob("*.tmp")) == []
+
+    # Verifica arquivo Parquet particionado por pregão BRT e SHA-256 real
+    part_path = out_dir / "WING27" / "date=2026-12-21" / "data.parquet"
+    assert part_path.is_file()
+    actual_sha = hashlib.sha256(part_path.read_bytes()).hexdigest()
+    assert manifest["partitions"][0]["sha256"] == actual_sha
+    table = pq.read_table(part_path)
+    assert table.num_rows == 4
+    assert table.column("spread_pts").to_pylist() == [5.0, 5.0, 10.0, 5.0]
+    assert table.column("session_date_brt").to_pylist() == ["2026-12-21"] * 4
+
+    # Simula falha no meio da gravação -> zero .parquet final e zero .tmp residual
+    out_fail = tmp_path / "capture_fail"
+    real_writer_cls = cap.pq.ParquetWriter
+
+    class _ExplodingWriter:
+        def __init__(self, path: Path, *args: Any, **kwargs: Any) -> None:
+            self._inner = real_writer_cls(path, *args, **kwargs)
+
+        def write_table(self, table: Any) -> None:
+            raise OSError("Simulated disk failure mid-write")
+
+        def close(self) -> None:
+            self._inner.close()
+
+    monkeypatch.setattr(cap.pq, "ParquetWriter", _ExplodingWriter)
+    with pytest.raises(OSError, match="Simulated disk failure"):
+        cap.write_ticks_partitioned_atomic(
+            ticks,
+            output_dir=out_fail,
+            symbol="WING27",
+            session_date="2026-12-21",
+            batch_size=100,
+            require_bbo=True,
+            reference_today_brt=date(2026, 12, 21),
+        )
+    assert list(out_fail.rglob("*.parquet")) == []
+    assert list(out_fail.rglob("*.tmp")) == []
+
+
+# ---------------------------------------------------------------------------
+# 4. DETECÇÃO EXPLÍCITA DE AUSÊNCIA DE BID/ASK (TRADE-ONLY FLAGS=56)
+# ---------------------------------------------------------------------------
+
+def test_04_missing_bid_ask_trade_only_detected_and_rejected_fail_closed(tmp_path: Path) -> None:
+    base_dt = datetime.fromisoformat("2026-12-21T10:00:00.100-03:00").astimezone(timezone.utc)
+    ms0 = int(base_dt.timestamp() * 1000)
+    trade_only_ticks = [
+        {"time_msc": ms0, "bid": 0.0, "ask": 0.0, "last": 168005.0, "volume": 5.0, "flags": 56},
+        {"time_msc": ms0 + 100, "bid": None, "ask": None, "last": 168010.0, "volume": 3.0, "flags": 56},
+    ]
+
+    diag = cap.assess_bbo_presence(trade_only_ticks)
+    assert diag["bbo_present"] is False
+    assert diag["has_bid_count"] == 0
+    assert diag["has_ask_count"] == 0
+    assert diag["diagnosis"] == "BBO_MISSING_TRADE_ONLY"
+
+    out_dir = tmp_path / "capture_no_bbo"
+    with pytest.raises(cap.MissingBBOError, match="BBO_MISSING_TRADE_ONLY"):
+        cap.write_ticks_partitioned_atomic(
+            trade_only_ticks,
+            output_dir=out_dir,
+            symbol="WING27",
+            session_date="2026-12-21",
+            batch_size=100,
+            require_bbo=True,
+            reference_today_brt=date(2026, 12, 21),
+        )
+    # Fail-closed: nenhum arquivo parcial ou .tmp deixado para trás
+    assert list(out_dir.rglob("*.parquet")) == []
+    assert list(out_dir.rglob("*.tmp")) == []
+
+
+# ---------------------------------------------------------------------------
+# 5. GUARDA AST ANTI-ROTEAMENTO & ORÇAMENTO DE BATCH (CELERON 6305 / 8 GB)
+# ---------------------------------------------------------------------------
+
+def test_05_ast_readonly_guard_and_hardware_batch_clamp() -> None:
+    src = (TOOLS_DIR / "capture_mt5_ticks_isolated.py").read_text(encoding="utf-8")
+    tree = ast.parse(src)
+    forbidden_calls = {"order_send", "order_check", "SendBuyOrder", "SendSellOrder", "CancelOrder"}
+    found_calls: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call):
+            if isinstance(node.func, ast.Attribute):
+                found_calls.add(node.func.attr)
+            elif isinstance(node.func, ast.Name):
+                found_calls.add(node.func.id)
+    assert found_calls.isdisjoint(forbidden_calls), f"Funções proibidas detectadas: {found_calls & forbidden_calls}"
+
+    # Clamp do batch_size para orçamento Celeron 6305 / 8 GB RAM
+    assert cap.clamp_batch_size(250_000) == cap.MAX_SAFE_BATCH_SIZE
+    assert cap.clamp_batch_size(10_000) == 10_000
+    with pytest.raises(ValueError):
+        cap.clamp_batch_size(10)

@@ -2520,3 +2520,23 @@ Foram detectados e formalmente resolvidos **2 conflitos** entre `PLANO_ALPHA_PRU
   - Suíte consolidada (`9` arquivos): **`57 passed in 11.06s`** (`0 failed`, `0 skipped`).
 - **4. Relatório Formal & Veredito:**
   - Gerado `docs/RELATORIO_FASE0_GATE_M02.md` com achados classificados (`0 CRÍTICO`, `1 ALTO` corrigido, `4 MÉDIO` corrigidos, `2 BAIXO` documentados) e veredito formal **`CONGELAR_BASE_M02`**, mantendo **`AGUARDAR | PAUSA_GERAL_OHLCV_ALPHA_HUNTING`**.
+
+
+---
+
+## Ciclo 86 — Reconciliação Somente-Leitura de Custos (`WDO` / `WIN+rico`) e Coletor Isolado de Ticks L1 (`--dry-run`)
+- **Data/Horário:** 2026-12-19 22:56 BRT
+- **Branch de desenvolvimento isolada:** `dev/quant-autonomo-v081` (base `01cf4da`, `main` preservada intacta em `e863f46`; sem push)
+- **Arquivos constitucionais, configurações de custos, scripts legados, travas e Holdout:** 100% intocados (`5/5` SHA-256 confirmados; `orders_enabled = false`, `entry_permitted = false`, `fail_closed = true`, `WDO.costs_validated = false`, `PRUMO_SEED = 42`, `PYTHONHASHSEED = 42`). Nenhuma coleta real executada e nenhuma hipótese OHLCV aberta.
+- **1. Reconciliação Somente-Leitura de Custos (`docs/RECONCILIACAO_CUSTOS_WDO_WIN_RICO.md`):**
+  - Mapeada a divergência no `WDO` entre `config/broker-cost-profiles.json` (`R$ 1,15/lado` em `inter`/`clear`/`rico`, `R$ 2,30/RT`) e `config/contract-specs.json` (`R$ 1,20/lado`, `R$ 2,40/RT`) — impacto de `+R$ 0,05/lado` (`+4,35%`, `+R$ 0,10/RT` base, `+R$ 0,20/RT` em `2x`), mantendo `WDO` `BLOQUEADO` (`validated = false`).
+  - Documentado o contraste `WIN + rico` (`validated = false`, bloqueado em fail-closed) vs. `WIN + inter` (`validated = true`, `R$ 0,30/lado`, `R$ 0,60/RT`).
+  - Registrado inventário e aviso dos `6` scripts legados intocados sem `require_validated_costs=True` explícito (`run_b3_structural_daily`, `run_global_spreads`, `run_informative_signals`, `run_preregistered`, `run_structural_b3`, `run_win60m_momentum`).
+  - Incluído checklist objetivo de campos e comandos PowerShell prontos para `scripts/audit_broker_note.py` quando houver nota SINACOR real de `WDO` ou `WIN+rico`.
+- **2. Coletor Isolado Somente-Leitura de Ticks BBO/L1 (`tools/capture_mt5_ticks_isolated.py`):**
+  - Código isolado com lazy-import de `MetaTrader5`, modo `--dry-run` validado (`45,84 MB` RSS, `mt5_connected = false`, `files_written = 0`, `orders_enabled = false`, `AGUARDAR`), zero funções de roteamento de ordens (verificado por guarda AST).
+  - Gravação Parquet ZSTD particionada por pregão (`America/Sao_Paulo`), escrita atômica (`.tmp` → `os.replace` com limpeza determinística em erro), manifesto SHA-256, bloqueio fail-closed contra datas no Holdout/Embargo (`2026-11-19..2026-12-16` e `2026-01-07..2026-03-13`) e datas retroativas, detecção explícita de ausência de Bid/Ask (`BBO_MISSING_TRADE_ONLY` → `MissingBBOError`), e clamp de lote (`<= 50.000`) + `hardware_budget` para Celeron 6305 / 8 GB RAM.
+- **3. Testes & Verificação (`seed=42`, `PYTHONDONTWRITEBYTECODE=1`, `-p no:cacheprovider`):**
+  - Criada suíte unitária `engine/tests/test_capture_mt5_ticks_isolated.py` (`10` casos: `--dry-run`, bloqueio Holdout/Embargo/boundary/retroativas, escrita atômica + manifesto + limpeza `.tmp`, detecção de ausência de Bid/Ask, guarda AST anti-roteamento e clamp de lote).
+  - Suíte consolidada (`11` arquivos: novo coletor, Missão 01, Missão 02, Gate Adversarial M02, segurança, Manifesto v3.1, `params.yaml`, Holdout/Embargo, custos/MT5 e suíte adversarial): **`79 passed in 14.59s`** (`0 failed`, `0 skipped`).
+- **4. Estado final:** **`AGUARDAR | PAUSA_GERAL_OHLCV_ALPHA_HUNTING`** (base M02 congelada em `CONGELAR_BASE_M02`, sem push).
