@@ -2457,3 +2457,44 @@ Foram detectados e formalmente resolvidos **2 conflitos** entre `PLANO_ALPHA_PRU
 - **2. Verificação Automatizada (`seed=42`, `PYTHONDONTWRITEBYTECODE=1`, `-p no:cacheprovider`):**
   - Suíte direcionada (`9` arquivos): **`46 passed in 12.62s`** (`0 failed`, `0 skipped`).
   - **Estado final:** **`AGUARDAR | PAUSA_GERAL_OHLCV_ALPHA_HUNTING`** (`orders_enabled = false`, `entry_permitted = false`, `fail_closed = true`, `WDO.costs_validated = false`, `main` intocada).
+
+
+---
+
+## Ciclo 83 — Missão 01: Auditoria Somente-Leitura e Plano de Preparação da Base Histórica (`dados hist/` + Repositório)
+- **Data/Horário:** 2026-12-19 18:58 BRT
+- **Branch de desenvolvimento isolada:** `dev/quant-autonomo-v081` (`main` preservada intacta em `e863f46`; sem push)
+- **Arquivos constitucionais, CSVs originais, travas e Holdout:** 100% intocados (`orders_enabled = false`, `entry_permitted = false`, `fail_closed = true`, `WDO.costs_validated = false`, `PRUMO_SEED = 42`). Zero pesquisa de alpha, zero grid search, zero novos indicadores.
+- **1. Entregáveis em Área Isolada de Pesquisa e Documentação:**
+  - Script de diagnóstico isolado: `research/mission01_data_audit/audit_historical_base.py` (streaming PyArrow `8 MiB/bloco` + DuckDB `memory_limit='1GB'`, `threads=2`).
+  - Artefato JSON verificável: `research/mission01_data_audit/mission01_historical_audit_seed42.json`.
+  - Relatório técnico completo para revisão independente (GPT-6): `docs/RELATORIO_MISSAO_01_AUDITORIA_BASE_HISTORICA.md`.
+  - Suíte automatizada: `engine/tests/test_mission01_historical_data_audit.py`.
+- **2. Principais Evidências Auditadas (`15` CSVs externos, `1.016,488 MiB`, pico RAM RSS = `188,44 MB << 2.560 MB`):**
+  - **Arquivo de `858,74 MiB` (`WIN$_202612031149_202612181831.csv`):** identificado como **ticks em milissegundos (`TICK_MS`)** com **`18.652.827` linhas válidas**, `0,0%` off-tick (`5 pts`), `100%` *trade-only* (`FLAGS=56`, `0` Bid, `0` Ask — sem book/spread), `491` ticks pós-18:25 e **10/12 pregões dentro do Holdout selado `expanded_m1_win` (`2026-11-24..2026-12-16`)** → mantido em quarentena fora da base M1.
+  - **Duplicação comprovada:** união dos 3 fragmentos `WIN$_M1` = `693.158` linhas idênticas byte a byte ao consolidado (`SHA-256` corpo `ca01cb2a...`).
+  - **Truncamento silencioso ProfitChart:** `WINFUT/WDOFUT 1min` truncados em `100.000` linhas (iniciando apenas em mar/2026, perdendo ~15 meses); `5min 2022–2024` iniciam apenas em mai/2023.
+  - **Incompatibilidade entre fontes (ex-Holdout):** MT5 `WIN$` M1 vs. ProfitChart `WINFUT_F_0` M1 diferem em `3.312,48 pts` (`ratio 1,01825×`, rolagem `2026-12-16`) e MT5 `WIN$` vs. Repo `WIN$N` diferem até `10.686 pts` (`ratio 1,0403–1,0616×`), apesar de correlação intradiária `r >= 0,99997`. Consolidar origens ou baselines distintos é vedado.
+  - **Classificação:** `4 CRÍTICO`, `5 ALTO`, `3 MÉDIO`, `1 BAIXO` (`base_approved_for_alpha = false`; apta apenas condicionalmente para retornos log/bps ex-Holdout em `WIN$` M1).
+- **3. Estado final:** **`AGUARDAR | PAUSA_GERAL_OHLCV_ALPHA_HUNTING`** (pronto para revisão independente do GPT-6).
+
+
+---
+
+## Ciclo 84 — Missão 02: Construção da Base Histórica Canônica, Segregação de Rollover e Proteção Fail-Closed de Holdout
+- **Data/Horário:** 2026-12-19 22:16 BRT
+- **Branch de desenvolvimento isolada:** `dev/quant-autonomo-v081` (`main` preservada intacta em `e863f46`; sem push)
+- **Arquivos constitucionais, CSVs originais, lógica de produção, travas e Holdout:** 100% intocados (`orders_enabled = false`, `entry_permitted = false`, `fail_closed = true`, `WDO.costs_validated = false`, `PRUMO_SEED = 42`, `PYTHONHASHSEED = 42`). Zero pesquisa de alpha, zero grid search, zero estratégias ou indicadores novos.
+- **1. Entregáveis Criados em Área Isolada de Pesquisa, Testes e Documentação:**
+  - Pipeline canônico determinístico, incremental e idempotente: `research/mission02_canonical_base/canonical_pipeline.py` (Entregas A–E: camada de ingestão com detecção de duplicação/truncamento, política formal de rollover `ROLLOVER_POLICIES`, proteção fail-closed de holdout com log JSONL `holdout_access_audit.jsonl`, streaming PyArrow C++ para ticks sem remoção de duplicatas, e camada de leitura DuckDB `memory_limit='1GB'`, `threads=2`).
+  - Catálogo canônico gerado: `research/mission02_canonical_base/canonical_catalog.json` (`prumo-mission02-canonical-catalog-v1`), com partições ZSTD em `research/mission02_canonical_base/canonical_store/` (adicionado ao `.gitignore`).
+  - Suíte de testes automatizados (12 categorias da Entrega F): `engine/tests/test_mission02_canonical_base.py` (`14` testes).
+  - Relatório técnico final (10 seções obrigatórias para revisão independente GPT-6): `docs/RELATORIO_BASE_HISTORICA_CANONICA_MISSAO_02.md`.
+- **2. Resultados Reais da Execução (Intel Celeron 6305 / 8 GB RAM):**
+  - **15 CSVs externos escaneados (`1.016,488 MiB`, 100% imutáveis):** `8` aceitos → `7` datasets canônicos (`20.166.327` registros totais, `186,64 MiB` ZSTD) + `4` referências somente-leitura do repositório (`WIN$N`, `WINZ26`, `WING27`, `WDOF27`); `7` rejeitados (`3` duplicatas redundantes `WIN$_M1` + `4` ProfitChart com truncamento silencioso).
+  - **Ticks WIN (`DS-MT5-RAW-TICKS-WIN-v1`):** `18.652.827` ticks preservados (`rows_dropped = 0`, `164,64 MiB` ZSTD em 12 partições diárias), classificados em `15.984.979` `UNIQUE_MS`, `2.622.490` `SAME_MS_DISTINCT_EVENT` e `45.358` `EXACT_CONSECUTIVE_DUPLICATE`; `0` Bid/Ask (`has_bbo = false`), `15.783.614` (`84,62%`) em `HOLDOUT_EXPANDED`.
+  - **Run #1 (Build completo):** `7/7 BUILT_CANONICAL`, `390,894 s`, pico RAM RSS = `1.518,145 MB << 2.560 MB`.
+  - **Run #2 (Prova de idempotência):** `7/7 SKIPPED_IDEMPOTENT`, hashes `dataset_sha256` 100% idênticos, `0` reescritas em disco, `147,530 s`, pico RAM RSS = `1.440,652 MB << 2.560 MB`.
+- **3. Verificação Automatizada (`seed=42`, `PYTHONDONTWRITEBYTECODE=1`, `-p no:cacheprovider`):**
+  - Suíte consolidada (`8` arquivos: Missão 02, Missão 01, segurança, Manifesto v3.1, `params.yaml`, Holdout/Embargo e suíte adversarial): **`49 passed in 17.94s`** (`0 failed`, `0 skipped`).
+- **4. Estado final:** **`AGUARDAR | PAUSA_GERAL_OHLCV_ALPHA_HUNTING`** (parada formal concluída; aguardando revisão independente do GPT-6).

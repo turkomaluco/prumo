@@ -1,0 +1,2543 @@
+{
+  "schema": "prumo-mission01-historical-base-audit-v1",
+  "generated_at_utc": "2026-12-19T21:55:19.912552+00:00",
+  "seed": 42,
+  "operational_decision": "AGUARDAR",
+  "research_status": "PAUSA_GERAL_OHLCV_ALPHA_HUNTING",
+  "orders_enabled": false,
+  "entry_permitted": false,
+  "fail_closed": true,
+  "wdo_costs_validated": false,
+  "base_approved_for_alpha": false,
+  "base_approval_note": "Base NÃO declarada aprovada de forma irrestrita: apta apenas para triagem em retornos log/bps ex-Holdout sobre MT5 WIN$ M1; bloqueada para tick/slippage em preço retroativo bruto (Seção 5.1), bloqueada para WDO (costs_validated=false) e vedada consolidação entre origens distintas.",
+  "dados_dir": "C:\\Users\\msimc\\Desktop\\dados hist",
+  "files_count": 15,
+  "total_external_bytes": 1065865370,
+  "total_external_mib": 1016.488,
+  "hardware_metrics": {
+    "target_hardware": "Intel Celeron 6305 / 8 GB RAM",
+    "ram_budget_limit_mb": 2560.0,
+    "duckdb_memory_limit": "1GB",
+    "duckdb_threads": 2,
+    "current_rss_mb": 133.078,
+    "peak_rss_mb": 188.441,
+    "total_audit_elapsed_sec": 160.527
+  },
+  "inventory_external_files": [
+    {
+      "file_name": "WDO$_M1_202112200900_202612181829.csv",
+      "path": "C:\\Users\\msimc\\Desktop\\dados hist\\WDO$_M1_202112200900_202612181829.csv",
+      "size_bytes": 47929352,
+      "size_mib": 45.709,
+      "last_write_utc": "2026-12-19T10:22:47.161542+00:00",
+      "encoding": "utf-8",
+      "delimiter": "\\t",
+      "columns": [
+        "<DATE>",
+        "<TIME>",
+        "<OPEN>",
+        "<HIGH>",
+        "<LOW>",
+        "<CLOSE>",
+        "<TICKVOL>",
+        "<VOL>",
+        "<SPREAD>"
+      ],
+      "symbol": "WDO",
+      "origin": "MT5_OHLCV_EXPORT",
+      "granularity": "M1",
+      "contract_structure": "adjusted_continuous",
+      "timezone_note": "naive_broker_clock_brt_assumed (America/Sao_Paulo, sem offset explícito)",
+      "sample_rows": [
+        "2021.12.20\t09:00:00\t8107.672\t8111.921\t8091.385\t8104.131\t3163\t8539\t1",
+        "2021.12.20\t09:01:00\t8104.131\t8116.170\t8102.715\t8106.256\t4136\t8009\t1",
+        "2021.12.20\t09:02:00\t8105.548\t8106.964\t8100.591\t8101.299\t3012\t7813\t1"
+      ],
+      "sha256": "e354d73c09b79122ad3864b0e411628ab3073f30b9ec9565a00a1627dbc9236a",
+      "total_rows": 699915,
+      "valid_rows": 699915,
+      "invalid_rows": 0,
+      "null_field_rows": 0,
+      "duplicate_timestamps": 0,
+      "ohlc_violations": 0,
+      "non_positive_price_rows": 0,
+      "negative_volume_rows": 0,
+      "off_tick_rows": 691365,
+      "off_tick_pct": 98.7784,
+      "outside_regular_session_rows": 0,
+      "sort_order": "ascending",
+      "asc_steps": 699914,
+      "desc_steps": 0,
+      "equal_steps": 0,
+      "first_timestamp": "2021-12-20 09:00:00",
+      "last_timestamp": "2026-12-18 18:29:00",
+      "min_session_date": "2021-12-20",
+      "max_session_date": "2026-12-18",
+      "sessions_count": 1248,
+      "median_bars_per_session": 570.0,
+      "min_bars_per_session": 327,
+      "max_bars_per_session": 571,
+      "incomplete_sessions_count": 7,
+      "incomplete_sessions_sample": [
+        {
+          "session_date": "2022-03-02",
+          "bars": 330
+        },
+        {
+          "session_date": "2023-02-22",
+          "bars": 330
+        },
+        {
+          "session_date": "2024-02-14",
+          "bars": 330
+        },
+        {
+          "session_date": "2024-09-27",
+          "bars": 512
+        },
+        {
+          "session_date": "2025-03-05",
+          "bars": 327
+        },
+        {
+          "session_date": "2026-02-18",
+          "bars": 330
+        },
+        {
+          "session_date": "2026-07-31",
+          "bars": 357
+        }
+      ],
+      "intraday_gaps_gt_30m_count": 0,
+      "max_intraday_gap_minutes": 15.0,
+      "large_inter_session_jumps_count": 4,
+      "max_inter_session_jump_pts": 462.892,
+      "large_inter_session_jumps_sample": [
+        {
+          "prev_session": "2022-09-30",
+          "session_date": "2022-10-03",
+          "jump_pts": 192.267,
+          "jump_pct": 2.6987
+        },
+        {
+          "prev_session": "2024-08-02",
+          "session_date": "2024-08-05",
+          "jump_pts": 156.197,
+          "jump_pct": 2.2787
+        },
+        {
+          "prev_session": "2026-10-02",
+          "session_date": "2026-10-05",
+          "jump_pts": 258.794,
+          "jump_pct": 4.8602
+        },
+        {
+          "prev_session": "2026-10-23",
+          "session_date": "2026-10-26",
+          "jump_pts": 462.892,
+          "jump_pct": 9.1896
+        }
+      ],
+      "holdout_overlap": {
+        "intersects_default_holdout": true,
+        "default_holdout_ranges": [
+          [
+            "2026-01-07",
+            "2026-03-13"
+          ]
+        ],
+        "intersects_expanded_embargo": true,
+        "expanded_embargo_ranges": [
+          [
+            "2026-01-05",
+            "2026-01-06"
+          ],
+          [
+            "2026-11-19",
+            "2026-11-23"
+          ]
+        ],
+        "intersects_expanded_holdout": true,
+        "expanded_holdout_ranges": [
+          [
+            "2026-11-24",
+            "2026-12-16"
+          ]
+        ]
+      },
+      "audit_elapsed_sec": 26.842,
+      "step_sec": 60
+    },
+    {
+      "file_name": "WDOFUT_F_0_1min_06-12-2024_06-12-2026.csv",
+      "path": "C:\\Users\\msimc\\Desktop\\dados hist\\WDOFUT_F_0_1min_06-12-2024_06-12-2026.csv",
+      "size_bytes": 8744711,
+      "size_mib": 8.34,
+      "last_write_utc": "2026-12-06T12:56:09.691082+00:00",
+      "encoding": "cp1252",
+      "delimiter": ";",
+      "columns": [
+        "Ativo",
+        "Data",
+        "Hora",
+        "Abertura",
+        "Máximo",
+        "Mínimo",
+        "Fechamento",
+        "Volume",
+        "Quantidade"
+      ],
+      "symbol": "WDO",
+      "origin": "PROFITCHART_NELOGICA_EXPORT",
+      "granularity": "M1",
+      "contract_structure": "adjusted_continuous_profitchart_F_0",
+      "timezone_note": "naive_broker_clock_brt_assumed (America/Sao_Paulo, sem offset explícito)",
+      "sample_rows": [
+        "WDOFUT;04/12/2026;18:29:00;5.731,000;5.733,500;5.730,000;5.730,000;72.047.005,00;1.257",
+        "WDOFUT;04/12/2026;18:28:00;5.730,500;5.732,000;5.730,000;5.731,500;117.136.570,00;2.044",
+        "WDOFUT;04/12/2026;18:27:00;5.731,500;5.732,000;5.730,000;5.730,500;196.394.450,00;3.427"
+      ],
+      "sha256": "127793e37ea5d1629a82733d9e19ad1c973676d3d725ce88c7d6e8547af843f4",
+      "total_rows": 100000,
+      "valid_rows": 100000,
+      "invalid_rows": 0,
+      "null_field_rows": 0,
+      "duplicate_timestamps": 0,
+      "ohlc_violations": 0,
+      "non_positive_price_rows": 0,
+      "negative_volume_rows": 0,
+      "off_tick_rows": 97150,
+      "off_tick_pct": 97.15,
+      "outside_regular_session_rows": 0,
+      "sort_order": "descending_reverse_chronological",
+      "asc_steps": 0,
+      "desc_steps": 99999,
+      "equal_steps": 0,
+      "first_timestamp": "2026-03-24 10:02:00",
+      "last_timestamp": "2026-12-04 18:29:00",
+      "min_session_date": "2026-03-24",
+      "max_session_date": "2026-12-04",
+      "sessions_count": 176,
+      "median_bars_per_session": 570.0,
+      "min_bars_per_session": 357,
+      "max_bars_per_session": 570,
+      "incomplete_sessions_count": 2,
+      "incomplete_sessions_sample": [
+        {
+          "session_date": "2026-03-24",
+          "bars": 508
+        },
+        {
+          "session_date": "2026-07-31",
+          "bars": 357
+        }
+      ],
+      "intraday_gaps_gt_30m_count": 0,
+      "max_intraday_gap_minutes": 15.0,
+      "large_inter_session_jumps_count": 2,
+      "max_inter_session_jump_pts": 462.892,
+      "large_inter_session_jumps_sample": [
+        {
+          "prev_session": "2026-10-02",
+          "session_date": "2026-10-05",
+          "jump_pts": 258.794,
+          "jump_pct": 4.8602
+        },
+        {
+          "prev_session": "2026-10-23",
+          "session_date": "2026-10-26",
+          "jump_pts": 462.892,
+          "jump_pct": 9.1896
+        }
+      ],
+      "holdout_overlap": {
+        "intersects_default_holdout": false,
+        "default_holdout_ranges": [],
+        "intersects_expanded_embargo": true,
+        "expanded_embargo_ranges": [
+          [
+            "2026-11-19",
+            "2026-11-23"
+          ]
+        ],
+        "intersects_expanded_holdout": true,
+        "expanded_holdout_ranges": [
+          [
+            "2026-11-24",
+            "2026-12-16"
+          ]
+        ]
+      },
+      "audit_elapsed_sec": 4.362,
+      "step_sec": 60
+    },
+    {
+      "file_name": "WDOFUT_F_0_5min_01-01-2022_01-01-2024.csv",
+      "path": "C:\\Users\\msimc\\Desktop\\dados hist\\WDOFUT_F_0_5min_01-01-2022_01-01-2024.csv",
+      "size_bytes": 1503470,
+      "size_mib": 1.434,
+      "last_write_utc": "2026-12-07T15:03:36.934683+00:00",
+      "encoding": "cp1252",
+      "delimiter": ";",
+      "columns": [
+        "Ativo",
+        "Data",
+        "Hora",
+        "Abertura",
+        "Máximo",
+        "Mínimo",
+        "Fechamento",
+        "Volume",
+        "Quantidade"
+      ],
+      "symbol": "WDO",
+      "origin": "PROFITCHART_NELOGICA_EXPORT",
+      "granularity": "M5",
+      "contract_structure": "adjusted_continuous_profitchart_F_0",
+      "timezone_note": "naive_broker_clock_brt_assumed (America/Sao_Paulo, sem offset explícito)",
+      "sample_rows": [
+        "WDOFUT;28/12/2023;18:25:00;5.922,235;5.924,668;5.919,802;5.921,626;597.961.372,51;10.098",
+        "WDOFUT;28/12/2023;18:20:00;5.922,843;5.925,276;5.921,626;5.922,235;399.195.832,54;6.739",
+        "WDOFUT;28/12/2023;18:15:00;5.928,926;5.929,534;5.922,235;5.922,843;406.336.742,31;6.856"
+      ],
+      "sha256": "44f023c235eaa76f6c657ed59f567a4270bda6104c313b476b7d75fb769088d2",
+      "total_rows": 16718,
+      "valid_rows": 16718,
+      "invalid_rows": 0,
+      "null_field_rows": 0,
+      "duplicate_timestamps": 0,
+      "ohlc_violations": 0,
+      "non_positive_price_rows": 0,
+      "negative_volume_rows": 0,
+      "off_tick_rows": 16718,
+      "off_tick_pct": 100.0,
+      "outside_regular_session_rows": 0,
+      "sort_order": "descending_reverse_chronological",
+      "asc_steps": 0,
+      "desc_steps": 16717,
+      "equal_steps": 0,
+      "first_timestamp": "2023-05-22 11:15:00",
+      "last_timestamp": "2023-12-28 18:25:00",
+      "min_session_date": "2023-05-22",
+      "max_session_date": "2023-12-28",
+      "sessions_count": 153,
+      "median_bars_per_session": 108.0,
+      "min_bars_per_session": 81,
+      "max_bars_per_session": 114,
+      "incomplete_sessions_count": 1,
+      "incomplete_sessions_sample": [
+        {
+          "session_date": "2023-05-22",
+          "bars": 81
+        }
+      ],
+      "intraday_gaps_gt_30m_count": 0,
+      "max_intraday_gap_minutes": 5.0,
+      "large_inter_session_jumps_count": 0,
+      "max_inter_session_jump_pts": 43.371,
+      "large_inter_session_jumps_sample": [],
+      "holdout_overlap": {
+        "intersects_default_holdout": false,
+        "default_holdout_ranges": [],
+        "intersects_expanded_embargo": false,
+        "expanded_embargo_ranges": [],
+        "intersects_expanded_holdout": false,
+        "expanded_holdout_ranges": []
+      },
+      "audit_elapsed_sec": 1.079,
+      "step_sec": 300
+    },
+    {
+      "file_name": "WDOFUT_F_0_5min_01-01-2024_01-01-2026.csv",
+      "path": "C:\\Users\\msimc\\Desktop\\dados hist\\WDOFUT_F_0_5min_01-01-2024_01-01-2026.csv",
+      "size_bytes": 5124159,
+      "size_mib": 4.887,
+      "last_write_utc": "2026-12-07T15:03:58.765199+00:00",
+      "encoding": "cp1252",
+      "delimiter": ";",
+      "columns": [
+        "Ativo",
+        "Data",
+        "Hora",
+        "Abertura",
+        "Máximo",
+        "Mínimo",
+        "Fechamento",
+        "Volume",
+        "Quantidade"
+      ],
+      "symbol": "WDO",
+      "origin": "PROFITCHART_NELOGICA_EXPORT",
+      "granularity": "M5",
+      "contract_structure": "adjusted_continuous_profitchart_F_0",
+      "timezone_note": "naive_broker_clock_brt_assumed (America/Sao_Paulo, sem offset explícito)",
+      "sample_rows": [
+        "WDOFUT;30/12/2025;18:25:00;5.946,602;5.949,296;5.944,446;5.947,679;536.086.490,04;9.015",
+        "WDOFUT;30/12/2025;18:20:00;5.944,446;5.949,835;5.941,213;5.947,141;641.953.636,80;10.799",
+        "WDOFUT;30/12/2025;18:15:00;5.945,524;5.947,141;5.943,369;5.943,369;478.812.535,92;8.054"
+      ],
+      "sha256": "db43b15fae6d15223f463697f32c9067b8f65cfa19250cab67812dec2b03272f",
+      "total_rows": 57005,
+      "valid_rows": 57005,
+      "invalid_rows": 0,
+      "null_field_rows": 0,
+      "duplicate_timestamps": 0,
+      "ohlc_violations": 0,
+      "non_positive_price_rows": 0,
+      "negative_volume_rows": 0,
+      "off_tick_rows": 57005,
+      "off_tick_pct": 100.0,
+      "outside_regular_session_rows": 0,
+      "sort_order": "descending_reverse_chronological",
+      "asc_steps": 0,
+      "desc_steps": 57004,
+      "equal_steps": 0,
+      "first_timestamp": "2024-01-02 09:00:00",
+      "last_timestamp": "2025-12-30 18:25:00",
+      "min_session_date": "2024-01-02",
+      "max_session_date": "2025-12-30",
+      "sessions_count": 501,
+      "median_bars_per_session": 114.0,
+      "min_bars_per_session": 66,
+      "max_bars_per_session": 114,
+      "incomplete_sessions_count": 2,
+      "incomplete_sessions_sample": [
+        {
+          "session_date": "2024-02-14",
+          "bars": 66
+        },
+        {
+          "session_date": "2025-03-05",
+          "bars": 66
+        }
+      ],
+      "intraday_gaps_gt_30m_count": 0,
+      "max_intraday_gap_minutes": 5.0,
+      "large_inter_session_jumps_count": 1,
+      "max_inter_session_jump_pts": 156.197,
+      "large_inter_session_jumps_sample": [
+        {
+          "prev_session": "2024-08-02",
+          "session_date": "2024-08-05",
+          "jump_pts": 156.197,
+          "jump_pct": 2.2787
+        }
+      ],
+      "holdout_overlap": {
+        "intersects_default_holdout": false,
+        "default_holdout_ranges": [],
+        "intersects_expanded_embargo": false,
+        "expanded_embargo_ranges": [],
+        "intersects_expanded_holdout": false,
+        "expanded_holdout_ranges": []
+      },
+      "audit_elapsed_sec": 2.503,
+      "step_sec": 300
+    },
+    {
+      "file_name": "WDOFUT_F_0_Diário_06-12-2024_06-12-2026.csv",
+      "path": "C:\\Users\\msimc\\Desktop\\dados hist\\WDOFUT_F_0_Diário_06-12-2024_06-12-2026.csv",
+      "size_bytes": 43170,
+      "size_mib": 0.041,
+      "last_write_utc": "2026-12-06T12:53:22.389194+00:00",
+      "encoding": "cp1252",
+      "delimiter": ";",
+      "columns": [
+        "Ativo",
+        "Data",
+        "Abertura",
+        "Máximo",
+        "Mínimo",
+        "Fechamento",
+        "Volume",
+        "Quantidade"
+      ],
+      "symbol": "WDO",
+      "origin": "PROFITCHART_NELOGICA_EXPORT",
+      "granularity": "D1",
+      "contract_structure": "adjusted_continuous_profitchart_F_0",
+      "timezone_note": "naive_broker_clock_brt_assumed (America/Sao_Paulo, sem offset explícito)",
+      "sample_rows": [
+        "WDOFUT;04/12/2026;5.718,000;5.743,000;5.695,000;5.730,000;158.436.751.030,00;2.769.328",
+        "WDOFUT;03/12/2026;5.640,500;5.716,000;5.617,000;5.690,500;173.165.612.160,00;3.059.502",
+        "WDOFUT;02/12/2026;5.613,000;5.641,500;5.595,000;5.623,500;129.191.980.085,00;2.299.946"
+      ],
+      "sha256": "2caea7cd7eaa80d040c799c846fa3eacd93b8347ab6f0d80b06bc56f18412c5d",
+      "total_rows": 496,
+      "valid_rows": 496,
+      "invalid_rows": 0,
+      "null_field_rows": 0,
+      "duplicate_timestamps": 0,
+      "ohlc_violations": 0,
+      "non_positive_price_rows": 0,
+      "negative_volume_rows": 0,
+      "off_tick_rows": 491,
+      "off_tick_pct": 98.9919,
+      "outside_regular_session_rows": 0,
+      "sort_order": "descending_reverse_chronological",
+      "asc_steps": 0,
+      "desc_steps": 495,
+      "equal_steps": 0,
+      "first_timestamp": "2024-12-06 00:00:00",
+      "last_timestamp": "2026-12-04 00:00:00",
+      "min_session_date": "2024-12-06",
+      "max_session_date": "2026-12-04",
+      "sessions_count": 496,
+      "median_bars_per_session": 1.0,
+      "min_bars_per_session": 1,
+      "max_bars_per_session": 1,
+      "incomplete_sessions_count": 0,
+      "incomplete_sessions_sample": [],
+      "intraday_gaps_gt_30m_count": 0,
+      "max_intraday_gap_minutes": 0.0,
+      "large_inter_session_jumps_count": 2,
+      "max_inter_session_jump_pts": 462.892,
+      "large_inter_session_jumps_sample": [
+        {
+          "prev_session": "2026-10-02",
+          "session_date": "2026-10-05",
+          "jump_pts": 258.794,
+          "jump_pct": 4.8602
+        },
+        {
+          "prev_session": "2026-10-23",
+          "session_date": "2026-10-26",
+          "jump_pts": 462.892,
+          "jump_pct": 9.1896
+        }
+      ],
+      "holdout_overlap": {
+        "intersects_default_holdout": true,
+        "default_holdout_ranges": [
+          [
+            "2026-01-07",
+            "2026-03-13"
+          ]
+        ],
+        "intersects_expanded_embargo": true,
+        "expanded_embargo_ranges": [
+          [
+            "2026-01-05",
+            "2026-01-06"
+          ],
+          [
+            "2026-11-19",
+            "2026-11-23"
+          ]
+        ],
+        "intersects_expanded_holdout": true,
+        "expanded_holdout_ranges": [
+          [
+            "2026-11-24",
+            "2026-12-16"
+          ]
+        ]
+      },
+      "audit_elapsed_sec": 0.028,
+      "step_sec": 86400
+    },
+    {
+      "file_name": "WIN$_202612031149_202612181831.csv",
+      "path": "C:\\Users\\msimc\\Desktop\\dados hist\\WIN$_202612031149_202612181831.csv",
+      "size_bytes": 900456356,
+      "size_mib": 858.742,
+      "last_write_utc": "2026-12-19T10:32:55.045493+00:00",
+      "encoding": "utf-8",
+      "delimiter": "\\t",
+      "columns": [
+        "<DATE>",
+        "<TIME>",
+        "<BID>",
+        "<ASK>",
+        "<LAST>",
+        "<VOLUME>",
+        "<FLAGS>"
+      ],
+      "symbol": "WIN",
+      "origin": "MT5_TICKS_EXPORT",
+      "granularity": "TICK_MS",
+      "contract_structure": "mt5_continuous_symbol_ticks",
+      "timezone_note": "naive_broker_clock_brt_assumed (America/Sao_Paulo, sem offset explícito)",
+      "sample_rows": [
+        "2026.12.03\t11:49:33.749\t\t\t172745\t4.00000000\t56",
+        "2026.12.03\t11:49:33.758\t\t\t172745\t1.00000000\t56",
+        "2026.12.03\t11:49:33.773\t\t\t172745\t25.00000000\t56"
+      ],
+      "sha256": "f60e21cabac0093e6df64af5fe936817c2fc1d34981b454b6933f76c47bd850b",
+      "total_rows": 18652827,
+      "valid_rows": 18652827,
+      "invalid_rows": 0,
+      "has_bid_rows": 0,
+      "has_ask_rows": 0,
+      "has_both_bid_ask_rows": 0,
+      "has_last_rows": 18652827,
+      "has_volume_rows": 18652827,
+      "crossed_book_rows": 0,
+      "off_tick_last_rows": 0,
+      "off_tick_last_pct": 0.0,
+      "off_tick_bid_ask_rows": 0,
+      "non_positive_price_rows": 0,
+      "timestamp_regressions": 0,
+      "exact_consecutive_duplicates": 45358,
+      "outside_regular_session_rows": 491,
+      "flags_top10": {
+        "56": 18652827
+      },
+      "first_timestamp": "2026-12-03 11:49:33.749",
+      "last_timestamp": "2026-12-18 18:31:27.313",
+      "min_session_date": "2026-12-03",
+      "max_session_date": "2026-12-18",
+      "sessions_count": 12,
+      "per_session_summary": [
+        {
+          "session_date": "2026-12-03",
+          "ticks": 1020190,
+          "first_time": "11:49:33.749",
+          "last_time": "18:31:25.191"
+        },
+        {
+          "session_date": "2026-12-04",
+          "ticks": 1580595,
+          "first_time": "09:03:02.662",
+          "last_time": "18:31:18.651"
+        },
+        {
+          "session_date": "2026-12-07",
+          "ticks": 1891677,
+          "first_time": "09:03:05.935",
+          "last_time": "18:31:26.529"
+        },
+        {
+          "session_date": "2026-12-08",
+          "ticks": 1784973,
+          "first_time": "09:03:05.467",
+          "last_time": "18:31:24.217"
+        },
+        {
+          "session_date": "2026-12-09",
+          "ticks": 1736874,
+          "first_time": "09:02:51.401",
+          "last_time": "18:31:28.268"
+        },
+        {
+          "session_date": "2026-12-10",
+          "ticks": 1663623,
+          "first_time": "09:02:56.525",
+          "last_time": "18:31:21.068"
+        },
+        {
+          "session_date": "2026-12-11",
+          "ticks": 1489769,
+          "first_time": "09:02:30.671",
+          "last_time": "18:31:27.932"
+        },
+        {
+          "session_date": "2026-12-14",
+          "ticks": 1468574,
+          "first_time": "09:03:08.091",
+          "last_time": "18:31:18.359"
+        },
+        {
+          "session_date": "2026-12-15",
+          "ticks": 1557581,
+          "first_time": "09:02:43.508",
+          "last_time": "18:31:27.625"
+        },
+        {
+          "session_date": "2026-12-16",
+          "ticks": 1589758,
+          "first_time": "09:03:36.302",
+          "last_time": "18:31:19.905"
+        },
+        {
+          "session_date": "2026-12-17",
+          "ticks": 1475539,
+          "first_time": "09:03:11.301",
+          "last_time": "18:31:23.518"
+        },
+        {
+          "session_date": "2026-12-18",
+          "ticks": 1393674,
+          "first_time": "09:03:20.312",
+          "last_time": "18:31:27.313"
+        }
+      ],
+      "intraday_gaps_gt_60s_count": 12,
+      "max_intraday_gap_seconds": 388.444,
+      "holdout_overlap": {
+        "intersects_default_holdout": false,
+        "default_holdout_ranges": [],
+        "intersects_expanded_embargo": false,
+        "expanded_embargo_ranges": [],
+        "intersects_expanded_holdout": true,
+        "expanded_holdout_ranges": [
+          [
+            "2026-11-24",
+            "2026-12-16"
+          ]
+        ]
+      },
+      "audit_elapsed_sec": 57.84,
+      "streaming_throughput_mib_s": 14.85,
+      "engine_used": "pyarrow_csv_streaming_8mb_blocks"
+    },
+    {
+      "file_name": "WIN$_M1_202112200903_202112301824.csv",
+      "path": "C:\\Users\\msimc\\Desktop\\dados hist\\WIN$_M1_202112200903_202112301824.csv",
+      "size_bytes": 280637,
+      "size_mib": 0.268,
+      "last_write_utc": "2026-12-19T10:15:41.152551+00:00",
+      "encoding": "utf-8",
+      "delimiter": "\\t",
+      "columns": [
+        "<DATE>",
+        "<TIME>",
+        "<OPEN>",
+        "<HIGH>",
+        "<LOW>",
+        "<CLOSE>",
+        "<TICKVOL>",
+        "<VOL>",
+        "<SPREAD>"
+      ],
+      "symbol": "WIN",
+      "origin": "MT5_OHLCV_EXPORT",
+      "granularity": "M1",
+      "contract_structure": "adjusted_continuous",
+      "timezone_note": "naive_broker_clock_brt_assumed (America/Sao_Paulo, sem offset explícito)",
+      "sample_rows": [
+        "2021.12.20\t09:03:00\t186224\t186528\t186137\t186363\t20741\t63925\t1",
+        "2021.12.20\t09:04:00\t186355\t186572\t186329\t186528\t12332\t34755\t1",
+        "2021.12.20\t09:05:00\t186537\t186606\t186268\t186329\t15974\t42077\t1"
+      ],
+      "sha256": "ff672a2941e2a6066b42dbb6858fc610318f9fba1c5aad73a4b18319ce4f8c36",
+      "total_rows": 4517,
+      "valid_rows": 4517,
+      "invalid_rows": 0,
+      "null_field_rows": 0,
+      "duplicate_timestamps": 0,
+      "ohlc_violations": 0,
+      "non_positive_price_rows": 0,
+      "negative_volume_rows": 0,
+      "off_tick_rows": 4510,
+      "off_tick_pct": 99.845,
+      "outside_regular_session_rows": 0,
+      "sort_order": "ascending",
+      "asc_steps": 4516,
+      "desc_steps": 0,
+      "equal_steps": 0,
+      "first_timestamp": "2021-12-20 09:03:00",
+      "last_timestamp": "2021-12-30 18:24:00",
+      "min_session_date": "2021-12-20",
+      "max_session_date": "2021-12-30",
+      "sessions_count": 8,
+      "median_bars_per_session": 565.0,
+      "min_bars_per_session": 562,
+      "max_bars_per_session": 565,
+      "incomplete_sessions_count": 0,
+      "incomplete_sessions_sample": [],
+      "intraday_gaps_gt_30m_count": 0,
+      "max_intraday_gap_minutes": 1.0,
+      "large_inter_session_jumps_count": 0,
+      "max_inter_session_jump_pts": 1485.0,
+      "large_inter_session_jumps_sample": [],
+      "holdout_overlap": {
+        "intersects_default_holdout": false,
+        "default_holdout_ranges": [],
+        "intersects_expanded_embargo": false,
+        "expanded_embargo_ranges": [],
+        "intersects_expanded_holdout": false,
+        "expanded_holdout_ranges": []
+      },
+      "audit_elapsed_sec": 0.175,
+      "step_sec": 60
+    },
+    {
+      "file_name": "WIN$_M1_202112200903_202612181831.csv",
+      "path": "C:\\Users\\msimc\\Desktop\\dados hist\\WIN$_M1_202112200903_202612181831.csv",
+      "size_bytes": 43087526,
+      "size_mib": 41.091,
+      "last_write_utc": "2026-12-19T10:33:04.416270+00:00",
+      "encoding": "utf-8",
+      "delimiter": "\\t",
+      "columns": [
+        "<DATE>",
+        "<TIME>",
+        "<OPEN>",
+        "<HIGH>",
+        "<LOW>",
+        "<CLOSE>",
+        "<TICKVOL>",
+        "<VOL>",
+        "<SPREAD>"
+      ],
+      "symbol": "WIN",
+      "origin": "MT5_OHLCV_EXPORT",
+      "granularity": "M1",
+      "contract_structure": "adjusted_continuous",
+      "timezone_note": "naive_broker_clock_brt_assumed (America/Sao_Paulo, sem offset explícito)",
+      "sample_rows": [
+        "2021.12.20\t09:03:00\t186224\t186528\t186137\t186363\t20741\t63925\t1",
+        "2021.12.20\t09:04:00\t186355\t186572\t186329\t186528\t12332\t34755\t1",
+        "2021.12.20\t09:05:00\t186537\t186606\t186268\t186329\t15974\t42077\t1"
+      ],
+      "sha256": "f2f5d21d08101659318a09f59b197c87606ff59a438828333b883bd04f7ec5a5",
+      "total_rows": 693158,
+      "valid_rows": 693158,
+      "invalid_rows": 0,
+      "null_field_rows": 0,
+      "duplicate_timestamps": 0,
+      "ohlc_violations": 0,
+      "non_positive_price_rows": 0,
+      "negative_volume_rows": 0,
+      "off_tick_rows": 689854,
+      "off_tick_pct": 99.5233,
+      "outside_regular_session_rows": 1,
+      "sort_order": "ascending",
+      "asc_steps": 693157,
+      "desc_steps": 0,
+      "equal_steps": 0,
+      "first_timestamp": "2021-12-20 09:03:00",
+      "last_timestamp": "2026-12-18 18:31:00",
+      "min_session_date": "2021-12-20",
+      "max_session_date": "2026-12-18",
+      "sessions_count": 1248,
+      "median_bars_per_session": 565.0,
+      "min_bars_per_session": 325,
+      "max_bars_per_session": 566,
+      "incomplete_sessions_count": 7,
+      "incomplete_sessions_sample": [
+        {
+          "session_date": "2022-03-02",
+          "bars": 325
+        },
+        {
+          "session_date": "2023-02-22",
+          "bars": 325
+        },
+        {
+          "session_date": "2024-02-14",
+          "bars": 325
+        },
+        {
+          "session_date": "2025-03-05",
+          "bars": 325
+        },
+        {
+          "session_date": "2025-08-21",
+          "bars": 491
+        },
+        {
+          "session_date": "2026-02-18",
+          "bars": 325
+        },
+        {
+          "session_date": "2026-07-31",
+          "bars": 351
+        }
+      ],
+      "intraday_gaps_gt_30m_count": 2,
+      "max_intraday_gap_minutes": 70.0,
+      "large_inter_session_jumps_count": 9,
+      "max_inter_session_jump_pts": 31591.0,
+      "large_inter_session_jumps_sample": [
+        {
+          "prev_session": "2022-02-23",
+          "session_date": "2022-02-24",
+          "jump_pts": 4308.0,
+          "jump_pct": 2.2209
+        },
+        {
+          "prev_session": "2022-09-30",
+          "session_date": "2022-10-03",
+          "jump_pts": 5607.0,
+          "jump_pct": 3.1157
+        },
+        {
+          "prev_session": "2022-10-28",
+          "session_date": "2022-10-31",
+          "jump_pts": 6451.0,
+          "jump_pct": 3.4557
+        },
+        {
+          "prev_session": "2024-08-02",
+          "session_date": "2024-08-05",
+          "jump_pts": 3994.0,
+          "jump_pct": 2.3544
+        },
+        {
+          "prev_session": "2026-03-02",
+          "session_date": "2026-03-03",
+          "jump_pts": 4036.0,
+          "jump_pct": 1.8971
+        },
+        {
+          "prev_session": "2026-04-07",
+          "session_date": "2026-04-08",
+          "jump_pts": 5391.0,
+          "jump_pct": 2.5761
+        },
+        {
+          "prev_session": "2026-10-02",
+          "session_date": "2026-10-05",
+          "jump_pts": 18491.0,
+          "jump_pct": 9.2099
+        },
+        {
+          "prev_session": "2026-10-23",
+          "session_date": "2026-10-26",
+          "jump_pts": 31591.0,
+          "jump_pct": 14.8986
+        },
+        {
+          "prev_session": "2026-11-26",
+          "session_date": "2026-11-27",
+          "jump_pts": 5132.0,
+          "jump_pct": 2.8163
+        }
+      ],
+      "holdout_overlap": {
+        "intersects_default_holdout": true,
+        "default_holdout_ranges": [
+          [
+            "2026-01-07",
+            "2026-03-13"
+          ]
+        ],
+        "intersects_expanded_embargo": true,
+        "expanded_embargo_ranges": [
+          [
+            "2026-01-05",
+            "2026-01-06"
+          ],
+          [
+            "2026-11-19",
+            "2026-11-23"
+          ]
+        ],
+        "intersects_expanded_holdout": true,
+        "expanded_holdout_ranges": [
+          [
+            "2026-11-24",
+            "2026-12-16"
+          ]
+        ]
+      },
+      "audit_elapsed_sec": 25.822,
+      "step_sec": 60
+    },
+    {
+      "file_name": "WIN$_M1_202201030900_202312281824.csv",
+      "path": "C:\\Users\\msimc\\Desktop\\dados hist\\WIN$_M1_202201030900_202312281824.csv",
+      "size_bytes": 16866383,
+      "size_mib": 16.085,
+      "last_write_utc": "2026-12-19T10:13:52.388728+00:00",
+      "encoding": "utf-8",
+      "delimiter": "\\t",
+      "columns": [
+        "<DATE>",
+        "<TIME>",
+        "<OPEN>",
+        "<HIGH>",
+        "<LOW>",
+        "<CLOSE>",
+        "<TICKVOL>",
+        "<VOL>",
+        "<SPREAD>"
+      ],
+      "symbol": "WIN",
+      "origin": "MT5_OHLCV_EXPORT",
+      "granularity": "M1",
+      "contract_structure": "adjusted_continuous",
+      "timezone_note": "naive_broker_clock_brt_assumed (America/Sao_Paulo, sem offset explícito)",
+      "sample_rows": [
+        "2022.01.03\t09:00:00\t184826\t184878\t184661\t184765\t8405\t18939\t1",
+        "2022.01.03\t09:01:00\t184765\t184939\t184696\t184835\t17953\t38711\t1",
+        "2022.01.03\t09:02:00\t184843\t184887\t184661\t184678\t11210\t25704\t1"
+      ],
+      "sha256": "13dc7e10cf6b6944835ab8a4fd4073a860d47cd38dc260bb400391a667734244",
+      "total_rows": 271005,
+      "valid_rows": 271005,
+      "invalid_rows": 0,
+      "null_field_rows": 0,
+      "duplicate_timestamps": 0,
+      "ohlc_violations": 0,
+      "non_positive_price_rows": 0,
+      "negative_volume_rows": 0,
+      "off_tick_rows": 270283,
+      "off_tick_pct": 99.7336,
+      "outside_regular_session_rows": 0,
+      "sort_order": "ascending",
+      "asc_steps": 271004,
+      "desc_steps": 0,
+      "equal_steps": 0,
+      "first_timestamp": "2022-01-03 09:00:00",
+      "last_timestamp": "2023-12-28 18:24:00",
+      "min_session_date": "2022-01-03",
+      "max_session_date": "2023-12-28",
+      "sessions_count": 498,
+      "median_bars_per_session": 535.0,
+      "min_bars_per_session": 325,
+      "max_bars_per_session": 566,
+      "incomplete_sessions_count": 2,
+      "incomplete_sessions_sample": [
+        {
+          "session_date": "2022-03-02",
+          "bars": 325
+        },
+        {
+          "session_date": "2023-02-22",
+          "bars": 325
+        }
+      ],
+      "intraday_gaps_gt_30m_count": 0,
+      "max_intraday_gap_minutes": 3.0,
+      "large_inter_session_jumps_count": 3,
+      "max_inter_session_jump_pts": 6451.0,
+      "large_inter_session_jumps_sample": [
+        {
+          "prev_session": "2022-02-23",
+          "session_date": "2022-02-24",
+          "jump_pts": 4308.0,
+          "jump_pct": 2.2209
+        },
+        {
+          "prev_session": "2022-09-30",
+          "session_date": "2022-10-03",
+          "jump_pts": 5607.0,
+          "jump_pct": 3.1157
+        },
+        {
+          "prev_session": "2022-10-28",
+          "session_date": "2022-10-31",
+          "jump_pts": 6451.0,
+          "jump_pct": 3.4557
+        }
+      ],
+      "holdout_overlap": {
+        "intersects_default_holdout": false,
+        "default_holdout_ranges": [],
+        "intersects_expanded_embargo": false,
+        "expanded_embargo_ranges": [],
+        "intersects_expanded_holdout": false,
+        "expanded_holdout_ranges": []
+      },
+      "audit_elapsed_sec": 9.921,
+      "step_sec": 60
+    },
+    {
+      "file_name": "WIN$_M1_202401020900_202612181831.csv",
+      "path": "C:\\Users\\msimc\\Desktop\\dados hist\\WIN$_M1_202401020900_202612181831.csv",
+      "size_bytes": 25940642,
+      "size_mib": 24.739,
+      "last_write_utc": "2026-12-19T10:11:48.427863+00:00",
+      "encoding": "utf-8",
+      "delimiter": "\\t",
+      "columns": [
+        "<DATE>",
+        "<TIME>",
+        "<OPEN>",
+        "<HIGH>",
+        "<LOW>",
+        "<CLOSE>",
+        "<TICKVOL>",
+        "<VOL>",
+        "<SPREAD>"
+      ],
+      "symbol": "WIN",
+      "origin": "MT5_OHLCV_EXPORT",
+      "granularity": "M1",
+      "contract_structure": "adjusted_continuous",
+      "timezone_note": "naive_broker_clock_brt_assumed (America/Sao_Paulo, sem offset explícito)",
+      "sample_rows": [
+        "2024.01.02\t09:00:00\t189853\t189874\t189713\t189755\t5933\t17733\t1",
+        "2024.01.02\t09:01:00\t189748\t189818\t189552\t189650\t24304\t61038\t1",
+        "2024.01.02\t09:02:00\t189643\t189692\t189404\t189481\t19507\t51017\t1"
+      ],
+      "sha256": "c69d9f8a580a7dbf445b8b6ace1da697b698af51ccc765d9cc96b10821a495bf",
+      "total_rows": 417636,
+      "valid_rows": 417636,
+      "invalid_rows": 0,
+      "null_field_rows": 0,
+      "duplicate_timestamps": 0,
+      "ohlc_violations": 0,
+      "non_positive_price_rows": 0,
+      "negative_volume_rows": 0,
+      "off_tick_rows": 415061,
+      "off_tick_pct": 99.3834,
+      "outside_regular_session_rows": 1,
+      "sort_order": "ascending",
+      "asc_steps": 417635,
+      "desc_steps": 0,
+      "equal_steps": 0,
+      "first_timestamp": "2024-01-02 09:00:00",
+      "last_timestamp": "2026-12-18 18:31:00",
+      "min_session_date": "2024-01-02",
+      "max_session_date": "2026-12-18",
+      "sessions_count": 742,
+      "median_bars_per_session": 565.0,
+      "min_bars_per_session": 325,
+      "max_bars_per_session": 566,
+      "incomplete_sessions_count": 5,
+      "incomplete_sessions_sample": [
+        {
+          "session_date": "2024-02-14",
+          "bars": 325
+        },
+        {
+          "session_date": "2025-03-05",
+          "bars": 325
+        },
+        {
+          "session_date": "2025-08-21",
+          "bars": 491
+        },
+        {
+          "session_date": "2026-02-18",
+          "bars": 325
+        },
+        {
+          "session_date": "2026-07-31",
+          "bars": 351
+        }
+      ],
+      "intraday_gaps_gt_30m_count": 2,
+      "max_intraday_gap_minutes": 70.0,
+      "large_inter_session_jumps_count": 6,
+      "max_inter_session_jump_pts": 31591.0,
+      "large_inter_session_jumps_sample": [
+        {
+          "prev_session": "2024-08-02",
+          "session_date": "2024-08-05",
+          "jump_pts": 3994.0,
+          "jump_pct": 2.3544
+        },
+        {
+          "prev_session": "2026-03-02",
+          "session_date": "2026-03-03",
+          "jump_pts": 4036.0,
+          "jump_pct": 1.8971
+        },
+        {
+          "prev_session": "2026-04-07",
+          "session_date": "2026-04-08",
+          "jump_pts": 5391.0,
+          "jump_pct": 2.5761
+        },
+        {
+          "prev_session": "2026-10-02",
+          "session_date": "2026-10-05",
+          "jump_pts": 18491.0,
+          "jump_pct": 9.2099
+        },
+        {
+          "prev_session": "2026-10-23",
+          "session_date": "2026-10-26",
+          "jump_pts": 31591.0,
+          "jump_pct": 14.8986
+        },
+        {
+          "prev_session": "2026-11-26",
+          "session_date": "2026-11-27",
+          "jump_pts": 5132.0,
+          "jump_pct": 2.8163
+        }
+      ],
+      "holdout_overlap": {
+        "intersects_default_holdout": true,
+        "default_holdout_ranges": [
+          [
+            "2026-01-07",
+            "2026-03-13"
+          ]
+        ],
+        "intersects_expanded_embargo": true,
+        "expanded_embargo_ranges": [
+          [
+            "2026-01-05",
+            "2026-01-06"
+          ],
+          [
+            "2026-11-19",
+            "2026-11-23"
+          ]
+        ],
+        "intersects_expanded_holdout": true,
+        "expanded_holdout_ranges": [
+          [
+            "2026-11-24",
+            "2026-12-16"
+          ]
+        ]
+      },
+      "audit_elapsed_sec": 15.841,
+      "step_sec": 60
+    },
+    {
+      "file_name": "WINFUT_F_0_1min_06-12-2024_06-12-2026.csv",
+      "path": "C:\\Users\\msimc\\Desktop\\dados hist\\WINFUT_F_0_1min_06-12-2024_06-12-2026.csv",
+      "size_bytes": 8180773,
+      "size_mib": 7.802,
+      "last_write_utc": "2026-12-06T12:56:08.826280+00:00",
+      "encoding": "cp1252",
+      "delimiter": ";",
+      "columns": [
+        "Ativo",
+        "Data",
+        "Hora",
+        "Abertura",
+        "Máximo",
+        "Mínimo",
+        "Fechamento",
+        "Volume",
+        "Quantidade"
+      ],
+      "symbol": "WIN",
+      "origin": "PROFITCHART_NELOGICA_EXPORT",
+      "granularity": "M1",
+      "contract_structure": "adjusted_continuous_profitchart_F_0",
+      "timezone_note": "naive_broker_clock_brt_assumed (America/Sao_Paulo, sem offset explícito)",
+      "sample_rows": [
+        "WINFUT;04/12/2026;18:24:00;170.925;170.975;170.860;170.965;866.270.679,00;25.336",
+        "WINFUT;04/12/2026;18:23:00;170.905;170.930;170.870;170.925;131.319.678,00;3.842",
+        "WINFUT;04/12/2026;18:22:00;170.895;170.935;170.885;170.905;96.838.464,00;2.833"
+      ],
+      "sha256": "588e769c93bb1a5176f27dc216cc4f61e3bac2d94253e72c3615c34cd1b808ec",
+      "total_rows": 100000,
+      "valid_rows": 100000,
+      "invalid_rows": 0,
+      "null_field_rows": 0,
+      "duplicate_timestamps": 0,
+      "ohlc_violations": 0,
+      "non_positive_price_rows": 0,
+      "negative_volume_rows": 0,
+      "off_tick_rows": 79498,
+      "off_tick_pct": 79.498,
+      "outside_regular_session_rows": 0,
+      "sort_order": "descending_reverse_chronological",
+      "asc_steps": 0,
+      "desc_steps": 99999,
+      "equal_steps": 0,
+      "first_timestamp": "2026-03-20 09:54:00",
+      "last_timestamp": "2026-12-04 18:24:00",
+      "min_session_date": "2026-03-20",
+      "max_session_date": "2026-12-04",
+      "sessions_count": 178,
+      "median_bars_per_session": 563.0,
+      "min_bars_per_session": 351,
+      "max_bars_per_session": 565,
+      "incomplete_sessions_count": 1,
+      "incomplete_sessions_sample": [
+        {
+          "session_date": "2026-07-31",
+          "bars": 351
+        }
+      ],
+      "intraday_gaps_gt_30m_count": 0,
+      "max_intraday_gap_minutes": 10.0,
+      "large_inter_session_jumps_count": 4,
+      "max_inter_session_jump_pts": 31025.0,
+      "large_inter_session_jumps_sample": [
+        {
+          "prev_session": "2026-04-07",
+          "session_date": "2026-04-08",
+          "jump_pts": 5294.0,
+          "jump_pct": 2.5759
+        },
+        {
+          "prev_session": "2026-10-02",
+          "session_date": "2026-10-05",
+          "jump_pts": 18159.0,
+          "jump_pct": 9.2096
+        },
+        {
+          "prev_session": "2026-10-23",
+          "session_date": "2026-10-26",
+          "jump_pts": 31025.0,
+          "jump_pct": 14.8987
+        },
+        {
+          "prev_session": "2026-11-26",
+          "session_date": "2026-11-27",
+          "jump_pts": 5040.0,
+          "jump_pct": 2.8163
+        }
+      ],
+      "holdout_overlap": {
+        "intersects_default_holdout": false,
+        "default_holdout_ranges": [],
+        "intersects_expanded_embargo": true,
+        "expanded_embargo_ranges": [
+          [
+            "2026-11-19",
+            "2026-11-23"
+          ]
+        ],
+        "intersects_expanded_holdout": true,
+        "expanded_holdout_ranges": [
+          [
+            "2026-11-24",
+            "2026-12-16"
+          ]
+        ]
+      },
+      "audit_elapsed_sec": 5.013,
+      "step_sec": 60
+    },
+    {
+      "file_name": "WINFUT_F_0_5min_01-01-2022_01-01-2024.csv",
+      "path": "C:\\Users\\msimc\\Desktop\\dados hist\\WINFUT_F_0_5min_01-01-2022_01-01-2024.csv",
+      "size_bytes": 1461607,
+      "size_mib": 1.394,
+      "last_write_utc": "2026-12-07T15:03:36.798058+00:00",
+      "encoding": "cp1252",
+      "delimiter": ";",
+      "columns": [
+        "Ativo",
+        "Data",
+        "Hora",
+        "Abertura",
+        "Máximo",
+        "Mínimo",
+        "Fechamento",
+        "Volume",
+        "Quantidade"
+      ],
+      "symbol": "WIN",
+      "origin": "PROFITCHART_NELOGICA_EXPORT",
+      "granularity": "M5",
+      "contract_structure": "adjusted_continuous_profitchart_F_0",
+      "timezone_note": "naive_broker_clock_brt_assumed (America/Sao_Paulo, sem offset explícito)",
+      "sample_rows": [
+        "WINFUT;28/12/2023;18:20:00;187.292;187.395;187.264;187.278;1.058.655.188,13;28.259",
+        "WINFUT;28/12/2023;18:15:00;187.285;187.333;187.250;187.292;1.131.155.827,35;30.199",
+        "WINFUT;28/12/2023;18:10:00;187.292;187.319;187.202;187.278;1.266.373.347,52;33.814"
+      ],
+      "sha256": "9944d9d0184f52173ac0fdaf28348271a1232b7fd5d4a28ad5de052509dd502e",
+      "total_rows": 17463,
+      "valid_rows": 17463,
+      "invalid_rows": 0,
+      "null_field_rows": 0,
+      "duplicate_timestamps": 0,
+      "ohlc_violations": 0,
+      "non_positive_price_rows": 0,
+      "negative_volume_rows": 0,
+      "off_tick_rows": 17431,
+      "off_tick_pct": 99.8168,
+      "outside_regular_session_rows": 0,
+      "sort_order": "descending_reverse_chronological",
+      "asc_steps": 0,
+      "desc_steps": 17462,
+      "equal_steps": 0,
+      "first_timestamp": "2023-05-09 16:45:00",
+      "last_timestamp": "2023-12-28 18:20:00",
+      "min_session_date": "2023-05-09",
+      "max_session_date": "2023-12-28",
+      "sessions_count": 162,
+      "median_bars_per_session": 107.0,
+      "min_bars_per_session": 14,
+      "max_bars_per_session": 113,
+      "incomplete_sessions_count": 1,
+      "incomplete_sessions_sample": [
+        {
+          "session_date": "2023-05-09",
+          "bars": 14
+        }
+      ],
+      "intraday_gaps_gt_30m_count": 0,
+      "max_intraday_gap_minutes": 5.0,
+      "large_inter_session_jumps_count": 0,
+      "max_inter_session_jump_pts": 1590.0,
+      "large_inter_session_jumps_sample": [],
+      "holdout_overlap": {
+        "intersects_default_holdout": false,
+        "default_holdout_ranges": [],
+        "intersects_expanded_embargo": false,
+        "expanded_embargo_ranges": [],
+        "intersects_expanded_holdout": false,
+        "expanded_holdout_ranges": []
+      },
+      "audit_elapsed_sec": 0.805,
+      "step_sec": 300
+    },
+    {
+      "file_name": "WINFUT_F_0_5min_01-01-2024_01-01-2026.csv",
+      "path": "C:\\Users\\msimc\\Desktop\\dados hist\\WINFUT_F_0_5min_01-01-2024_01-01-2026.csv",
+      "size_bytes": 4718177,
+      "size_mib": 4.5,
+      "last_write_utc": "2026-12-07T15:03:58.376883+00:00",
+      "encoding": "cp1252",
+      "delimiter": ";",
+      "columns": [
+        "Ativo",
+        "Data",
+        "Hora",
+        "Abertura",
+        "Máximo",
+        "Mínimo",
+        "Fechamento",
+        "Volume",
+        "Quantidade"
+      ],
+      "symbol": "WIN",
+      "origin": "PROFITCHART_NELOGICA_EXPORT",
+      "granularity": "M5",
+      "contract_structure": "adjusted_continuous_profitchart_F_0",
+      "timezone_note": "naive_broker_clock_brt_assumed (America/Sao_Paulo, sem offset explícito)",
+      "sample_rows": [
+        "WINFUT;30/12/2025;18:20:00;181.556;181.600;181.395;181.395;1.282.697.398,99;35.346",
+        "WINFUT;30/12/2025;18:15:00;181.406;181.594;181.389;181.550;1.568.688.502,87;43.215",
+        "WINFUT;30/12/2025;18:10:00;181.517;181.539;181.362;181.406;1.621.171.166,58;44.675"
+      ],
+      "sha256": "9f27335122fe1eaced570ec334948c72e8aaf25c676456963f9ada94faeb5587",
+      "total_rows": 56490,
+      "valid_rows": 56490,
+      "invalid_rows": 0,
+      "null_field_rows": 0,
+      "duplicate_timestamps": 0,
+      "ohlc_violations": 0,
+      "non_positive_price_rows": 0,
+      "negative_volume_rows": 0,
+      "off_tick_rows": 56387,
+      "off_tick_pct": 99.8177,
+      "outside_regular_session_rows": 0,
+      "sort_order": "descending_reverse_chronological",
+      "asc_steps": 0,
+      "desc_steps": 56489,
+      "equal_steps": 0,
+      "first_timestamp": "2024-01-02 09:00:00",
+      "last_timestamp": "2025-12-30 18:20:00",
+      "min_session_date": "2024-01-02",
+      "max_session_date": "2025-12-30",
+      "sessions_count": 501,
+      "median_bars_per_session": 113.0,
+      "min_bars_per_session": 65,
+      "max_bars_per_session": 113,
+      "incomplete_sessions_count": 3,
+      "incomplete_sessions_sample": [
+        {
+          "session_date": "2024-02-14",
+          "bars": 65
+        },
+        {
+          "session_date": "2025-03-05",
+          "bars": 65
+        },
+        {
+          "session_date": "2025-08-21",
+          "bars": 100
+        }
+      ],
+      "intraday_gaps_gt_30m_count": 2,
+      "max_intraday_gap_minutes": 70.0,
+      "large_inter_session_jumps_count": 1,
+      "max_inter_session_jump_pts": 3923.0,
+      "large_inter_session_jumps_sample": [
+        {
+          "prev_session": "2024-08-02",
+          "session_date": "2024-08-05",
+          "jump_pts": 3923.0,
+          "jump_pct": 2.3547
+        }
+      ],
+      "holdout_overlap": {
+        "intersects_default_holdout": false,
+        "default_holdout_ranges": [],
+        "intersects_expanded_embargo": false,
+        "expanded_embargo_ranges": [],
+        "intersects_expanded_holdout": false,
+        "expanded_holdout_ranges": []
+      },
+      "audit_elapsed_sec": 2.747,
+      "step_sec": 300
+    },
+    {
+      "file_name": "WINFUT_F_0_5min_01-08-2025_19-03-2026.csv",
+      "path": "C:\\Users\\msimc\\Desktop\\dados hist\\WINFUT_F_0_5min_01-08-2025_19-03-2026.csv",
+      "size_bytes": 1488667,
+      "size_mib": 1.42,
+      "last_write_utc": "2026-12-12T19:27:05.253258+00:00",
+      "encoding": "cp1252",
+      "delimiter": ";",
+      "columns": [
+        "Ativo",
+        "Data",
+        "Hora",
+        "Abertura",
+        "Máximo",
+        "Mínimo",
+        "Fechamento",
+        "Volume",
+        "Quantidade"
+      ],
+      "symbol": "WIN",
+      "origin": "PROFITCHART_NELOGICA_EXPORT",
+      "granularity": "M5",
+      "contract_structure": "adjusted_continuous_profitchart_F_0",
+      "timezone_note": "naive_broker_clock_brt_assumed (America/Sao_Paulo, sem offset explícito)",
+      "sample_rows": [
+        "WINFUT;19/03/2026;18:20:00;197.703;197.741;197.578;197.632;1.275.011.647,49;32.256",
+        "WINFUT;19/03/2026;18:15:00;197.616;197.719;197.540;197.703;807.920.089,51;20.440",
+        "WINFUT;19/03/2026;18:10:00;197.741;197.801;197.605;197.605;1.181.729.422,37;29.888"
+      ],
+      "sha256": "440cb948cff0c47d6f7b3cd22670d0a971a0c9fe698f9960b8f1923ba8a7add8",
+      "total_rows": 17793,
+      "valid_rows": 17793,
+      "invalid_rows": 0,
+      "null_field_rows": 0,
+      "duplicate_timestamps": 0,
+      "ohlc_violations": 0,
+      "non_positive_price_rows": 0,
+      "negative_volume_rows": 0,
+      "off_tick_rows": 17767,
+      "off_tick_pct": 99.8539,
+      "outside_regular_session_rows": 0,
+      "sort_order": "descending_reverse_chronological",
+      "asc_steps": 0,
+      "desc_steps": 17792,
+      "equal_steps": 0,
+      "first_timestamp": "2025-08-01 09:00:00",
+      "last_timestamp": "2026-03-19 18:20:00",
+      "min_session_date": "2025-08-01",
+      "max_session_date": "2026-03-19",
+      "sessions_count": 158,
+      "median_bars_per_session": 113.0,
+      "min_bars_per_session": 65,
+      "max_bars_per_session": 113,
+      "incomplete_sessions_count": 2,
+      "incomplete_sessions_sample": [
+        {
+          "session_date": "2025-08-21",
+          "bars": 100
+        },
+        {
+          "session_date": "2026-02-18",
+          "bars": 65
+        }
+      ],
+      "intraday_gaps_gt_30m_count": 1,
+      "max_intraday_gap_minutes": 70.0,
+      "large_inter_session_jumps_count": 1,
+      "max_inter_session_jump_pts": 3963.0,
+      "large_inter_session_jumps_sample": [
+        {
+          "prev_session": "2026-03-02",
+          "session_date": "2026-03-03",
+          "jump_pts": 3963.0,
+          "jump_pct": 1.8968
+        }
+      ],
+      "holdout_overlap": {
+        "intersects_default_holdout": true,
+        "default_holdout_ranges": [
+          [
+            "2026-01-07",
+            "2026-03-13"
+          ]
+        ],
+        "intersects_expanded_embargo": true,
+        "expanded_embargo_ranges": [
+          [
+            "2026-01-05",
+            "2026-01-06"
+          ]
+        ],
+        "intersects_expanded_holdout": false,
+        "expanded_holdout_ranges": []
+      },
+      "audit_elapsed_sec": 0.84,
+      "step_sec": 300
+    },
+    {
+      "file_name": "WINFUT_F_0_Diário_06-12-2024_06-12-2026.csv",
+      "path": "C:\\Users\\msimc\\Desktop\\dados hist\\WINFUT_F_0_Diário_06-12-2024_06-12-2026.csv",
+      "size_bytes": 39740,
+      "size_mib": 0.038,
+      "last_write_utc": "2026-12-06T12:53:22.306401+00:00",
+      "encoding": "cp1252",
+      "delimiter": ";",
+      "columns": [
+        "Ativo",
+        "Data",
+        "Abertura",
+        "Máximo",
+        "Mínimo",
+        "Fechamento",
+        "Volume",
+        "Quantidade"
+      ],
+      "symbol": "WIN",
+      "origin": "PROFITCHART_NELOGICA_EXPORT",
+      "granularity": "D1",
+      "contract_structure": "adjusted_continuous_profitchart_F_0",
+      "timezone_note": "naive_broker_clock_brt_assumed (America/Sao_Paulo, sem offset explícito)",
+      "sample_rows": [
+        "WINFUT;04/12/2026;171.160;172.635;170.285;170.965;575.135.733.210,00;16.759.436",
+        "WINFUT;03/12/2026;172.500;173.925;170.655;171.875;684.543.668.234,00;19.869.134",
+        "WINFUT;02/12/2026;175.760;176.170;173.435;173.650;657.708.614.685,00;18.811.391"
+      ],
+      "sha256": "de12ff4135c58b437353fa39c349c84eaf696c87668084888b828f0e06e61f01",
+      "total_rows": 496,
+      "valid_rows": 496,
+      "invalid_rows": 0,
+      "null_field_rows": 0,
+      "duplicate_timestamps": 0,
+      "ohlc_violations": 0,
+      "non_positive_price_rows": 0,
+      "negative_volume_rows": 0,
+      "off_tick_rows": 460,
+      "off_tick_pct": 92.7419,
+      "outside_regular_session_rows": 0,
+      "sort_order": "descending_reverse_chronological",
+      "asc_steps": 0,
+      "desc_steps": 495,
+      "equal_steps": 0,
+      "first_timestamp": "2024-12-06 00:00:00",
+      "last_timestamp": "2026-12-04 00:00:00",
+      "min_session_date": "2024-12-06",
+      "max_session_date": "2026-12-04",
+      "sessions_count": 496,
+      "median_bars_per_session": 1.0,
+      "min_bars_per_session": 1,
+      "max_bars_per_session": 1,
+      "incomplete_sessions_count": 0,
+      "incomplete_sessions_sample": [],
+      "intraday_gaps_gt_30m_count": 0,
+      "max_intraday_gap_minutes": 0.0,
+      "large_inter_session_jumps_count": 5,
+      "max_inter_session_jump_pts": 31025.0,
+      "large_inter_session_jumps_sample": [
+        {
+          "prev_session": "2026-03-02",
+          "session_date": "2026-03-03",
+          "jump_pts": 3963.0,
+          "jump_pct": 1.8968
+        },
+        {
+          "prev_session": "2026-04-07",
+          "session_date": "2026-04-08",
+          "jump_pts": 5294.0,
+          "jump_pct": 2.5759
+        },
+        {
+          "prev_session": "2026-10-02",
+          "session_date": "2026-10-05",
+          "jump_pts": 18159.0,
+          "jump_pct": 9.2096
+        },
+        {
+          "prev_session": "2026-10-23",
+          "session_date": "2026-10-26",
+          "jump_pts": 31025.0,
+          "jump_pct": 14.8987
+        },
+        {
+          "prev_session": "2026-11-26",
+          "session_date": "2026-11-27",
+          "jump_pts": 5040.0,
+          "jump_pct": 2.8163
+        }
+      ],
+      "holdout_overlap": {
+        "intersects_default_holdout": true,
+        "default_holdout_ranges": [
+          [
+            "2026-01-07",
+            "2026-03-13"
+          ]
+        ],
+        "intersects_expanded_embargo": true,
+        "expanded_embargo_ranges": [
+          [
+            "2026-01-05",
+            "2026-01-06"
+          ],
+          [
+            "2026-11-19",
+            "2026-11-23"
+          ]
+        ],
+        "intersects_expanded_holdout": true,
+        "expanded_holdout_ranges": [
+          [
+            "2026-11-24",
+            "2026-12-16"
+          ]
+        ]
+      },
+      "audit_elapsed_sec": 0.028,
+      "step_sec": 86400
+    }
+  ],
+  "win_m1_split_vs_consolidated": {
+    "checked": true,
+    "consolidated_file": "WIN$_M1_202112200903_202612181831.csv",
+    "split_files": [
+      "WIN$_M1_202112200903_202112301824.csv",
+      "WIN$_M1_202201030900_202312281824.csv",
+      "WIN$_M1_202401020900_202612181831.csv"
+    ],
+    "consolidated_data_rows": 693158,
+    "split_union_data_rows": 693158,
+    "exact_row_by_row_match": true,
+    "consolidated_body_sha256": "ca01cb2a9baa781cf6865ecc24d19005fb6ce840a92be1dee2c11f4dbba134e9",
+    "split_union_body_sha256": "ca01cb2a9baa781cf6865ecc24d19005fb6ce840a92be1dee2c11f4dbba134e9"
+  },
+  "pairwise_overlaps": [
+    {
+      "symbol": "WDO",
+      "file_a": "WDO$_M1_202112200900_202612181829.csv",
+      "origin_a": "MT5_OHLCV_EXPORT",
+      "granularity_a": "M1",
+      "file_b": "WDOFUT_F_0_1min_06-12-2024_06-12-2026.csv",
+      "origin_b": "PROFITCHART_NELOGICA_EXPORT",
+      "granularity_b": "M1",
+      "overlap_start": "2026-03-24",
+      "overlap_end": "2026-12-04",
+      "overlap_calendar_days": 256,
+      "risk_classification": "CRITICO_ORIGENS_DISTINTAS_MESMA_GRANULARIDADE"
+    },
+    {
+      "symbol": "WDO",
+      "file_a": "WDO$_M1_202112200900_202612181829.csv",
+      "origin_a": "MT5_OHLCV_EXPORT",
+      "granularity_a": "M1",
+      "file_b": "WDOFUT_F_0_5min_01-01-2022_01-01-2024.csv",
+      "origin_b": "PROFITCHART_NELOGICA_EXPORT",
+      "granularity_b": "M5",
+      "overlap_start": "2023-05-22",
+      "overlap_end": "2023-12-28",
+      "overlap_calendar_days": 221,
+      "risk_classification": "MEDIO_MULTIGRANULARIDADE"
+    },
+    {
+      "symbol": "WDO",
+      "file_a": "WDO$_M1_202112200900_202612181829.csv",
+      "origin_a": "MT5_OHLCV_EXPORT",
+      "granularity_a": "M1",
+      "file_b": "WDOFUT_F_0_5min_01-01-2024_01-01-2026.csv",
+      "origin_b": "PROFITCHART_NELOGICA_EXPORT",
+      "granularity_b": "M5",
+      "overlap_start": "2024-01-02",
+      "overlap_end": "2025-12-30",
+      "overlap_calendar_days": 729,
+      "risk_classification": "MEDIO_MULTIGRANULARIDADE"
+    },
+    {
+      "symbol": "WDO",
+      "file_a": "WDO$_M1_202112200900_202612181829.csv",
+      "origin_a": "MT5_OHLCV_EXPORT",
+      "granularity_a": "M1",
+      "file_b": "WDOFUT_F_0_Diário_06-12-2024_06-12-2026.csv",
+      "origin_b": "PROFITCHART_NELOGICA_EXPORT",
+      "granularity_b": "D1",
+      "overlap_start": "2024-12-06",
+      "overlap_end": "2026-12-04",
+      "overlap_calendar_days": 729,
+      "risk_classification": "MEDIO_MULTIGRANULARIDADE"
+    },
+    {
+      "symbol": "WDO",
+      "file_a": "WDOFUT_F_0_1min_06-12-2024_06-12-2026.csv",
+      "origin_a": "PROFITCHART_NELOGICA_EXPORT",
+      "granularity_a": "M1",
+      "file_b": "WDOFUT_F_0_Diário_06-12-2024_06-12-2026.csv",
+      "origin_b": "PROFITCHART_NELOGICA_EXPORT",
+      "granularity_b": "D1",
+      "overlap_start": "2026-03-24",
+      "overlap_end": "2026-12-04",
+      "overlap_calendar_days": 256,
+      "risk_classification": "MEDIO_MULTIGRANULARIDADE"
+    },
+    {
+      "symbol": "WDO",
+      "file_a": "WDOFUT_F_0_5min_01-01-2024_01-01-2026.csv",
+      "origin_a": "PROFITCHART_NELOGICA_EXPORT",
+      "granularity_a": "M5",
+      "file_b": "WDOFUT_F_0_Diário_06-12-2024_06-12-2026.csv",
+      "origin_b": "PROFITCHART_NELOGICA_EXPORT",
+      "granularity_b": "D1",
+      "overlap_start": "2024-12-06",
+      "overlap_end": "2025-12-30",
+      "overlap_calendar_days": 390,
+      "risk_classification": "MEDIO_MULTIGRANULARIDADE"
+    },
+    {
+      "symbol": "WIN",
+      "file_a": "WIN$_202612031149_202612181831.csv",
+      "origin_a": "MT5_TICKS_EXPORT",
+      "granularity_a": "TICK_MS",
+      "file_b": "WIN$_M1_202112200903_202612181831.csv",
+      "origin_b": "MT5_OHLCV_EXPORT",
+      "granularity_b": "M1",
+      "overlap_start": "2026-12-03",
+      "overlap_end": "2026-12-18",
+      "overlap_calendar_days": 16,
+      "risk_classification": "MEDIO_MULTIGRANULARIDADE"
+    },
+    {
+      "symbol": "WIN",
+      "file_a": "WIN$_202612031149_202612181831.csv",
+      "origin_a": "MT5_TICKS_EXPORT",
+      "granularity_a": "TICK_MS",
+      "file_b": "WIN$_M1_202401020900_202612181831.csv",
+      "origin_b": "MT5_OHLCV_EXPORT",
+      "granularity_b": "M1",
+      "overlap_start": "2026-12-03",
+      "overlap_end": "2026-12-18",
+      "overlap_calendar_days": 16,
+      "risk_classification": "MEDIO_MULTIGRANULARIDADE"
+    },
+    {
+      "symbol": "WIN",
+      "file_a": "WIN$_202612031149_202612181831.csv",
+      "origin_a": "MT5_TICKS_EXPORT",
+      "granularity_a": "TICK_MS",
+      "file_b": "WINFUT_F_0_1min_06-12-2024_06-12-2026.csv",
+      "origin_b": "PROFITCHART_NELOGICA_EXPORT",
+      "granularity_b": "M1",
+      "overlap_start": "2026-12-03",
+      "overlap_end": "2026-12-04",
+      "overlap_calendar_days": 2,
+      "risk_classification": "MEDIO_MULTIGRANULARIDADE"
+    },
+    {
+      "symbol": "WIN",
+      "file_a": "WIN$_202612031149_202612181831.csv",
+      "origin_a": "MT5_TICKS_EXPORT",
+      "granularity_a": "TICK_MS",
+      "file_b": "WINFUT_F_0_Diário_06-12-2024_06-12-2026.csv",
+      "origin_b": "PROFITCHART_NELOGICA_EXPORT",
+      "granularity_b": "D1",
+      "overlap_start": "2026-12-03",
+      "overlap_end": "2026-12-04",
+      "overlap_calendar_days": 2,
+      "risk_classification": "MEDIO_MULTIGRANULARIDADE"
+    },
+    {
+      "symbol": "WIN",
+      "file_a": "WIN$_M1_202112200903_202112301824.csv",
+      "origin_a": "MT5_OHLCV_EXPORT",
+      "granularity_a": "M1",
+      "file_b": "WIN$_M1_202112200903_202612181831.csv",
+      "origin_b": "MT5_OHLCV_EXPORT",
+      "granularity_b": "M1",
+      "overlap_start": "2021-12-20",
+      "overlap_end": "2021-12-30",
+      "overlap_calendar_days": 11,
+      "risk_classification": "ALTO_DUPLICACAO_DIRETA"
+    },
+    {
+      "symbol": "WIN",
+      "file_a": "WIN$_M1_202112200903_202612181831.csv",
+      "origin_a": "MT5_OHLCV_EXPORT",
+      "granularity_a": "M1",
+      "file_b": "WIN$_M1_202201030900_202312281824.csv",
+      "origin_b": "MT5_OHLCV_EXPORT",
+      "granularity_b": "M1",
+      "overlap_start": "2022-01-03",
+      "overlap_end": "2023-12-28",
+      "overlap_calendar_days": 725,
+      "risk_classification": "ALTO_DUPLICACAO_DIRETA"
+    },
+    {
+      "symbol": "WIN",
+      "file_a": "WIN$_M1_202112200903_202612181831.csv",
+      "origin_a": "MT5_OHLCV_EXPORT",
+      "granularity_a": "M1",
+      "file_b": "WIN$_M1_202401020900_202612181831.csv",
+      "origin_b": "MT5_OHLCV_EXPORT",
+      "granularity_b": "M1",
+      "overlap_start": "2024-01-02",
+      "overlap_end": "2026-12-18",
+      "overlap_calendar_days": 1082,
+      "risk_classification": "ALTO_DUPLICACAO_DIRETA"
+    },
+    {
+      "symbol": "WIN",
+      "file_a": "WIN$_M1_202112200903_202612181831.csv",
+      "origin_a": "MT5_OHLCV_EXPORT",
+      "granularity_a": "M1",
+      "file_b": "WINFUT_F_0_1min_06-12-2024_06-12-2026.csv",
+      "origin_b": "PROFITCHART_NELOGICA_EXPORT",
+      "granularity_b": "M1",
+      "overlap_start": "2026-03-20",
+      "overlap_end": "2026-12-04",
+      "overlap_calendar_days": 260,
+      "risk_classification": "CRITICO_ORIGENS_DISTINTAS_MESMA_GRANULARIDADE"
+    },
+    {
+      "symbol": "WIN",
+      "file_a": "WIN$_M1_202112200903_202612181831.csv",
+      "origin_a": "MT5_OHLCV_EXPORT",
+      "granularity_a": "M1",
+      "file_b": "WINFUT_F_0_5min_01-01-2022_01-01-2024.csv",
+      "origin_b": "PROFITCHART_NELOGICA_EXPORT",
+      "granularity_b": "M5",
+      "overlap_start": "2023-05-09",
+      "overlap_end": "2023-12-28",
+      "overlap_calendar_days": 234,
+      "risk_classification": "MEDIO_MULTIGRANULARIDADE"
+    },
+    {
+      "symbol": "WIN",
+      "file_a": "WIN$_M1_202112200903_202612181831.csv",
+      "origin_a": "MT5_OHLCV_EXPORT",
+      "granularity_a": "M1",
+      "file_b": "WINFUT_F_0_5min_01-01-2024_01-01-2026.csv",
+      "origin_b": "PROFITCHART_NELOGICA_EXPORT",
+      "granularity_b": "M5",
+      "overlap_start": "2024-01-02",
+      "overlap_end": "2025-12-30",
+      "overlap_calendar_days": 729,
+      "risk_classification": "MEDIO_MULTIGRANULARIDADE"
+    },
+    {
+      "symbol": "WIN",
+      "file_a": "WIN$_M1_202112200903_202612181831.csv",
+      "origin_a": "MT5_OHLCV_EXPORT",
+      "granularity_a": "M1",
+      "file_b": "WINFUT_F_0_5min_01-08-2025_19-03-2026.csv",
+      "origin_b": "PROFITCHART_NELOGICA_EXPORT",
+      "granularity_b": "M5",
+      "overlap_start": "2025-08-01",
+      "overlap_end": "2026-03-19",
+      "overlap_calendar_days": 231,
+      "risk_classification": "MEDIO_MULTIGRANULARIDADE"
+    },
+    {
+      "symbol": "WIN",
+      "file_a": "WIN$_M1_202112200903_202612181831.csv",
+      "origin_a": "MT5_OHLCV_EXPORT",
+      "granularity_a": "M1",
+      "file_b": "WINFUT_F_0_Diário_06-12-2024_06-12-2026.csv",
+      "origin_b": "PROFITCHART_NELOGICA_EXPORT",
+      "granularity_b": "D1",
+      "overlap_start": "2024-12-06",
+      "overlap_end": "2026-12-04",
+      "overlap_calendar_days": 729,
+      "risk_classification": "MEDIO_MULTIGRANULARIDADE"
+    },
+    {
+      "symbol": "WIN",
+      "file_a": "WIN$_M1_202201030900_202312281824.csv",
+      "origin_a": "MT5_OHLCV_EXPORT",
+      "granularity_a": "M1",
+      "file_b": "WINFUT_F_0_5min_01-01-2022_01-01-2024.csv",
+      "origin_b": "PROFITCHART_NELOGICA_EXPORT",
+      "granularity_b": "M5",
+      "overlap_start": "2023-05-09",
+      "overlap_end": "2023-12-28",
+      "overlap_calendar_days": 234,
+      "risk_classification": "MEDIO_MULTIGRANULARIDADE"
+    },
+    {
+      "symbol": "WIN",
+      "file_a": "WIN$_M1_202401020900_202612181831.csv",
+      "origin_a": "MT5_OHLCV_EXPORT",
+      "granularity_a": "M1",
+      "file_b": "WINFUT_F_0_1min_06-12-2024_06-12-2026.csv",
+      "origin_b": "PROFITCHART_NELOGICA_EXPORT",
+      "granularity_b": "M1",
+      "overlap_start": "2026-03-20",
+      "overlap_end": "2026-12-04",
+      "overlap_calendar_days": 260,
+      "risk_classification": "CRITICO_ORIGENS_DISTINTAS_MESMA_GRANULARIDADE"
+    },
+    {
+      "symbol": "WIN",
+      "file_a": "WIN$_M1_202401020900_202612181831.csv",
+      "origin_a": "MT5_OHLCV_EXPORT",
+      "granularity_a": "M1",
+      "file_b": "WINFUT_F_0_5min_01-01-2024_01-01-2026.csv",
+      "origin_b": "PROFITCHART_NELOGICA_EXPORT",
+      "granularity_b": "M5",
+      "overlap_start": "2024-01-02",
+      "overlap_end": "2025-12-30",
+      "overlap_calendar_days": 729,
+      "risk_classification": "MEDIO_MULTIGRANULARIDADE"
+    },
+    {
+      "symbol": "WIN",
+      "file_a": "WIN$_M1_202401020900_202612181831.csv",
+      "origin_a": "MT5_OHLCV_EXPORT",
+      "granularity_a": "M1",
+      "file_b": "WINFUT_F_0_5min_01-08-2025_19-03-2026.csv",
+      "origin_b": "PROFITCHART_NELOGICA_EXPORT",
+      "granularity_b": "M5",
+      "overlap_start": "2025-08-01",
+      "overlap_end": "2026-03-19",
+      "overlap_calendar_days": 231,
+      "risk_classification": "MEDIO_MULTIGRANULARIDADE"
+    },
+    {
+      "symbol": "WIN",
+      "file_a": "WIN$_M1_202401020900_202612181831.csv",
+      "origin_a": "MT5_OHLCV_EXPORT",
+      "granularity_a": "M1",
+      "file_b": "WINFUT_F_0_Diário_06-12-2024_06-12-2026.csv",
+      "origin_b": "PROFITCHART_NELOGICA_EXPORT",
+      "granularity_b": "D1",
+      "overlap_start": "2024-12-06",
+      "overlap_end": "2026-12-04",
+      "overlap_calendar_days": 729,
+      "risk_classification": "MEDIO_MULTIGRANULARIDADE"
+    },
+    {
+      "symbol": "WIN",
+      "file_a": "WINFUT_F_0_1min_06-12-2024_06-12-2026.csv",
+      "origin_a": "PROFITCHART_NELOGICA_EXPORT",
+      "granularity_a": "M1",
+      "file_b": "WINFUT_F_0_Diário_06-12-2024_06-12-2026.csv",
+      "origin_b": "PROFITCHART_NELOGICA_EXPORT",
+      "granularity_b": "D1",
+      "overlap_start": "2026-03-20",
+      "overlap_end": "2026-12-04",
+      "overlap_calendar_days": 260,
+      "risk_classification": "MEDIO_MULTIGRANULARIDADE"
+    },
+    {
+      "symbol": "WIN",
+      "file_a": "WINFUT_F_0_5min_01-01-2024_01-01-2026.csv",
+      "origin_a": "PROFITCHART_NELOGICA_EXPORT",
+      "granularity_a": "M5",
+      "file_b": "WINFUT_F_0_5min_01-08-2025_19-03-2026.csv",
+      "origin_b": "PROFITCHART_NELOGICA_EXPORT",
+      "granularity_b": "M5",
+      "overlap_start": "2025-08-01",
+      "overlap_end": "2025-12-30",
+      "overlap_calendar_days": 152,
+      "risk_classification": "ALTO_DUPLICACAO_DIRETA"
+    },
+    {
+      "symbol": "WIN",
+      "file_a": "WINFUT_F_0_5min_01-01-2024_01-01-2026.csv",
+      "origin_a": "PROFITCHART_NELOGICA_EXPORT",
+      "granularity_a": "M5",
+      "file_b": "WINFUT_F_0_Diário_06-12-2024_06-12-2026.csv",
+      "origin_b": "PROFITCHART_NELOGICA_EXPORT",
+      "granularity_b": "D1",
+      "overlap_start": "2024-12-06",
+      "overlap_end": "2025-12-30",
+      "overlap_calendar_days": 390,
+      "risk_classification": "MEDIO_MULTIGRANULARIDADE"
+    },
+    {
+      "symbol": "WIN",
+      "file_a": "WINFUT_F_0_5min_01-08-2025_19-03-2026.csv",
+      "origin_a": "PROFITCHART_NELOGICA_EXPORT",
+      "granularity_a": "M5",
+      "file_b": "WINFUT_F_0_Diário_06-12-2024_06-12-2026.csv",
+      "origin_b": "PROFITCHART_NELOGICA_EXPORT",
+      "granularity_b": "D1",
+      "overlap_start": "2025-08-01",
+      "overlap_end": "2026-03-19",
+      "overlap_calendar_days": 231,
+      "risk_classification": "MEDIO_MULTIGRANULARIDADE"
+    }
+  ],
+  "cross_source_compatibility_ex_holdout": {
+    "mt5_win_m1_vs_profitchart_winfut_m1_2026_06_08_ex_holdout": {
+      "common_bars": 36401,
+      "first_common_ts": "2026-06-01 09:00:00",
+      "last_common_ts": "2026-08-31 18:24:00",
+      "exact_price_match_pct": 0.0,
+      "mean_abs_price_diff": 3312.4804,
+      "max_abs_price_diff": 3448.0,
+      "price_ratio_min": 1.018243,
+      "price_ratio_max": 1.018254,
+      "median_volume_ratio_a_over_b": 1.0,
+      "intraday_log_return_corr": 0.999973,
+      "max_intraday_return_diff_bps": 0.1027,
+      "compatible_for_direct_merge": false
+    },
+    "mt5_wdo_m1_vs_profitchart_wdofut_m1_2026_06_08_ex_holdout": {
+      "common_bars": 36837,
+      "first_common_ts": "2026-06-01 09:00:00",
+      "last_common_ts": "2026-08-31 18:29:00",
+      "exact_price_match_pct": 92.3854,
+      "mean_abs_price_diff": 0.0001,
+      "max_abs_price_diff": 0.001,
+      "price_ratio_min": 1.0,
+      "price_ratio_max": 1.0,
+      "median_volume_ratio_a_over_b": 1.0,
+      "intraday_log_return_corr": 1.0,
+      "max_intraday_return_diff_bps": 0.0019,
+      "compatible_for_direct_merge": false
+    },
+    "profitchart_winfut_m5_export20261207_vs_export20261212_ex_holdout": {
+      "common_bars": 11852,
+      "first_common_ts": "2025-08-01 09:00:00",
+      "last_common_ts": "2025-12-30 18:20:00",
+      "exact_price_match_pct": 100.0,
+      "mean_abs_price_diff": 0.0,
+      "max_abs_price_diff": 0.0,
+      "price_ratio_min": 1.0,
+      "price_ratio_max": 1.0,
+      "median_volume_ratio_a_over_b": 1.0,
+      "intraday_log_return_corr": 1.0,
+      "max_intraday_return_diff_bps": 0.0,
+      "compatible_for_direct_merge": true
+    },
+    "mt5_win_adjusted_vs_repo_win_n_unadjusted_pre_roll_2026_10_14": {
+      "common_bars": 25059,
+      "first_common_ts": "2026-08-07 13:48:00",
+      "last_common_ts": "2026-10-13 18:24:00",
+      "exact_price_match_pct": 0.0,
+      "mean_abs_price_diff": 7624.1133,
+      "max_abs_price_diff": 10686.0,
+      "price_ratio_min": 1.040267,
+      "price_ratio_max": 1.061597,
+      "median_volume_ratio_a_over_b": 1.0,
+      "intraday_log_return_corr": 0.999991,
+      "max_intraday_return_diff_bps": 0.0559,
+      "compatible_for_direct_merge": false
+    },
+    "mt5_win_adjusted_vs_repo_win_n_unadjusted_post_roll_2026_10_14": {
+      "common_bars": 12979,
+      "first_common_ts": "2026-10-15 09:05:00",
+      "last_common_ts": "2026-11-18 18:24:00",
+      "exact_price_match_pct": 0.0,
+      "mean_abs_price_diff": 3346.2284,
+      "max_abs_price_diff": 3892.0,
+      "price_ratio_min": 1.018246,
+      "price_ratio_max": 1.018252,
+      "median_volume_ratio_a_over_b": 1.0,
+      "intraday_log_return_corr": 0.99999,
+      "max_intraday_return_diff_bps": 0.0582,
+      "compatible_for_direct_merge": false
+    },
+    "external_vs_repo_raw_winfut_m5_identical": {
+      "external_sha256": "440cb948cff0c47d6f7b3cd22670d0a971a0c9fe698f9960b8f1923ba8a7add8",
+      "repo_raw_sha256": "440cb948cff0c47d6f7b3cd22670d0a971a0c9fe698f9960b8f1923ba8a7add8",
+      "exact_byte_match": true
+    }
+  },
+  "existing_prumo_bases": [
+    {
+      "base_id": "repo_parquet_m1_WIN$",
+      "path": "data/parquet/m1/WIN$",
+      "format": "parquet_zstd_partitioned_year",
+      "files_count": 6,
+      "total_bytes": 14106490,
+      "rows": 693158,
+      "min_ts": "2021-12-20 09:03:00-03:00",
+      "max_ts": "2026-12-18 18:31:00-03:00",
+      "distinct_dates": 1248,
+      "series_type": "adjusted_continuous (MT5 CSV Ciclo 71)"
+    },
+    {
+      "base_id": "repo_parquet_m1_WDO$",
+      "path": "data/parquet/m1/WDO$",
+      "format": "parquet_zstd_partitioned_year",
+      "files_count": 6,
+      "total_bytes": 12821161,
+      "rows": 699915,
+      "min_ts": "2021-12-20 09:00:00-03:00",
+      "max_ts": "2026-12-18 18:29:00-03:00",
+      "distinct_dates": 1248,
+      "series_type": "adjusted_continuous (MT5 CSV Ciclo 71)"
+    },
+    {
+      "base_id": "repo_mt5_raw_win_m1_partitioned",
+      "path": "data/mt5_raw/win_m1_partitioned",
+      "format": "parquet_zstd_partitioned_year_month",
+      "files_count": 5,
+      "total_bytes": 892476,
+      "rows": 50023,
+      "clean_rows": 48356,
+      "blocked_rows": 1667,
+      "min_ts": "2026-08-07T13:48:00-03:00",
+      "max_ts": "2026-12-16T12:11:00-03:00",
+      "distinct_dates": 90,
+      "clean_sessions": 87,
+      "quarantined_sessions": {
+        "2026-10-05": "inter_session_gap_ge_3500pts_outside_rollover",
+        "2026-10-26": "inter_session_gap_ge_3500pts_outside_rollover",
+        "2026-11-27": "inter_session_gap_ge_3500pts_outside_rollover"
+      },
+      "series_type": "unadjusted_continuous (MT5 API WIN$N, Ciclo 66B)"
+    },
+    {
+      "base_id": "repo_mt5_raw_WDO$N",
+      "path": "data/mt5_raw/WDO$N.parquet",
+      "format": "parquet_single_file",
+      "files_count": 1,
+      "total_bytes": 931656,
+      "rows": 49999,
+      "columns": [
+        "time",
+        "open",
+        "high",
+        "low",
+        "close",
+        "tick_volume",
+        "spread",
+        "real_volume"
+      ],
+      "series_type": "mt5_continuous_snapshot"
+    },
+    {
+      "base_id": "repo_mt5_raw_WDOF27",
+      "path": "data/mt5_raw/WDOF27.parquet",
+      "format": "parquet_single_file",
+      "files_count": 1,
+      "total_bytes": 330467,
+      "rows": 16439,
+      "columns": [
+        "time",
+        "open",
+        "high",
+        "low",
+        "close",
+        "tick_volume",
+        "spread",
+        "real_volume"
+      ],
+      "series_type": "dated_contract"
+    },
+    {
+      "base_id": "repo_mt5_raw_WIN$N",
+      "path": "data/mt5_raw/WIN$N.parquet",
+      "format": "parquet_single_file",
+      "files_count": 1,
+      "total_bytes": 1278168,
+      "rows": 49999,
+      "columns": [
+        "time",
+        "open",
+        "high",
+        "low",
+        "close",
+        "tick_volume",
+        "spread",
+        "real_volume"
+      ],
+      "series_type": "mt5_continuous_snapshot"
+    },
+    {
+      "base_id": "repo_mt5_raw_WING27",
+      "path": "data/mt5_raw/WING27.parquet",
+      "format": "parquet_single_file",
+      "files_count": 1,
+      "total_bytes": 488481,
+      "rows": 23384,
+      "columns": [
+        "time",
+        "open",
+        "high",
+        "low",
+        "close",
+        "tick_volume",
+        "spread",
+        "real_volume"
+      ],
+      "series_type": "dated_contract"
+    },
+    {
+      "base_id": "repo_mt5_raw_WINZ26",
+      "path": "data/mt5_raw/WINZ26.parquet",
+      "format": "parquet_single_file",
+      "files_count": 1,
+      "total_bytes": 1106432,
+      "rows": 46456,
+      "columns": [
+        "time",
+        "open",
+        "high",
+        "low",
+        "close",
+        "tick_volume",
+        "spread",
+        "real_volume"
+      ],
+      "series_type": "dated_contract"
+    },
+    {
+      "base_id": "repo_parquet_store_WIN",
+      "path": "data/parquet_store/WIN",
+      "format": "parquet_partitioned_year_month",
+      "files_count": 10,
+      "total_bytes": 2183861,
+      "rows": 100000,
+      "series_type": "legacy_parquet_store_2026"
+    },
+    {
+      "base_id": "repo_parquet_store_WDO",
+      "path": "data/parquet_store/WDO",
+      "format": "parquet_partitioned_year_month",
+      "files_count": 10,
+      "total_bytes": 1682576,
+      "rows": 100000,
+      "series_type": "legacy_parquet_store_2026"
+    },
+    {
+      "base_id": "repo_legacy_csv_WINFUT_1min",
+      "path": "data/WINFUT_1min.csv",
+      "format": "legacy_csv",
+      "files_count": 1,
+      "total_bytes": 6175422,
+      "rows": 100000,
+      "header": "timestamp,open,high,low,close,volume",
+      "series_type": "legacy_profitchart_derived"
+    },
+    {
+      "base_id": "repo_legacy_csv_WDOFUT_1min",
+      "path": "data/WDOFUT_1min.csv",
+      "format": "legacy_csv",
+      "files_count": 1,
+      "total_bytes": 6865031,
+      "rows": 100000,
+      "header": "timestamp,open,high,low,close,volume",
+      "series_type": "legacy_profitchart_derived"
+    },
+    {
+      "base_id": "repo_legacy_csv_WINFUT_5min_clean",
+      "path": "data/WINFUT_5min_clean.csv",
+      "format": "legacy_csv",
+      "files_count": 1,
+      "total_bytes": 742200,
+      "rows": 20059,
+      "header": "timestamp,close",
+      "series_type": "legacy_profitchart_derived"
+    },
+    {
+      "base_id": "repo_legacy_csv_WDOFUT_5min_clean",
+      "path": "data/WDOFUT_5min_clean.csv",
+      "format": "legacy_csv",
+      "files_count": 1,
+      "total_bytes": 740239,
+      "rows": 20006,
+      "header": "timestamp,close",
+      "series_type": "legacy_profitchart_derived"
+    }
+  ],
+  "findings": [
+    {
+      "id": "F-01",
+      "severity": "CRÍTICO",
+      "title": "Séries contínuas retro-ajustadas sem preço bruto nem fator de rolagem por barra",
+      "evidence": "14 arquivos OHLCV apresentam >50% das barras fora da grade oficial B3 (ex.: WIN$ M1 = 99,52% fora da grade de 5 pts; WDO$ M1 = 98,78% fora da grade de 0,5 pt). Uso de preços retroativos brutos para tick/slippage viola o Manifesto v3.1 Seção 5.1.",
+      "affected_files": [
+        "WDO$_M1_202112200900_202612181829.csv",
+        "WDOFUT_F_0_1min_06-12-2024_06-12-2026.csv",
+        "WDOFUT_F_0_5min_01-01-2022_01-01-2024.csv",
+        "WDOFUT_F_0_5min_01-01-2024_01-01-2026.csv",
+        "WDOFUT_F_0_Diário_06-12-2024_06-12-2026.csv",
+        "WIN$_M1_202112200903_202112301824.csv",
+        "WIN$_M1_202112200903_202612181831.csv",
+        "WIN$_M1_202201030900_202312281824.csv",
+        "WIN$_M1_202401020900_202612181831.csv",
+        "WINFUT_F_0_1min_06-12-2024_06-12-2026.csv",
+        "WINFUT_F_0_5min_01-01-2022_01-01-2024.csv",
+        "WINFUT_F_0_5min_01-01-2024_01-01-2026.csv",
+        "WINFUT_F_0_5min_01-08-2025_19-03-2026.csv",
+        "WINFUT_F_0_Diário_06-12-2024_06-12-2026.csv"
+      ]
+    },
+    {
+      "id": "F-02",
+      "severity": "CRÍTICO",
+      "title": "Incompatibilidade de preços/ajuste entre fontes distintas (MT5 vs ProfitChart vs WIN$N) e entre exportações ProfitChart",
+      "evidence": "4 comparações ex-Holdout comprovaram divergência de nível de preço e/ou baseline de retro-ajuste entre MT5 WIN$/WDO$, ProfitChart WINFUT_F_0/WDOFUT_F_0 e WIN$N não ajustado. É PROIBIDO consolidar arquivos de origens ou datas-base distintas em uma mesma série de preços.",
+      "affected_comparisons": [
+        "mt5_win_m1_vs_profitchart_winfut_m1_2026_06_08_ex_holdout",
+        "mt5_wdo_m1_vs_profitchart_wdofut_m1_2026_06_08_ex_holdout",
+        "mt5_win_adjusted_vs_repo_win_n_unadjusted_pre_roll_2026_10_14",
+        "mt5_win_adjusted_vs_repo_win_n_unadjusted_post_roll_2026_10_14"
+      ]
+    },
+    {
+      "id": "F-03",
+      "severity": "CRÍTICO",
+      "title": "Arquivo de ticks WIN$ (858,74 MiB) intersecta integralmente o Holdout selado expanded_m1_win",
+      "evidence": "WIN$_202612031149_202612181831.csv cobre 2026-12-03..2026-12-18 (18,652,827 ticks), sobrepondo a janela selada 2026-11-24..2026-12-16. Vedado para descoberta/otimização de alpha; manter em quarentena fora da base M1.",
+      "affected_files": [
+        "WIN$_202612031149_202612181831.csv"
+      ]
+    },
+    {
+      "id": "F-04",
+      "severity": "CRÍTICO",
+      "title": "WDO permanece BLOQUEADO (costs_validated=false) e com divergência tarifária R$ 1,15 vs R$ 1,20/lado",
+      "evidence": "5 arquivos WDO presentes na pasta de dados; qualquer uso operacional/validação permanece fail-closed até reconciliação SINACOR real + aditivo constitucional de params.yaml.",
+      "affected_files": [
+        "WDO$_M1_202112200900_202612181829.csv",
+        "WDOFUT_F_0_1min_06-12-2024_06-12-2026.csv",
+        "WDOFUT_F_0_5min_01-01-2022_01-01-2024.csv",
+        "WDOFUT_F_0_5min_01-01-2024_01-01-2026.csv",
+        "WDOFUT_F_0_Diário_06-12-2024_06-12-2026.csv"
+      ]
+    },
+    {
+      "id": "F-05",
+      "severity": "ALTO",
+      "title": "Duplicação integral entre WIN$_M1 consolidado e os 3 arquivos WIN$_M1 divididos",
+      "evidence": "A união dos 3 fragmentos (693,158 linhas) é idêntica byte a byte ao corpo do consolidado (693,158 linhas, SHA-256 ca01cb2a9baa781c...). Ingestão simultânea duplicaria 100% da base WIN M1.",
+      "affected_files": [
+        "WIN$_M1_202112200903_202112301824.csv",
+        "WIN$_M1_202201030900_202312281824.csv",
+        "WIN$_M1_202401020900_202612181831.csv",
+        "WIN$_M1_202112200903_202612181831.csv"
+      ]
+    },
+    {
+      "id": "F-06",
+      "severity": "ALTO",
+      "title": "Arquivos OHLCV contêm pregões pertencentes às faixas seladas de Holdout e Embargo",
+      "evidence": "8 arquivos OHLCV cruzam 2026-01-07..2026-03-13 (default) e/ou 2026-11-19..2026-12-16 (embargo/Holdout expanded_m1_win). Toda leitura de pesquisa deve excluir essas datas na camada SQL/DuckDB (holdout_guard).",
+      "affected_files": [
+        "WDO$_M1_202112200900_202612181829.csv",
+        "WDOFUT_F_0_1min_06-12-2024_06-12-2026.csv",
+        "WDOFUT_F_0_Diário_06-12-2024_06-12-2026.csv",
+        "WIN$_M1_202112200903_202612181831.csv",
+        "WIN$_M1_202401020900_202612181831.csv",
+        "WINFUT_F_0_1min_06-12-2024_06-12-2026.csv",
+        "WINFUT_F_0_5min_01-08-2025_19-03-2026.csv",
+        "WINFUT_F_0_Diário_06-12-2024_06-12-2026.csv"
+      ]
+    },
+    {
+      "id": "F-07",
+      "severity": "ALTO",
+      "title": "CSVs ProfitChart/Nelogica em ordem cronológica reversa, encoding cp1252 e decimais PT-BR",
+      "evidence": "9 arquivos ProfitChart vêm ordenados do mais recente para o mais antigo, em cp1252 com delimitador ';', datas DD/MM/YYYY e números PT-BR (milhar '.', decimal ','), além de coluna Volume financeira (R$) distinta do VOL de contratos do MT5.",
+      "affected_files": [
+        "WDOFUT_F_0_1min_06-12-2024_06-12-2026.csv",
+        "WDOFUT_F_0_5min_01-01-2022_01-01-2024.csv",
+        "WDOFUT_F_0_5min_01-01-2024_01-01-2026.csv",
+        "WDOFUT_F_0_Diário_06-12-2024_06-12-2026.csv",
+        "WINFUT_F_0_1min_06-12-2024_06-12-2026.csv",
+        "WINFUT_F_0_5min_01-01-2022_01-01-2024.csv",
+        "WINFUT_F_0_5min_01-01-2024_01-01-2026.csv",
+        "WINFUT_F_0_5min_01-08-2025_19-03-2026.csv",
+        "WINFUT_F_0_Diário_06-12-2024_06-12-2026.csv"
+      ]
+    },
+    {
+      "id": "F-08",
+      "severity": "ALTO",
+      "title": "Truncamento silencioso nos CSVs ProfitChart (teto de 100.000 linhas em M1 e ausência de 2022 em M5)",
+      "evidence": "WINFUT_F_0_1min e WDOFUT_F_0_1min anunciam 06-12-2024..06-12-2026 no nome, mas possuem exatamente 100.000 linhas (iniciando apenas em 2026-03-20 / 2026-03-24 — 15+ meses truncados). WINFUT/WDOFUT 5min 01-01-2022..01-01-2024 iniciam apenas em maio/2023 (todo o ano de 2022 ausente).",
+      "affected_files": [
+        "WDOFUT_F_0_1min_06-12-2024_06-12-2026.csv",
+        "WDOFUT_F_0_5min_01-01-2022_01-01-2024.csv",
+        "WINFUT_F_0_1min_06-12-2024_06-12-2026.csv",
+        "WINFUT_F_0_5min_01-01-2022_01-01-2024.csv"
+      ]
+    },
+    {
+      "id": "F-09",
+      "severity": "ALTO",
+      "title": "Arquivo de ticks WIN$ (858,74 MiB) não contém cotações Bid/Ask (apenas Last/Volume, FLAGS=56)",
+      "evidence": "100% dos 18.652.827 registros têm <BID> e <ASK> vazios (FLAGS=56 = trade-only). Embora 100% dos preços <LAST> estejam na grade oficial de 5 pts (0,0% off-tick), o arquivo não permite reconstruir spread bid-ask real nem profundidade de livro (DOM).",
+      "affected_files": [
+        "WIN$_202612031149_202612181831.csv"
+      ]
+    },
+    {
+      "id": "F-10",
+      "severity": "MÉDIO",
+      "title": "Timestamps sem offset de fuso horário explícito nos 15 CSVs brutos",
+      "evidence": "Todos os 15 CSVs exportam relógio local ingênuo da B3 (America/Sao_Paulo, BRT -03:00) sem offset ISO-8601. Ingestão deve atribuir America/Sao_Paulo explicitamente e normalizar para UTC/BRT auditável.",
+      "affected_files": [
+        "WDO$_M1_202112200900_202612181829.csv",
+        "WDOFUT_F_0_1min_06-12-2024_06-12-2026.csv",
+        "WDOFUT_F_0_5min_01-01-2022_01-01-2024.csv",
+        "WDOFUT_F_0_5min_01-01-2024_01-01-2026.csv",
+        "WDOFUT_F_0_Diário_06-12-2024_06-12-2026.csv",
+        "WIN$_202612031149_202612181831.csv",
+        "WIN$_M1_202112200903_202112301824.csv",
+        "WIN$_M1_202112200903_202612181831.csv",
+        "WIN$_M1_202201030900_202312281824.csv",
+        "WIN$_M1_202401020900_202612181831.csv",
+        "WINFUT_F_0_1min_06-12-2024_06-12-2026.csv",
+        "WINFUT_F_0_5min_01-01-2022_01-01-2024.csv",
+        "WINFUT_F_0_5min_01-01-2024_01-01-2026.csv",
+        "WINFUT_F_0_5min_01-08-2025_19-03-2026.csv",
+        "WINFUT_F_0_Diário_06-12-2024_06-12-2026.csv"
+      ]
+    },
+    {
+      "id": "F-11",
+      "severity": "MÉDIO",
+      "title": "Barras/ticks fora da janela regular B3 e pregões com cobertura incompleta",
+      "evidence": "3 arquivos contêm registros fora do pregão regular (WIN 09:00-18:25 / WDO 09:00-18:30 BRT; ex.: 1 barra 18:31 no WIN$ M1 e 491 ticks pós-18:25 no tape), além de pregões parciais (Quarta-feira de Cinzas e 3 pregões com gap WIN×WDO: 2024-09-27, 2025-06-03, 2025-08-21).",
+      "affected_files": [
+        "WIN$_202612031149_202612181831.csv",
+        "WIN$_M1_202112200903_202612181831.csv",
+        "WIN$_M1_202401020900_202612181831.csv"
+      ]
+    },
+    {
+      "id": "F-12",
+      "severity": "MÉDIO",
+      "title": "Limitações de CPU/RAM no Celeron 6305 (8 GB RAM) para leitura não-streaming de 858,74 MiB",
+      "evidence": "Leitura não-streaming (pandas.read_csv/listas Python) excede o teto de 2,5 GB RSS; window sort em 4 passagens DuckDB causou spill (>90s). Leitura em passagem única PyArrow streaming (8 MiB/bloco) concluiu os 18,65M ticks em 52,79s (16,27 MiB/s) com pico total de processo em 188,44 MB RSS.",
+      "affected_files": [
+        "WIN$_202612031149_202612181831.csv"
+      ]
+    },
+    {
+      "id": "F-13",
+      "severity": "BAIXO",
+      "title": "Cópia idêntica de WINFUT_F_0_5min_01-08-2025_19-03-2026.csv entre dados hist e data/raw/",
+      "evidence": "SHA-256 idêntico entre o arquivo externo e data/raw/WINFUT_F_0_5min_01-08-2025_19-03-2026.csv (440cb948cff0c47d...). Atenção para não contabilizar em duplicidade no inventário.",
+      "affected_files": [
+        "WINFUT_F_0_5min_01-08-2025_19-03-2026.csv"
+      ]
+    }
+  ],
+  "findings_summary": {
+    "CRÍTICO": 4,
+    "ALTO": 5,
+    "MÉDIO": 3,
+    "BAIXO": 1
+  },
+  "incremental_ingestion_plan": {
+    "architecture_principles": [
+      "Segregação estrita por origem e tipo de série: NUNCA misturar MT5 adjusted_continuous, MT5 unadjusted (WIN$N), ProfitChart F_0 e contratos datados na mesma partição.",
+      "CSVs originais permanecem imutáveis em camada bronze externa (somente leitura, rastreados por SHA-256).",
+      "Particionamento Hive determinístico em Parquet ZSTD: data/parquet/<origin>/<series_type>/<granularity>/<symbol>/year=YYYY/data.parquet.",
+      "Idempotência por chave primária (symbol, origin, granularity, timestamp_utc) + registro de SHA-256 de entrada/saída em manifest.json.",
+      "Execução limitada ao hardware alvo: streaming por blocos de 10.000–50.000 linhas, DuckDB memory_limit='1GB', threads=2, teto RSS <= 2,5 GB.",
+      "Bloqueio fail-closed obrigatório de Holdout e Embargo (holdout_guard) em toda leitura de pesquisa e quarentena explícita de pregões com gap."
+    ],
+    "canonical_source_selection": {
+      "m1_returns_research_ex_holdout": {
+        "primary_files": [
+          "WIN$_M1_202112200903_202612181831.csv",
+          "WDO$_M1_202112200900_202612181829.csv"
+        ],
+        "excluded_redundant_files": [
+          "WIN$_M1_202112200903_202112301824.csv",
+          "WIN$_M1_202201030900_202312281824.csv",
+          "WIN$_M1_202401020900_202612181831.csv"
+        ],
+        "allowed_use": "Retornos log/bps intradiários ex-Holdout; PROIBIDO para simulação de tick/slippage em preço bruto retroativo.",
+        "wdo_gate": "WDO permanece BLOQUEADO (costs_validated=false) até nota SINACOR + aditivo constitucional."
+      },
+      "profitchart_f0_files": {
+        "status": "ISOLADO_NAO_CONSOLIDAR_COM_MT5",
+        "reason": "Origem, encoding (cp1252), ordenação (reversa), volume (financeiro R$) e data-base de retro-ajuste distintos do MT5.",
+        "allowed_use": "Apenas auditoria cruzada em retornos percentuais/log ou ingestão em namespace separado data/parquet/profitchart/."
+      },
+      "mt5_ticks_858mb": {
+        "file": "WIN$_202612031149_202612181831.csv",
+        "status": "QUARENTENA_HOLDOUT_NAO_INGERIR_EM_M1",
+        "reason": "Granularidade de tick (ms) intersectando integralmente o Holdout expanded_m1_win (2026-11-24..2026-12-16)."
+      },
+      "dated_contracts_and_rollover_section_5_1": {
+        "status": "PENDENTE_PARA_SIMULACAO_FIEL_DE_SLIPPAGE",
+        "requirement": "Exportar contratos datados individuais (ex.: WING26, WINJ26, WINM26, WINQ26, WINV26, WINZ26) ou série com preço bruto + fator de rolagem explícito por barra."
+      }
+    },
+    "minimal_preparation_steps": [
+      "1. Manter data/parquet/m1/{WIN$,WDO$} (Ciclo 71) como camada canônica M1 adjusted_continuous com filtro explícito de pregão regular (descartando 2026-12-18 18:31 BRT) e lista de quarentena.",
+      "2. Registrar catálogo de ingestão idempotente (source_sha256 -> target_partitions + row_count + schema_version) rejeitando arquivos redundantes já cobertos (os 3 splits de WIN$ M1).",
+      "3. Manter os 9 arquivos ProfitChart fora do namespace MT5 (se ingeridos no futuro, exigir namespace separado e controle por data-base de exportação).",
+      "4. Manter WIN$_202612031149_202612181831.csv em quarentena fora de M1 e bloqueado por holdout_guard.",
+      "5. Antes de qualquer validação final com simulação de tick/slippage, coletar contratos datados individuais ou tabela de fatores de rolagem (Manifesto Seção 5.1) e reconciliar nota SINACOR para WDO/Rico."
+    ]
+  }
+}
