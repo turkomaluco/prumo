@@ -17,7 +17,7 @@ import json
 import os
 import subprocess
 import sys
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -32,7 +32,22 @@ for _p in (TOOLS_DIR, ENGINE_DIR):
         sys.path.insert(0, str(_p))
 
 import capture_mt5_ticks_isolated as cap  # noqa: E402
-from prumo_engine import holdout_guard  # noqa: E402
+from prumo_engine import b3_calendar, holdout_guard  # noqa: E402
+
+ANCHORED_VALID_B3_SESSION = date(2026, 12, 21)
+
+
+def _next_safe_b3_session_date(anchor_brt: date | None = None) -> date:
+    """Resolve deterministicamente o próximo pregão válido B3 (>= anchor_brt) fora de Holdout/Embargo."""
+    cur = anchor_brt or datetime.now(cap.BRT).date()
+    for _ in range(400):
+        cand = b3_calendar.next_b3_business_day(cur)
+        try:
+            cap.validate_capture_session_date(cand, reference_today_brt=cur)
+            return cand
+        except cap.TickCaptureBlockedDateError:
+            cur = cand + timedelta(days=1)
+    raise AssertionError("Nenhum pregão B3 válido encontrado fora de Holdout/Embargo.")
 
 
 def _make_sample_bbo_ticks(day_iso: str = "2026-12-21") -> list[dict[str, Any]]:
@@ -51,17 +66,32 @@ def _make_sample_bbo_ticks(day_iso: str = "2026-12-21") -> list[dict[str, Any]]:
 # 1. MODO --dry-run (PYTHON E CLI SEM MT5)
 # ---------------------------------------------------------------------------
 
-def test_01_dry_run_mode_validates_without_mt5_or_disk_writes(tmp_path: Path) -> None:
+def test_01_dry_run_mode_validates_without_mt5_or_disk_writes(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     out_dir = tmp_path / "out_dry"
+    anchored_day = ANCHORED_VALID_B3_SESSION
+    assert b3_calendar.is_b3_business_day(anchored_day) is True
+
+    # Referência temporal ancorada deterministicamente no pregão B3 válido (2026-12-21)
+    class _FixedDatetime(datetime):
+        @classmethod
+        def now(cls, tz: Any = None) -> datetime:
+            base = datetime(2026, 12, 21, 10, 30, 0, tzinfo=cap.BRT)
+            return base.astimezone(tz) if tz is not None else base.replace(tzinfo=None)
+
+    monkeypatch.setattr(cap, "datetime", _FixedDatetime)
+
     res = cap.run_capture_cli(
         symbol="WING27",
-        session_date="2026-12-21",
+        session_date=anchored_day.isoformat(),
         output_dir=out_dir,
         dry_run=True,
         batch_size=10_000,
-        reference_today_brt=date(2026, 12, 21),
     )
     assert res["mode"] == "DRY_RUN"
+    assert res["session_date_brt"] == anchored_day.isoformat()
+    assert res["reference_today_brt"] == anchored_day.isoformat()
     assert res["mt5_connected"] is False
     assert res["files_written"] == 0
     assert res["orders_enabled"] is False
@@ -71,7 +101,10 @@ def test_01_dry_run_mode_validates_without_mt5_or_disk_writes(tmp_path: Path) ->
     assert res["seed"] == 42
     assert not out_dir.exists()
 
-    # Execução real da CLI em subprocesso com --dry-run (data futura segura)
+    # Execução real da CLI em subprocesso com --dry-run usando pregão B3 válido calculado relativamente ao relógio BRT atual
+    cli_session_day = _next_safe_b3_session_date()
+    assert b3_calendar.is_b3_business_day(cli_session_day) is True
+
     env = dict(os.environ)
     env.update({
         "PRUMO_SEED": "42",
@@ -87,7 +120,7 @@ def test_01_dry_run_mode_validates_without_mt5_or_disk_writes(tmp_path: Path) ->
             "--symbol",
             "WING27",
             "--session-date",
-            "2026-12-21",
+            cli_session_day.isoformat(),
             "--output-dir",
             str(out_dir),
             "--dry-run",
@@ -100,8 +133,53 @@ def test_01_dry_run_mode_validates_without_mt5_or_disk_writes(tmp_path: Path) ->
     assert proc.returncode == 0, proc.stderr
     payload = json.loads(proc.stdout)
     assert payload["mode"] == "DRY_RUN"
+    assert payload["session_date_brt"] == cli_session_day.isoformat()
     assert payload["orders_enabled"] is False
+    assert payload["entry_permitted"] is False
+    assert payload["fail_closed"] is True
+    assert payload["operational_decision"] == "AGUARDAR"
+    assert payload["seed"] == 42
     assert payload["mt5_connected"] is False
+
+
+def test_01b_calendar_valid_session_holiday_weekend_and_out_of_window_rejection(tmp_path: Path) -> None:
+    # Pregão B3 válido (segunda-feira útil) vs feriados B3 (véspera/Natal) e fim de semana
+    assert b3_calendar.is_b3_business_day(date(2026, 12, 21)) is True
+    assert b3_calendar.is_b3_business_day(date(2026, 12, 24)) is False  # Véspera de Natal (sem pregão B3)
+    assert b3_calendar.is_b3_business_day(date(2026, 12, 25)) is False  # Natal
+    assert b3_calendar.is_b3_business_day(date(2026, 12, 26)) is False  # Sábado
+    assert b3_calendar.is_b3_business_day(date(2026, 12, 27)) is False  # Domingo
+    assert _next_safe_b3_session_date(date(2026, 12, 24)) == date(2026, 12, 28)
+
+    # Rejeição fail-closed de data fora da janela (retroativa) na CLI real
+    past_day = (datetime.now(cap.BRT).date() - timedelta(days=3)).isoformat()
+    env = dict(os.environ)
+    env.update({
+        "PRUMO_SEED": "42",
+        "PYTHONHASHSEED": "42",
+        "PRUMO_FAIL_CLOSED": "true",
+        "PRUMO_ORDERS_ENABLED": "false",
+        "PYTHONDONTWRITEBYTECODE": "1",
+    })
+    proc_past = subprocess.run(
+        [
+            sys.executable,
+            str(TOOLS_DIR / "capture_mt5_ticks_isolated.py"),
+            "--symbol",
+            "WING27",
+            "--session-date",
+            past_day,
+            "--output-dir",
+            str(tmp_path / "out_past"),
+            "--dry-run",
+        ],
+        capture_output=True,
+        text=True,
+        env=env,
+        check=False,
+    )
+    assert proc_past.returncode != 0
+    assert "BLOQUEADO" in proc_past.stderr
 
 
 # ---------------------------------------------------------------------------

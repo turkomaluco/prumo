@@ -28,8 +28,8 @@ from pathlib import Path
 from typing import Any
 
 from . import __version__ as ENGINE_VERSION
-from . import holdout_guard
-from .execution_model import COST_MODEL_VERSION
+from . import broker_costs, holdout_guard, safety
+from .execution_model import COST_MODEL_VERSION, load_contract_specs
 from .storage import connect, data_dir
 from .strategy_lifecycle import validate_canonical_hypothesis_id
 
@@ -37,6 +37,7 @@ BRT = timezone(timedelta(hours=-3))
 PRUMO_SEED_REQUIRED = 42
 CHAIN_GENESIS = "GENESIS_PRUMO_QUANT_SEED42"
 DEFAULT_MAX_ITERATIONS_PER_FAMILY = 12
+WIN_TICK_AUDIT_SCHEMA = "prumo-win-ticks-stream-audit-v1"
 
 _schema_ready: set[str] = set()
 _schema_lock = threading.Lock()
@@ -134,6 +135,48 @@ def initialize_research_ledger_storage() -> None:
             BEGIN
               SELECT RAISE(ABORT, 'research_trial_ledger é append-only');
             END;
+
+            CREATE TABLE IF NOT EXISTS research_run_ledger (
+              seq_id INTEGER PRIMARY KEY AUTOINCREMENT,
+              run_id TEXT NOT NULL UNIQUE,
+              run_hash TEXT NOT NULL,
+              created_at TEXT NOT NULL,
+              hypothesis_id TEXT NOT NULL DEFAULT '',
+              symbol TEXT NOT NULL CHECK(symbol IN ('WIN','WDO')),
+              broker TEXT NOT NULL,
+              seed INTEGER NOT NULL CHECK(seed = 42),
+              costs_validated INTEGER NOT NULL CHECK(costs_validated IN (0, 1)),
+              dataset_sha256 TEXT NOT NULL DEFAULT '',
+              manifest_sha256 TEXT NOT NULL DEFAULT '',
+              tick_audit_status TEXT NOT NULL CHECK(tick_audit_status IN ('PASS','FAIL','MISSING','INVALID','HASH_MISMATCH')),
+              quarantine_ratio REAL,
+              execution_status TEXT NOT NULL CHECK(execution_status IN ('EXECUTED','CACHED_REUSE','BLOCKED')),
+              promotion_allowed INTEGER NOT NULL DEFAULT 0 CHECK(promotion_allowed IN (0, 1)),
+              decision TEXT NOT NULL CHECK(decision IN ('AGUARDAR','BLOQUEADO')),
+              force_rerun INTEGER NOT NULL DEFAULT 0 CHECK(force_rerun IN (0, 1)),
+              orders_enabled INTEGER NOT NULL DEFAULT 0 CHECK(orders_enabled = 0),
+              fail_closed INTEGER NOT NULL DEFAULT 1 CHECK(fail_closed = 1),
+              params_json TEXT NOT NULL DEFAULT '{}',
+              result_sha256 TEXT NOT NULL DEFAULT '',
+              blockers_json TEXT NOT NULL DEFAULT '[]',
+              prev_chain_hash TEXT NOT NULL DEFAULT 'GENESIS_PRUMO_QUANT_SEED42',
+              chain_hash TEXT NOT NULL DEFAULT ''
+            );
+
+            CREATE INDEX IF NOT EXISTS idx_rrl_run_hash ON research_run_ledger(run_hash, seq_id);
+            CREATE INDEX IF NOT EXISTS idx_rrl_manifest ON research_run_ledger(manifest_sha256);
+
+            CREATE TRIGGER IF NOT EXISTS trg_run_ledger_no_update
+            BEFORE UPDATE ON research_run_ledger
+            BEGIN
+              SELECT RAISE(ABORT, 'research_run_ledger é imutável (append-only)');
+            END;
+
+            CREATE TRIGGER IF NOT EXISTS trg_run_ledger_no_delete
+            BEFORE DELETE ON research_run_ledger
+            BEGIN
+              SELECT RAISE(ABORT, 'research_run_ledger é append-only');
+            END;
             """
         )
         # Migração segura de bancos existentes sem as colunas de hash encadeado
@@ -155,6 +198,12 @@ def initialize_research_ledger_storage() -> None:
             db.execute("ALTER TABLE research_trial_ledger ADD COLUMN window_end TEXT NOT NULL DEFAULT ''")
         if "holdout_overlap_detected" not in trl_cols:
             db.execute("ALTER TABLE research_trial_ledger ADD COLUMN holdout_overlap_detected INTEGER NOT NULL DEFAULT 0")
+        if "tick_audit_manifest_sha256" not in trl_cols:
+            db.execute("ALTER TABLE research_trial_ledger ADD COLUMN tick_audit_manifest_sha256 TEXT NOT NULL DEFAULT ''")
+        if "tick_audit_status" not in trl_cols:
+            db.execute("ALTER TABLE research_trial_ledger ADD COLUMN tick_audit_status TEXT NOT NULL DEFAULT ''")
+        if "tick_audit_quarantine_ratio" not in trl_cols:
+            db.execute("ALTER TABLE research_trial_ledger ADD COLUMN tick_audit_quarantine_ratio REAL")
     with _schema_lock:
         _schema_ready.add(key)
 
@@ -198,6 +247,627 @@ def _trial_chain_hash(
         "verdict": verdict,
         "created_at": created_at,
     })
+
+
+def _is_hex_sha256(value: Any) -> bool:
+    if not isinstance(value, str):
+        return False
+    s = value.strip().lower()
+    if len(s) != 64:
+        return False
+    return all(ch in "0123456789abcdef" for ch in s)
+
+
+def compute_tick_audit_manifest_sha256(report: dict[str, Any]) -> str:
+    """Calcula `manifest_sha256` determinístico e endereçado por conteúdo sobre o relatório de auditoria WIN.
+
+    Exclui apenas campos voláteis de tempo/memória e caminho/nome de arquivo para evitar cache por
+    nome de arquivo isolado e garantir reprodutibilidade exata com `seed=42`.
+    """
+    if not isinstance(report, dict):
+        raise ValueError("Relatório de auditoria de ticks deve ser um objeto JSON")
+    file_sec = report.get("file") if isinstance(report.get("file"), dict) else {}
+    metrics_sec = report.get("metrics") if isinstance(report.get("metrics"), dict) else {}
+    quar_sec = report.get("quarantine") if isinstance(report.get("quarantine"), dict) else {}
+    corr_sec = report.get("corruption") if isinstance(report.get("corruption"), dict) else {}
+    gov_sec = report.get("governance") if isinstance(report.get("governance"), dict) else {}
+
+    q_ratio = report.get("quarantine_ratio")
+    if q_ratio is None:
+        q_ratio = metrics_sec.get("quarantine_ratio", metrics_sec.get("quarantine_rate"))
+
+    canonical = {
+        "schema": report.get("schema"),
+        "status": report.get("status"),
+        "verdict": report.get("verdict"),
+        "passed": report.get("passed"),
+        "failure_reasons": report.get("failure_reasons"),
+        "seed": report.get("seed"),
+        "orders_enabled": report.get("orders_enabled"),
+        "entry_permitted": report.get("entry_permitted"),
+        "fail_closed": report.get("fail_closed"),
+        "operational_decision": report.get("operational_decision"),
+        "governance": gov_sec,
+        "file": {
+            "format": file_sec.get("format"),
+            "size_bytes": file_sec.get("size_bytes"),
+            "sha256": file_sec.get("sha256"),
+            "expected_sha256": file_sec.get("expected_sha256"),
+            "sha256_match": file_sec.get("sha256_match"),
+        },
+        "metrics": metrics_sec,
+        "quarantine_ratio": q_ratio,
+        "quarantine": {
+            "fail_closed": quar_sec.get("fail_closed"),
+            "triggered": quar_sec.get("triggered"),
+            "quarantined_rows": quar_sec.get("quarantined_rows"),
+            "quarantine_ratio": quar_sec.get("quarantine_ratio", q_ratio),
+            "max_allowed_quarantined_rows": quar_sec.get("max_allowed_quarantined_rows"),
+            "quarantine_file_sha256": quar_sec.get("quarantine_file_sha256"),
+            "reasons": quar_sec.get("reasons"),
+        },
+        "corruption": corr_sec,
+    }
+    return _canonical_hash(canonical)
+
+
+def validate_win_tick_audit_manifest(
+    *,
+    audit_report: dict[str, Any] | None = None,
+    audit_report_path: Path | str | None = None,
+    expected_manifest_sha256: str | None = None,
+    expected_dataset_sha256: str | None = None,
+) -> dict[str, Any]:
+    """Valida em fail-closed o relatório/manifesto de auditoria de ticks WIN (`PASS`/`FAIL`, `manifest_sha256`, `quarantine_ratio`)."""
+    safety.assert_runtime_safety_locks()
+    blockers: list[str] = []
+
+    report_obj: dict[str, Any] | None = None
+    if audit_report is not None:
+        if not isinstance(audit_report, dict):
+            return {
+                "manifest_intact": False,
+                "audit_passed": False,
+                "tick_audit_status": "INVALID",
+                "manifest_sha256": "",
+                "dataset_sha256": "",
+                "quarantine_ratio": None,
+                "blockers": ["Relatório de auditoria de ticks WIN inválido (esperado objeto JSON)"],
+                "seed": PRUMO_SEED_REQUIRED,
+                "orders_enabled": False,
+                "fail_closed": True,
+                "decision": "BLOQUEADO",
+            }
+        report_obj = audit_report
+    elif audit_report_path is not None:
+        rp = Path(audit_report_path)
+        if not rp.is_file():
+            return {
+                "manifest_intact": False,
+                "audit_passed": False,
+                "tick_audit_status": "MISSING",
+                "manifest_sha256": "",
+                "dataset_sha256": "",
+                "quarantine_ratio": None,
+                "blockers": [f"Relatório de auditoria de ticks WIN ausente: {rp}"],
+                "seed": PRUMO_SEED_REQUIRED,
+                "orders_enabled": False,
+                "fail_closed": True,
+                "decision": "BLOQUEADO",
+            }
+        try:
+            parsed = json.loads(rp.read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError, ValueError) as exc:
+            return {
+                "manifest_intact": False,
+                "audit_passed": False,
+                "tick_audit_status": "INVALID",
+                "manifest_sha256": "",
+                "dataset_sha256": "",
+                "quarantine_ratio": None,
+                "blockers": [f"Relatório de auditoria de ticks WIN corrompido/ilegível: {exc}"],
+                "seed": PRUMO_SEED_REQUIRED,
+                "orders_enabled": False,
+                "fail_closed": True,
+                "decision": "BLOQUEADO",
+            }
+        if not isinstance(parsed, dict):
+            return {
+                "manifest_intact": False,
+                "audit_passed": False,
+                "tick_audit_status": "INVALID",
+                "manifest_sha256": "",
+                "dataset_sha256": "",
+                "quarantine_ratio": None,
+                "blockers": ["Relatório de auditoria de ticks WIN inválido (raiz JSON não é objeto)"],
+                "seed": PRUMO_SEED_REQUIRED,
+                "orders_enabled": False,
+                "fail_closed": True,
+                "decision": "BLOQUEADO",
+            }
+        report_obj = parsed
+    else:
+        return {
+            "manifest_intact": False,
+            "audit_passed": False,
+            "tick_audit_status": "MISSING",
+            "manifest_sha256": "",
+            "dataset_sha256": "",
+            "quarantine_ratio": None,
+            "blockers": ["Relatório de auditoria de ticks WIN ausente (fail-closed)"],
+            "seed": PRUMO_SEED_REQUIRED,
+            "orders_enabled": False,
+            "fail_closed": True,
+            "decision": "BLOQUEADO",
+        }
+
+    schema = str(report_obj.get("schema") or "")
+    raw_status = str(report_obj.get("status") or "").strip().upper()
+    file_sec = report_obj.get("file") if isinstance(report_obj.get("file"), dict) else {}
+    metrics_sec = report_obj.get("metrics") if isinstance(report_obj.get("metrics"), dict) else {}
+    quar_sec = report_obj.get("quarantine") if isinstance(report_obj.get("quarantine"), dict) else {}
+    corr_sec = report_obj.get("corruption") if isinstance(report_obj.get("corruption"), dict) else {}
+
+    declared_manifest_sha = str(report_obj.get("manifest_sha256") or "").strip().lower()
+    dataset_sha = str(file_sec.get("sha256") or "").strip().lower()
+
+    raw_q_ratio = report_obj.get("quarantine_ratio")
+    if raw_q_ratio is None:
+        raw_q_ratio = metrics_sec.get("quarantine_ratio", metrics_sec.get("quarantine_rate"))
+    q_ratio: float | None = None
+    if isinstance(raw_q_ratio, (int, float)) and not isinstance(raw_q_ratio, bool) and math.isfinite(float(raw_q_ratio)):
+        q_ratio = round(float(raw_q_ratio), 6)
+
+    schema_invalid = False
+    if schema != WIN_TICK_AUDIT_SCHEMA:
+        schema_invalid = True
+        blockers.append(f"Schema de auditoria inválido: esperado {WIN_TICK_AUDIT_SCHEMA}, recebido {schema!r}")
+    if raw_status not in {"PASS", "FAIL"}:
+        schema_invalid = True
+        blockers.append(f"Status de auditoria inválido: {raw_status!r}")
+    if q_ratio is None or q_ratio < 0.0 or q_ratio > 1.0:
+        schema_invalid = True
+        blockers.append(f"quarantine_ratio ausente ou inválido: {raw_q_ratio!r}")
+    if not _is_hex_sha256(declared_manifest_sha):
+        schema_invalid = True
+        blockers.append("manifest_sha256 ausente ou fora do formato SHA-256 (64 hex)")
+    if report_obj.get("orders_enabled") is not False:
+        schema_invalid = True
+        blockers.append("Relatório viola trava orders_enabled=false")
+    if report_obj.get("fail_closed") is not True:
+        schema_invalid = True
+        blockers.append("Relatório viola trava fail_closed=true")
+    if report_obj.get("entry_permitted") is not False:
+        schema_invalid = True
+        blockers.append("Relatório viola trava entry_permitted=false")
+    if report_obj.get("operational_decision") != "AGUARDAR":
+        schema_invalid = True
+        blockers.append(f"Relatório viola operational_decision='AGUARDAR' (recebido={report_obj.get('operational_decision')!r})")
+    if report_obj.get("seed") != PRUMO_SEED_REQUIRED:
+        schema_invalid = True
+        blockers.append(f"Relatório viola seed=42 (recebido={report_obj.get('seed')!r})")
+
+    hash_mismatch = False
+    if not schema_invalid:
+        recomputed_manifest_sha = compute_tick_audit_manifest_sha256(report_obj)
+        if recomputed_manifest_sha != declared_manifest_sha:
+            hash_mismatch = True
+            blockers.append(
+                f"manifest_sha256 divergente (adulteração ou integridade violada: declarado={declared_manifest_sha}, recomputado={recomputed_manifest_sha})"
+            )
+        if expected_manifest_sha256 is not None:
+            exp_m = str(expected_manifest_sha256).strip().lower()
+            if not _is_hex_sha256(exp_m) or declared_manifest_sha != exp_m:
+                hash_mismatch = True
+                blockers.append(f"manifest_sha256 diverge do esperado (esperado={exp_m}, obtido={declared_manifest_sha})")
+        if expected_dataset_sha256 is not None:
+            exp_d = str(expected_dataset_sha256).strip().lower()
+            if not _is_hex_sha256(dataset_sha) or dataset_sha != exp_d:
+                hash_mismatch = True
+                blockers.append(f"dataset_sha256 do manifesto diverge do esperado (esperado={exp_d}, obtido={dataset_sha})")
+
+    manifest_intact = (not schema_invalid) and (not hash_mismatch)
+
+    if schema_invalid:
+        eff_status = "INVALID"
+    elif hash_mismatch:
+        eff_status = "HASH_MISMATCH"
+    else:
+        eff_status = raw_status
+
+    audit_passed = False
+    if manifest_intact:
+        if raw_status != "PASS" or report_obj.get("passed") is not True:
+            reasons = report_obj.get("failure_reasons") or []
+            blockers.append(
+                f"Auditoria de ticks WIN reprovada (status={raw_status}, quarantine_ratio={q_ratio}, failure_reasons={reasons})"
+            )
+        elif not _is_hex_sha256(dataset_sha):
+            eff_status = "INVALID"
+            manifest_intact = False
+            blockers.append("SHA-256 do arquivo de ticks ausente/inválido no relatório PASS")
+        elif bool(quar_sec.get("triggered")) or bool(corr_sec.get("corrupted")):
+            blockers.append("Relatório inconsistente: quarentena ou corrupção ativa sob status PASS (fail-closed)")
+        else:
+            audit_passed = True
+
+    return {
+        "manifest_intact": manifest_intact,
+        "audit_passed": audit_passed,
+        "tick_audit_status": eff_status,
+        "manifest_sha256": declared_manifest_sha if _is_hex_sha256(declared_manifest_sha) else "",
+        "dataset_sha256": dataset_sha if _is_hex_sha256(dataset_sha) else "",
+        "quarantine_ratio": q_ratio,
+        "blockers": blockers,
+        "seed": PRUMO_SEED_REQUIRED,
+        "orders_enabled": False,
+        "fail_closed": True,
+        "decision": "AGUARDAR" if audit_passed else "BLOQUEADO",
+    }
+
+
+def compute_run_hash(
+    *,
+    symbol: str,
+    broker: str,
+    seed: int,
+    manifest_sha256: str,
+    dataset_sha256: str = "",
+    hypothesis_id: str = "",
+    params: dict[str, Any] | None = None,
+    window_start: str = "",
+    window_end: str = "",
+) -> str:
+    """Calcula `run_hash` determinístico incluindo `manifest_sha256` (nunca cacheia por nome de arquivo)."""
+    return _canonical_hash({
+        "symbol": str(symbol).strip().upper(),
+        "broker": str(broker).strip().lower(),
+        "seed": int(seed),
+        "hypothesis_id": str(hypothesis_id or "").strip(),
+        "dataset_sha256": str(dataset_sha256 or "").strip().lower(),
+        "manifest_sha256": str(manifest_sha256 or "").strip().lower(),
+        "params": params or {},
+        "window_start": str(window_start or "").strip(),
+        "window_end": str(window_end or "").strip(),
+    })
+
+
+def _run_chain_hash(
+    prev_hash: str,
+    run_id: str,
+    run_hash: str,
+    manifest_sha256: str,
+    tick_audit_status: str,
+    quarantine_ratio: float | None,
+    execution_status: str,
+    decision: str,
+    created_at: str,
+) -> str:
+    return _canonical_hash({
+        "prev": prev_hash,
+        "run_id": run_id,
+        "run_hash": run_hash,
+        "manifest_sha256": manifest_sha256,
+        "tick_audit_status": tick_audit_status,
+        "quarantine_ratio": round(float(quarantine_ratio), 6) if quarantine_ratio is not None else None,
+        "execution_status": execution_status,
+        "decision": decision,
+        "created_at": created_at,
+    })
+
+
+def _append_run_ledger_jsonl(path: Path, entry: dict[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    line = json.dumps(entry, ensure_ascii=False, sort_keys=True, separators=(",", ":")) + "\n"
+    with path.open("a", encoding="utf-8", newline="\n") as fh:
+        fh.write(line)
+        fh.flush()
+        os.fsync(fh.fileno())
+
+
+def record_win_tick_run(
+    *,
+    symbol: str = "WIN",
+    broker: str = "inter",
+    seed: int = PRUMO_SEED_REQUIRED,
+    hypothesis_id: str = "",
+    params: dict[str, Any] | None = None,
+    window_start: str = "",
+    window_end: str = "",
+    audit_report: dict[str, Any] | None = None,
+    audit_report_path: Path | str | None = None,
+    expected_manifest_sha256: str | None = None,
+    expected_dataset_sha256: str | None = None,
+    force_rerun: bool = False,
+    run_fn: Any | None = None,
+    config_dir: Path | None = None,
+    jsonl_path: Path | str | None = None,
+    run_id: str | None = None,
+) -> dict[str, Any]:
+    """Vincula `manifest_sha256`, `status` e `quarantine_ratio` ao ledger append-only de runs (SQLite + JSONL).
+
+    Regras fail-closed:
+    - Rejeita `orders_enabled!=false`, `fail_closed!=true` ou `seed!=42`.
+    - Bloqueia `WDO` e corretoras sem validação SINACOR (`costs_validated=false`), registrando o motivo no ledger.
+    - Bloqueia promoção/execução se o relatório de auditoria estiver ausente, inválido, com hash divergente
+      ou `status != 'PASS'`, registrando o motivo no ledger.
+    - Inclui `manifest_sha256` em `run_hash` (nunca reutiliza cache apenas por nome de arquivo).
+    - Respeita `force_rerun=True` somente quando o manifesto está criptograficamente íntegro e `PASS`.
+    """
+    safety.assert_runtime_safety_locks()
+    initialize_research_ledger_storage()
+
+    sym = str(symbol or "").strip().upper()
+    if sym not in {"WIN", "WDO"}:
+        raise ValueError(f"symbol deve ser WIN ou WDO (recebido: {symbol!r})")
+    if not isinstance(seed, int) or isinstance(seed, bool) or seed != PRUMO_SEED_REQUIRED:
+        raise ValueError(f"seed obrigatória = {PRUMO_SEED_REQUIRED} (determinismo PRUMO)")
+    brk = str(broker or "").strip().lower()
+    if not brk:
+        raise ValueError("broker obrigatório")
+
+    eff_params = dict(params or {})
+    eff_cfg_dir = Path(config_dir) if config_dir is not None else (Path(__file__).resolve().parents[2] / "config")
+    blockers: list[str] = []
+
+    # 1. Validação de custos B3 / SINACOR (bloqueia WDO e corretoras não validadas)
+    costs_validated = False
+    try:
+        specs = load_contract_specs(eff_cfg_dir)
+        spec = specs.get(sym)
+        brk_cost = broker_costs.resolve_broker_costs(eff_cfg_dir, symbol=sym, broker_id=brk)
+        spec_val = bool(spec.validated) if spec is not None else False
+        brk_val = bool(brk_cost.get("validated", False))
+        costs_validated = spec_val and brk_val
+        if not spec_val:
+            blockers.append(f"Contrato {sym} com custos não validados (bloqueio fail-closed WDO/SINACOR)")
+        if not brk_val:
+            blockers.append(f"Custos da corretora '{brk}' para {sym} sem validação SINACOR ({brk_cost.get('reason')})")
+    except Exception as exc:
+        costs_validated = False
+        blockers.append(f"Falha ao validar custos/SINACOR para {sym}/{brk}: {exc}")
+
+    # 2. Validação criptográfica e semântica do manifesto de auditoria de ticks WIN
+    audit_check = validate_win_tick_audit_manifest(
+        audit_report=audit_report,
+        audit_report_path=audit_report_path,
+        expected_manifest_sha256=expected_manifest_sha256,
+        expected_dataset_sha256=expected_dataset_sha256,
+    )
+    blockers.extend(audit_check["blockers"])
+    if force_rerun and not audit_check["manifest_intact"]:
+        blockers.append("--force-rerun recusado: manifesto de auditoria ausente, inválido ou com hash divergente (fail-closed)")
+
+    manifest_sha = str(audit_check["manifest_sha256"])
+    dataset_sha = str(audit_check["dataset_sha256"] or (expected_dataset_sha256 or "")).strip().lower()
+    tick_status = str(audit_check["tick_audit_status"])
+    q_ratio = audit_check["quarantine_ratio"]
+
+    run_hash = compute_run_hash(
+        symbol=sym,
+        broker=brk,
+        seed=seed,
+        manifest_sha256=manifest_sha,
+        dataset_sha256=dataset_sha,
+        hypothesis_id=hypothesis_id,
+        params=eff_params,
+        window_start=window_start,
+        window_end=window_end,
+    )
+
+    eff_run_id = str(run_id or f"run-{uuid.uuid4().hex[:14]}").strip()
+    now = datetime.now(timezone.utc).isoformat()
+    eff_jsonl = Path(jsonl_path) if jsonl_path is not None else (data_dir() / "research_run_ledger.jsonl")
+
+    can_execute = (len(blockers) == 0) and costs_validated and bool(audit_check["manifest_intact"]) and bool(audit_check["audit_passed"])
+    cache_hit = False
+    run_output: dict[str, Any] | None = None
+    result_sha256 = ""
+
+    with connect() as db:
+        prior_exec = None
+        if can_execute and manifest_sha:
+            prior_exec = db.execute(
+                """
+                SELECT run_id, result_sha256
+                FROM research_run_ledger
+                WHERE run_hash = ?
+                  AND manifest_sha256 = ?
+                  AND tick_audit_status = 'PASS'
+                  AND execution_status = 'EXECUTED'
+                ORDER BY seq_id DESC
+                LIMIT 1
+                """,
+                (run_hash, manifest_sha),
+            ).fetchone()
+
+        if not can_execute:
+            exec_status = "BLOCKED"
+            promotion_allowed = False
+            decision = "BLOQUEADO"
+        elif prior_exec is not None and not force_rerun:
+            exec_status = "CACHED_REUSE"
+            cache_hit = True
+            promotion_allowed = True
+            decision = "AGUARDAR"
+            result_sha256 = str(prior_exec["result_sha256"] or "")
+        else:
+            exec_status = "EXECUTED"
+            promotion_allowed = True
+            decision = "AGUARDAR"
+            if callable(run_fn):
+                run_output = run_fn({
+                    "run_id": eff_run_id,
+                    "run_hash": run_hash,
+                    "symbol": sym,
+                    "broker": brk,
+                    "seed": PRUMO_SEED_REQUIRED,
+                    "manifest_sha256": manifest_sha,
+                    "dataset_sha256": dataset_sha,
+                    "quarantine_ratio": q_ratio,
+                    "params": eff_params,
+                })
+                result_sha256 = _canonical_hash({
+                    "run_hash": run_hash,
+                    "seed": PRUMO_SEED_REQUIRED,
+                    "output": run_output if isinstance(run_output, dict) else {"value": run_output},
+                })
+            else:
+                result_sha256 = _canonical_hash({
+                    "run_hash": run_hash,
+                    "manifest_sha256": manifest_sha,
+                    "seed": PRUMO_SEED_REQUIRED,
+                    "quarantine_ratio": q_ratio,
+                })
+
+        last_r = db.execute(
+            "SELECT chain_hash FROM research_run_ledger ORDER BY seq_id DESC LIMIT 1"
+        ).fetchone()
+        prev_r_chain = (last_r["chain_hash"] if (last_r and last_r["chain_hash"]) else CHAIN_GENESIS)
+        r_chain = _run_chain_hash(
+            prev_r_chain,
+            eff_run_id,
+            run_hash,
+            manifest_sha,
+            tick_status,
+            q_ratio,
+            exec_status,
+            decision,
+            now,
+        )
+        try:
+            db.execute(
+                """
+                INSERT INTO research_run_ledger(
+                  run_id, run_hash, created_at, hypothesis_id, symbol, broker, seed,
+                  costs_validated, dataset_sha256, manifest_sha256, tick_audit_status,
+                  quarantine_ratio, execution_status, promotion_allowed, decision,
+                  force_rerun, orders_enabled, fail_closed, params_json, result_sha256,
+                  blockers_json, prev_chain_hash, chain_hash
+                ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,1,?,?,?,?,?)
+                """,
+                (
+                    eff_run_id,
+                    run_hash,
+                    now,
+                    str(hypothesis_id or "").strip(),
+                    sym,
+                    brk,
+                    PRUMO_SEED_REQUIRED,
+                    1 if costs_validated else 0,
+                    dataset_sha,
+                    manifest_sha,
+                    tick_status,
+                    round(float(q_ratio), 6) if q_ratio is not None else None,
+                    exec_status,
+                    1 if promotion_allowed else 0,
+                    decision,
+                    1 if force_rerun else 0,
+                    json.dumps(eff_params, ensure_ascii=False, sort_keys=True),
+                    result_sha256,
+                    json.dumps(blockers, ensure_ascii=False),
+                    prev_r_chain,
+                    r_chain,
+                ),
+            )
+        except sqlite3.IntegrityError as exc:
+            raise ValueError(f"run_id duplicado no ledger append-only: {eff_run_id}") from exc
+
+    record: dict[str, Any] = {
+        "schema": "prumo-win-tick-run-ledger-entry-v1",
+        "run_id": eff_run_id,
+        "run_hash": run_hash,
+        "created_at": now,
+        "hypothesis_id": str(hypothesis_id or "").strip(),
+        "symbol": sym,
+        "broker": brk,
+        "seed": PRUMO_SEED_REQUIRED,
+        "costs_validated": costs_validated,
+        "dataset_sha256": dataset_sha,
+        "manifest_sha256": manifest_sha,
+        "tick_audit_status": tick_status,
+        "quarantine_ratio": round(float(q_ratio), 6) if q_ratio is not None else None,
+        "manifest_intact": bool(audit_check["manifest_intact"]),
+        "execution_status": exec_status,
+        "cache_hit": cache_hit,
+        "force_rerun": bool(force_rerun),
+        "promotion_allowed": promotion_allowed,
+        "decision": decision,
+        "orders_enabled": False,
+        "entry_permitted": False,
+        "fail_closed": True,
+        "params": eff_params,
+        "result_sha256": result_sha256,
+        "blockers": blockers,
+        "prev_chain_hash": prev_r_chain,
+        "chain_hash": r_chain,
+        "jsonl_path": str(eff_jsonl),
+    }
+    if run_output is not None:
+        record["run_output"] = run_output
+
+    _append_run_ledger_jsonl(eff_jsonl, {k: v for k, v in record.items() if k != "run_output"})
+    return record
+
+
+def list_runs(
+    *,
+    symbol: str | None = None,
+    run_hash: str | None = None,
+    manifest_sha256: str | None = None,
+    limit: int = 100,
+) -> dict[str, Any]:
+    """Lista entradas append-only do `research_run_ledger` (mais recentes primeiro)."""
+    initialize_research_ledger_storage()
+    clauses: list[str] = []
+    args: list[Any] = []
+    if symbol:
+        clauses.append("symbol = ?")
+        args.append(symbol.strip().upper())
+    if run_hash:
+        clauses.append("run_hash = ?")
+        args.append(run_hash.strip().lower())
+    if manifest_sha256:
+        clauses.append("manifest_sha256 = ?")
+        args.append(manifest_sha256.strip().lower())
+    where = ("WHERE " + " AND ".join(clauses)) if clauses else ""
+    with connect() as db:
+        rows = db.execute(
+            f"SELECT * FROM research_run_ledger {where} ORDER BY seq_id DESC LIMIT ?",
+            (*args, max(1, min(int(limit), 500))),
+        ).fetchall()
+        total = int(db.execute(f"SELECT COUNT(*) FROM research_run_ledger {where}", args).fetchone()[0])
+
+    items = [
+        {
+            "seq_id": r["seq_id"],
+            "run_id": r["run_id"],
+            "run_hash": r["run_hash"],
+            "created_at": r["created_at"],
+            "hypothesis_id": r["hypothesis_id"],
+            "symbol": r["symbol"],
+            "broker": r["broker"],
+            "seed": r["seed"],
+            "costs_validated": bool(r["costs_validated"]),
+            "dataset_sha256": r["dataset_sha256"],
+            "manifest_sha256": r["manifest_sha256"],
+            "tick_audit_status": r["tick_audit_status"],
+            "quarantine_ratio": r["quarantine_ratio"],
+            "execution_status": r["execution_status"],
+            "promotion_allowed": bool(r["promotion_allowed"]),
+            "decision": r["decision"],
+            "force_rerun": bool(r["force_rerun"]),
+            "params": json.loads(r["params_json"]),
+            "result_sha256": r["result_sha256"],
+            "blockers": json.loads(r["blockers_json"]),
+            "prev_chain_hash": r["prev_chain_hash"],
+            "chain_hash": r["chain_hash"],
+            "orders_enabled": False,
+            "fail_closed": True,
+        }
+        for r in rows
+    ]
+    return {"items": items, "count": len(items), "total_runs": total, "orders_enabled": False, "fail_closed": True}
 
 
 def register_hypothesis(payload: dict[str, Any]) -> dict[str, Any]:
@@ -1029,6 +1699,30 @@ def record_trial(payload: dict[str, Any]) -> dict[str, Any]:
                 f"Sobreposição detectada com janela holdout selada ({window_start}..{window_end} vs {payload.get('holdout_start')}..{payload.get('holdout_end')})"
             )
 
+    # Vínculo fail-closed opcional/obrigatório com manifesto de auditoria de ticks WIN
+    tick_audit_manifest_sha = ""
+    tick_audit_status = ""
+    tick_audit_q_ratio: float | None = None
+    has_tick_audit_req = bool(
+        payload.get("require_win_tick_audit", False)
+        or payload.get("tick_audit_report") is not None
+        or payload.get("tick_audit_report_path") is not None
+    )
+    if has_tick_audit_req:
+        tick_audit_res = validate_win_tick_audit_manifest(
+            audit_report=payload.get("tick_audit_report"),
+            audit_report_path=payload.get("tick_audit_report_path"),
+            expected_manifest_sha256=payload.get("expected_manifest_sha256"),
+            expected_dataset_sha256=payload.get("expected_dataset_sha256"),
+        )
+        tick_audit_manifest_sha = str(tick_audit_res["manifest_sha256"])
+        tick_audit_status = str(tick_audit_res["tick_audit_status"])
+        tick_audit_q_ratio = tick_audit_res["quarantine_ratio"]
+        if not tick_audit_res["audit_passed"]:
+            gate["verdict"] = "AGUARDAR"
+            gate["approved_for_paper"] = False
+            gate["blockers"].extend(tick_audit_res["blockers"])
+
     # Resolve raiz de campanhas para unificação global de N (evita reinícios locais em campanhas separadas)
     eff_campaigns_root: Path | None = None
     if payload.get("campaigns_root"):
@@ -1092,8 +1786,9 @@ def record_trial(payload: dict[str, Any]) -> dict[str, Any]:
                   trades_count, oos_sample_n, sharpe, psr, dsr, min_trl, min_trl_sufficient,
                   cpcv_positive_rate, pbo, edge_decay_detected, verdict, orders_enabled,
                   params_json, regime_breakdown_json, blockers_json, prev_chain_hash, chain_hash,
-                  cost_model_version, window_start, window_end, holdout_overlap_detected
-                ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,?,?,?,?,?,?,?,?,?)
+                  cost_model_version, window_start, window_end, holdout_overlap_detected,
+                  tick_audit_manifest_sha256, tick_audit_status, tick_audit_quarantine_ratio
+                ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,?,?,?,?,?,?,?,?,?,?,?,?)
                 """,
                 (
                     trial_id,
@@ -1130,6 +1825,9 @@ def record_trial(payload: dict[str, Any]) -> dict[str, Any]:
                     window_start,
                     window_end,
                     1 if holdout_overlap else 0,
+                    tick_audit_manifest_sha,
+                    tick_audit_status,
+                    round(float(tick_audit_q_ratio), 6) if tick_audit_q_ratio is not None else None,
                 ),
             )
         except sqlite3.IntegrityError as exc:
@@ -1147,6 +1845,9 @@ def record_trial(payload: dict[str, Any]) -> dict[str, Any]:
         "window_start": window_start,
         "window_end": window_end,
         "holdout_overlap_detected": holdout_overlap,
+        "tick_audit_manifest_sha256": tick_audit_manifest_sha,
+        "tick_audit_status": tick_audit_status,
+        "tick_audit_quarantine_ratio": round(float(tick_audit_q_ratio), 6) if tick_audit_q_ratio is not None else None,
         "cumulative_n_trials": cum_n,
         "verdict": gate["verdict"],
         "approved_for_paper": gate["approved_for_paper"],
@@ -1206,6 +1907,9 @@ def list_trials(symbol: str | None = None, hypothesis_id: str | None = None, lim
             "blockers": json.loads(r["blockers_json"]),
             "prev_chain_hash": r["prev_chain_hash"],
             "chain_hash": r["chain_hash"],
+            "tick_audit_manifest_sha256": r["tick_audit_manifest_sha256"] if "tick_audit_manifest_sha256" in r.keys() else "",
+            "tick_audit_status": r["tick_audit_status"] if "tick_audit_status" in r.keys() else "",
+            "tick_audit_quarantine_ratio": r["tick_audit_quarantine_ratio"] if "tick_audit_quarantine_ratio" in r.keys() else None,
             "orders_enabled": False,
         }
         for r in rows
@@ -1225,6 +1929,7 @@ def verify_ledger_chain() -> dict[str, Any]:
     with connect() as db:
         hyp_rows = db.execute("SELECT rowid, * FROM research_hypotheses ORDER BY rowid ASC").fetchall()
         trl_rows = db.execute("SELECT * FROM research_trial_ledger ORDER BY seq_id ASC").fetchall()
+        run_rows = db.execute("SELECT * FROM research_run_ledger ORDER BY seq_id ASC").fetchall()
 
     expected_prev = CHAIN_GENESIS
     for r in hyp_rows:
@@ -1253,12 +1958,33 @@ def verify_ledger_chain() -> dict[str, Any]:
             errors.append(f"Hash encadeado adulterado em trial {r['trial_id']}")
         expected_t_prev = r["chain_hash"]
 
+    expected_r_prev = CHAIN_GENESIS
+    for r in run_rows:
+        if r["prev_chain_hash"] != expected_r_prev:
+            errors.append(f"Quebra de cadeia em run {r['run_id']}: prev_chain_hash divergente")
+        recomputed = _run_chain_hash(
+            r["prev_chain_hash"],
+            r["run_id"],
+            r["run_hash"],
+            r["manifest_sha256"],
+            r["tick_audit_status"],
+            r["quarantine_ratio"],
+            r["execution_status"],
+            r["decision"],
+            r["created_at"],
+        )
+        if r["chain_hash"] != recomputed:
+            errors.append(f"Hash encadeado adulterado em run {r['run_id']}")
+        expected_r_prev = r["chain_hash"]
+
     return {
         "valid": not errors,
         "hypotheses_checked": len(hyp_rows),
         "trials_checked": len(trl_rows),
+        "runs_checked": len(run_rows),
         "head_hypothesis_chain_hash": expected_prev,
         "head_trial_chain_hash": expected_t_prev,
+        "head_run_chain_hash": expected_r_prev,
         "errors": errors,
         "orders_enabled": False,
         "fail_closed": True,

@@ -1,0 +1,377 @@
+"""Testes unitários de tools/audit_win_ticks_stream.py.
+
+Cobre:
+1. PASS: arquivo WIN ticks válido (CSV/TSV e Parquet + CLI), SHA-256 em streaming multi-bloco
+   e preservação integral das travas constitucionais (orders_enabled=False, fail_closed=True,
+   AGUARDAR, seed=42).
+2. FAIL por quarentena: flags ambíguas MT5/B3 (BUY|SELL 120/1144, trade sem direção 24,
+   flag nula 0, bits desconhecidos 255) com gravação atômica de quarentena JSONL, fail-closed
+   e saída CLI código 1.
+3. FAIL por arquivo corrompido: linha truncada/malformada, encoding binário corrompido,
+   Parquet corrompido, arquivo vazio/inexistente e divergência de SHA-256 esperado.
+4. Segurança: violação de travas ambientais (`PRUMO_ORDERS_ENABLED=true` / `PRUMO_FAIL_CLOSED=false`
+   / `PRUMO_SEED!=42`) bloqueada imediatamente em fail-closed.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import pyarrow as pa
+import pyarrow.parquet as pq
+import pytest
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+TOOLS_DIR = REPO_ROOT / "tools"
+ENGINE_DIR = REPO_ROOT / "engine"
+for _p in (TOOLS_DIR, ENGINE_DIR):
+    if str(_p) not in sys.path:
+        sys.path.insert(0, str(_p))
+
+import audit_win_ticks_stream as audit_mod  # noqa: E402
+
+
+def _assert_safety_locks(report: dict) -> None:
+    assert report["seed"] == 42
+    assert report["orders_enabled"] is False
+    assert report["entry_permitted"] is False
+    assert report["fail_closed"] is True
+    assert report["operational_decision"] == "AGUARDAR"
+    gov = report["governance"]
+    assert gov["seed"] == 42
+    assert gov["pythonhashseed"] == 42
+    assert gov["orders_enabled"] is False
+    assert gov["entry_permitted"] is False
+    assert gov["fail_closed"] is True
+    assert gov["operational_decision"] == "AGUARDAR"
+    assert gov["contract"]["symbol"] == "WIN"
+    assert gov["contract"]["tick_size_points"] == 5.0
+
+
+def _write_sample_win_csv(path: Path, rows: list[str]) -> Path:
+    header = "<DATE>\t<TIME>\t<BID>\t<ASK>\t<LAST>\t<VOLUME>\t<FLAGS>"
+    path.write_text("\n".join([header, *rows]) + "\n", encoding="utf-8")
+    return path
+
+
+def _safe_env() -> dict[str, str]:
+    env = dict(os.environ)
+    env.update({
+        "PRUMO_SEED": "42",
+        "PYTHONHASHSEED": "42",
+        "PRUMO_FAIL_CLOSED": "true",
+        "PRUMO_ORDERS_ENABLED": "false",
+        "PYTHONDONTWRITEBYTECODE": "1",
+    })
+    return env
+
+
+# ---------------------------------------------------------------------------
+# 1. CENÁRIO PASS (CSV + PARQUET + SHA-256 STREAMING + CLI)
+# ---------------------------------------------------------------------------
+
+def test_pass_valid_win_ticks_csv_streaming_sha256_and_cli(tmp_path: Path) -> None:
+    csv_path = _write_sample_win_csv(
+        tmp_path / "win_ticks_valid.csv",
+        [
+            "2026.12.21\t10:00:00.100\t168000\t168005\t\t\t6",          # QUOTE_ONLY (BID|ASK)
+            "2026.12.21\t10:00:00.125\t\t\t168005\t5.00000000\t56",       # TRADE_BUY (LAST|VOL|BUY)
+            "2026.12.21\t10:00:00.250\t\t\t168000\t10.00000000\t88",      # TRADE_SELL (LAST|VOL|SELL)
+            "2026.12.21\t10:00:00.500\t168000\t168005\t168005\t2.0\t62",  # QUOTE_AND_TRADE_BUY
+        ],
+    )
+    expected_sha = hashlib.sha256(csv_path.read_bytes()).hexdigest()
+    report_path = tmp_path / "reports" / "pass_report.json"
+    quarantine_path = tmp_path / "quarantine" / "should_not_exist.jsonl"
+
+    # chunk_bytes=64 força múltiplas iterações de streaming no cálculo de SHA-256
+    report = audit_mod.audit_win_ticks_stream(
+        csv_path,
+        report_path=report_path,
+        quarantine_path=quarantine_path,
+        expected_sha256=expected_sha,
+        chunk_bytes=64,
+        batch_size=2,
+    )
+
+    _assert_safety_locks(report)
+    assert report["status"] == "PASS"
+    assert report["verdict"] == "PASS"
+    assert report["passed"] is True
+    assert report["quarantine_ratio"] == 0.0
+    assert len(report["manifest_sha256"]) == 64
+    assert report["failure_reasons"] == []
+    assert report["file"]["sha256"] == expected_sha
+    assert report["file"]["sha256_match"] is True
+    assert report["metrics"]["total_rows"] == 4
+    assert report["metrics"]["valid_rows"] == 4
+    assert report["metrics"]["corrupt_rows"] == 0
+    assert report["metrics"]["quarantined_rows"] == 0
+    assert report["metrics"]["has_bbo_rows"] == 2
+    assert report["metrics"]["has_last_rows"] == 3
+    assert report["quarantine"]["triggered"] is False
+    assert report["quarantine"]["quarantine_file"] is None
+    assert not quarantine_path.exists()
+    assert report_path.is_file()
+    assert json.loads(report_path.read_text(encoding="utf-8"))["status"] == "PASS"
+    assert list(tmp_path.rglob("*.tmp")) == []
+
+    # Execução CLI real (exit code 0)
+    cli_report = tmp_path / "reports" / "cli_pass.json"
+    proc = subprocess.run(
+        [
+            sys.executable,
+            str(TOOLS_DIR / "audit_win_ticks_stream.py"),
+            str(csv_path),
+            "--report-out",
+            str(cli_report),
+            "--expected-sha256",
+            expected_sha,
+            "--chunk-bytes",
+            "64",
+        ],
+        capture_output=True,
+        text=True,
+        env=_safe_env(),
+        check=False,
+    )
+    assert proc.returncode == 0, proc.stderr
+    cli_payload = json.loads(proc.stdout)
+    assert cli_payload["status"] == "PASS"
+    assert cli_payload["file"]["sha256"] == expected_sha
+    _assert_safety_locks(cli_payload)
+
+
+def test_pass_valid_win_ticks_parquet_with_mt5_ext_1024_flags(tmp_path: Path) -> None:
+    pq_path = tmp_path / "win_ticks_valid.parquet"
+    table = pa.table({
+        "time_msc": pa.array([1797858000100, 1797858000200, 1797858000300], type=pa.int64()),
+        "bid": pa.array([168000.0, 0.0, 0.0], type=pa.float64()),
+        "ask": pa.array([168005.0, 0.0, 0.0], type=pa.float64()),
+        "last": pa.array([0.0, 168005.0, 168000.0], type=pa.float64()),
+        "volume_real": pa.array([0.0, 5.0, 3.0], type=pa.float64()),
+        "flags": pa.array([1030, 1080, 1112], type=pa.uint32()),  # 1024 + (6, 56, 88)
+    })
+    pq.write_table(table, pq_path, compression="zstd")
+
+    report = audit_mod.audit_win_ticks_stream(pq_path, batch_size=2)
+    _assert_safety_locks(report)
+    assert report["status"] == "PASS"
+    assert report["passed"] is True
+    assert report["file"]["format"] == "parquet"
+    assert report["file"]["sha256"] == hashlib.sha256(pq_path.read_bytes()).hexdigest()
+    assert report["metrics"]["total_rows"] == 3
+    assert report["metrics"]["valid_rows"] == 3
+    assert report["quarantine"]["quarantined_rows"] == 0
+
+
+# ---------------------------------------------------------------------------
+# 2. CENÁRIO FAIL POR QUARENTENA (FLAGS AMBÍGUAS EM FAIL-CLOSED)
+# ---------------------------------------------------------------------------
+
+def test_fail_quarantine_ambiguous_flags_csv_and_cli(tmp_path: Path) -> None:
+    csv_path = _write_sample_win_csv(
+        tmp_path / "win_ticks_ambiguous.csv",
+        [
+            "2026.12.21\t10:00:00.100\t\t\t168005\t5.0\t56",   # válida (BUY)
+            "2026.12.21\t10:00:00.200\t\t\t168005\t2.0\t120",  # ambígua: BOTH_BUY_AND_SELL
+            "2026.12.21\t10:00:00.300\t\t\t168000\t3.0\t24",   # ambígua: TRADE_WITHOUT_DIRECTION
+            "2026.12.21\t10:00:00.400\t\t\t168000\t1.0\t0",    # ambígua: ZERO_CORE_FLAGS
+            "2026.12.21\t10:00:00.500\t\t\t168000\t1.0\t255",  # ambígua: UNKNOWN_FLAG_BITS
+            "2026.12.21\t10:00:00.600\t\t\t168000\t4.0\t88",   # válida (SELL)
+        ],
+    )
+    original_sha = hashlib.sha256(csv_path.read_bytes()).hexdigest()
+    report_path = tmp_path / "reports" / "quarantine_report.json"
+    quarantine_path = tmp_path / "quarantine" / "ambiguous_ticks.jsonl"
+
+    report = audit_mod.audit_win_ticks_stream(
+        csv_path,
+        report_path=report_path,
+        quarantine_path=quarantine_path,
+    )
+
+    _assert_safety_locks(report)
+    assert report["status"] == "FAIL"
+    assert report["passed"] is False
+    assert "AMBIGUOUS_FLAGS_QUARANTINED" in report["failure_reasons"]
+    assert report["corruption"]["corrupted"] is False
+    assert report["metrics"]["total_rows"] == 6
+    assert report["metrics"]["valid_rows"] == 2
+    assert report["metrics"]["quarantined_rows"] == 4
+    assert report["quarantine"]["triggered"] is True
+    assert report["quarantine"]["reasons"] == {
+        "BOTH_BUY_AND_SELL": 1,
+        "TRADE_WITHOUT_DIRECTION": 1,
+        "UNKNOWN_FLAG_BITS": 1,
+        "ZERO_CORE_FLAGS": 1,
+    }
+    assert quarantine_path.is_file()
+    q_lines = [json.loads(ln) for ln in quarantine_path.read_text(encoding="utf-8").splitlines() if ln.strip()]
+    assert len(q_lines) == 4
+    assert [r["flags"] for r in q_lines] == [120, 24, 0, 255]
+    assert report["quarantine"]["quarantine_file_sha256"] == hashlib.sha256(quarantine_path.read_bytes()).hexdigest()
+    # Arquivo original intacto (100% somente leitura)
+    assert hashlib.sha256(csv_path.read_bytes()).hexdigest() == original_sha
+    assert list(tmp_path.rglob("*.tmp")) == []
+
+    # CLI retorna exit code 1 (fail-closed) e emite JSON completo
+    cli_report = tmp_path / "reports" / "cli_fail_q.json"
+    proc = subprocess.run(
+        [
+            sys.executable,
+            str(TOOLS_DIR / "audit_win_ticks_stream.py"),
+            str(csv_path),
+            "--report-out",
+            str(cli_report),
+        ],
+        capture_output=True,
+        text=True,
+        env=_safe_env(),
+        check=False,
+    )
+    assert proc.returncode == 1
+    cli_payload = json.loads(proc.stdout)
+    assert cli_payload["status"] == "FAIL"
+    assert cli_payload["quarantine"]["triggered"] is True
+    _assert_safety_locks(cli_payload)
+
+
+def test_fail_quarantine_ambiguous_flag_1144_in_parquet(tmp_path: Path) -> None:
+    pq_path = tmp_path / "win_ticks_flag_1144.parquet"
+    table = pa.table({
+        "time_msc": pa.array([1797858000100, 1797858000200], type=pa.int64()),
+        "bid": pa.array([0.0, 0.0], type=pa.float64()),
+        "ask": pa.array([0.0, 0.0], type=pa.float64()),
+        "last": pa.array([168005.0, 168005.0], type=pa.float64()),
+        "volume_real": pa.array([5.0, 10.0], type=pa.float64()),
+        "flags": pa.array([1080, 1144], type=pa.uint32()),  # 1144 = 1024 + 120 (BUY|SELL)
+    })
+    pq.write_table(table, pq_path, compression="zstd")
+
+    report = audit_mod.audit_win_ticks_stream(pq_path)
+    _assert_safety_locks(report)
+    assert report["status"] == "FAIL"
+    assert report["passed"] is False
+    assert "AMBIGUOUS_FLAGS_QUARANTINED" in report["failure_reasons"]
+    assert report["quarantine"]["reasons"] == {"BOTH_BUY_AND_SELL": 1}
+
+
+# ---------------------------------------------------------------------------
+# 3. CENÁRIO FAIL POR ARQUIVO CORROMPIDO (CSV TRUNCADO, BINÁRIO, PARQUET, VAZIO)
+# ---------------------------------------------------------------------------
+
+def test_fail_corrupted_truncated_and_malformed_csv(tmp_path: Path) -> None:
+    csv_path = _write_sample_win_csv(
+        tmp_path / "win_ticks_truncated.csv",
+        [
+            "2026.12.21\t10:00:00.100\t\t\t168005\t5.0\t56",
+            "2026.12.21\t10:00:00.200\t\t\tNOT_A_PRICE\t5.0\t56",  # preço corrompido
+            "2026.12.21\t10:00:00.300\t168000",                     # linha truncada
+        ],
+    )
+    report_path = tmp_path / "reports" / "corrupt_csv.json"
+
+    report = audit_mod.audit_win_ticks_stream(csv_path, report_path=report_path)
+    _assert_safety_locks(report)
+    assert report["status"] == "FAIL"
+    assert report["passed"] is False
+    assert report["corruption"]["corrupted"] is True
+    assert report["corruption"]["corrupt_rows"] == 2
+    assert "CORRUPT_ROWS" in report["failure_reasons"]
+    assert report["file"]["sha256"] == hashlib.sha256(csv_path.read_bytes()).hexdigest()
+    assert report_path.is_file()
+
+
+def test_fail_corrupted_binary_encoding_csv(tmp_path: Path) -> None:
+    bad_csv = tmp_path / "win_ticks_binary_corrupt.csv"
+    bad_csv.write_bytes(b"<DATE>\t<TIME>\t<BID>\t<ASK>\t<LAST>\t<VOLUME>\t<FLAGS>\n\xff\xfe\x00\x89PNG_CORRUPT\n")
+
+    report = audit_mod.audit_win_ticks_stream(bad_csv)
+    _assert_safety_locks(report)
+    assert report["status"] == "FAIL"
+    assert report["passed"] is False
+    assert report["corruption"]["corrupted"] is True
+    assert "CORRUPT_ENCODING" in report["failure_reasons"]
+    assert report["file"]["sha256"] == hashlib.sha256(bad_csv.read_bytes()).hexdigest()
+
+
+def test_fail_corrupted_parquet_and_cli_exit_code_1(tmp_path: Path) -> None:
+    bad_pq = tmp_path / "win_ticks_corrupt.parquet"
+    bad_pq.write_bytes(b"PAR1_THIS_IS_NOT_A_VALID_PARQUET_FOOTER_TRUNCATED")
+    cli_report = tmp_path / "reports" / "corrupt_pq.json"
+
+    proc = subprocess.run(
+        [
+            sys.executable,
+            str(TOOLS_DIR / "audit_win_ticks_stream.py"),
+            str(bad_pq),
+            "--report-out",
+            str(cli_report),
+        ],
+        capture_output=True,
+        text=True,
+        env=_safe_env(),
+        check=False,
+    )
+    assert proc.returncode == 1
+    payload = json.loads(proc.stdout)
+    _assert_safety_locks(payload)
+    assert payload["status"] == "FAIL"
+    assert payload["passed"] is False
+    assert payload["corruption"]["corrupted"] is True
+    assert "CORRUPT_PARQUET" in payload["failure_reasons"]
+    assert payload["file"]["sha256"] == hashlib.sha256(bad_pq.read_bytes()).hexdigest()
+    assert cli_report.is_file()
+
+
+def test_fail_empty_missing_and_sha256_mismatch(tmp_path: Path) -> None:
+    empty_file = tmp_path / "empty.csv"
+    empty_file.write_bytes(b"")
+    rep_empty = audit_mod.audit_win_ticks_stream(empty_file)
+    _assert_safety_locks(rep_empty)
+    assert rep_empty["status"] == "FAIL"
+    assert "EMPTY_FILE" in rep_empty["failure_reasons"]
+
+    rep_missing = audit_mod.audit_win_ticks_stream(tmp_path / "does_not_exist.csv")
+    _assert_safety_locks(rep_missing)
+    assert rep_missing["status"] == "FAIL"
+    assert "FILE_NOT_FOUND" in rep_missing["failure_reasons"]
+
+    valid_csv = _write_sample_win_csv(
+        tmp_path / "valid_for_hash.csv",
+        ["2026.12.21\t10:00:00.100\t\t\t168005\t5.0\t56"],
+    )
+    rep_hash = audit_mod.audit_win_ticks_stream(valid_csv, expected_sha256="0" * 64)
+    _assert_safety_locks(rep_hash)
+    assert rep_hash["status"] == "FAIL"
+    assert rep_hash["file"]["sha256_match"] is False
+    assert "SHA256_MISMATCH" in rep_hash["failure_reasons"]
+
+
+# ---------------------------------------------------------------------------
+# 4. TRAVAS CONSTITUCIONAIS INVIOLÁVEIS (FAIL-CLOSED EM RUNTIME)
+# ---------------------------------------------------------------------------
+
+@pytest.mark.parametrize(
+    ("env_key", "bad_value"),
+    [
+        ("PRUMO_ORDERS_ENABLED", "true"),
+        ("PRUMO_FAIL_CLOSED", "false"),
+        ("PRUMO_SEED", "99"),
+    ],
+)
+def test_runtime_safety_locks_reject_tampered_env(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, env_key: str, bad_value: str
+) -> None:
+    csv_path = _write_sample_win_csv(
+        tmp_path / "win_ticks_lock.csv",
+        ["2026.12.21\t10:00:00.100\t\t\t168005\t5.0\t56"],
+    )
+    monkeypatch.setenv(env_key, bad_value)
+    with pytest.raises(RuntimeError, match="Violação de travas permanentes"):
+        audit_mod.audit_win_ticks_stream(csv_path)

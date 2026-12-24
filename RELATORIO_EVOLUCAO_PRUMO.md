@@ -2556,3 +2556,39 @@ Foram detectados e formalmente resolvidos **2 conflitos** entre `PLANO_ALPHA_PRU
   - Criada suíte unitária `engine/tests/test_hunter_alpha_prereg_protocol.py` (`12` casos cobrindo CLI `--validate`/`--hash-only`/`--emit-dir`, bloqueio das 4 famílias OHLCV encerradas, bloqueio `WDO`/`WIN+rico`/spoofing/custo zero, bloqueio `adjusted_continuous` em execução e ticks trade-only como livro, bloqueio de Holdout/Embargo/`boundary_sha256`, reprodutibilidade SHA-256 `seed=42`, grid search e campos ausentes com exit code `!= 0`).
   - Suíte consolidada (`12` arquivos: novo protocolo Hunter Alpha, coletor L1, Missão 01, Missão 02, Gate Adversarial M02, segurança, Manifesto v3.1, `params.yaml`, Holdout/Embargo, custos/MT5 e suíte adversarial): **`91 passed in 55.47s`** (`0 failed`, `0 skipped`).
 - **3. Estado final:** **`AGUARDAR | PAUSA_GERAL_OHLCV_ALPHA_HUNTING`** (sem push).
+
+
+---
+
+## Ciclo 88 — Auditor em Streaming de Ticks `WIN` (`SHA-256`, Quarentena Fail-Closed de Flags Ambíguas e Relatório JSON)
+- **Data/Horário:** 2026-12-24 13:45 BRT
+- **Branch de desenvolvimento isolada:** `dev/quant-autonomo-v081` (`main` preservada intacta em `e863f46`; sem push)
+- **Arquivos constitucionais, dados históricos, Holdout e lógica de produção (`engine/prumo_engine/`):** 100% intocados (`orders_enabled = false`, `entry_permitted = false`, `fail_closed = true`, `operational_decision = AGUARDAR`, `PRUMO_SEED = 42`, `PYTHONHASHSEED = 42`). Zero pesquisa de alpha aberta.
+- **1. Entregáveis Criados:**
+  - `tools/audit_win_ticks_stream.py`: auditor somente-leitura em streaming (CSV/TSV MT5 e Parquet via `iter_batches`) com cálculo de `SHA-256` em blocos (`chunk_bytes` configurável, memória O(1)), orçamento de RAM (`hardware_budget.enforce_memory_budget()`), validação da especificação B3 `WIN` (`5 pts`, `R$ 0,20/pt`, `09:00-18:25` BRT), quarentena fail-closed em JSONL atômico (`.tmp` → `os.replace`) para flags MT5 ambíguas (`BOTH_BUY_AND_SELL` `120`/`1144`, `TRADE_WITHOUT_DIRECTION` `24`, `DIRECTION_WITHOUT_TRADE` `32`/`64`, `ZERO_CORE_FLAGS` `0`/`1024`, `UNKNOWN_FLAG_BITS`), detecção de corrupção (encoding/binário, linhas truncadas/malformadas, Parquet corrompido, vazio/inexistente, book cruzado, off-tick, regressão temporal, divergência SHA-256) e emissão de relatório JSON `PASS`/`FAIL`.
+  - `tests/test_audit_win_ticks_stream.py`: suíte unitária (`11` testes) cobrindo `PASS` (CSV/Parquet/CLI + SHA-256 multi-bloco), `FAIL` por quarentena de flags ambíguas (CSV + JSONL atômico + Parquet `flag=1144` + CLI exit code `1`), `FAIL` por arquivo corrompido (CSV truncado/malformado, binário UTF-8 inválido, Parquet corrompido, vazio/ausente, SHA-256 divergente) e bloqueio em runtime de violação das travas (`PRUMO_ORDERS_ENABLED`, `PRUMO_FAIL_CLOSED`, `PRUMO_SEED`).
+- **2. Verificação Executada (`seed=42`, `PRUMO_FAIL_CLOSED=true`, `PRUMO_ORDERS_ENABLED=false`):**
+  - `pytest -v tests/test_audit_win_ticks_stream.py`: **`11 passed in 7.43s`**.
+  - Smoke test somente-leitura em `data/mt5_raw/ticks_dom/WINZ26_ticks.parquet` (`25.000` ticks): `0,56 s`, pico RSS `58,99 MB`, `FAIL` fail-closed detectando `322` ticks ambíguos `flag=1144` (`BOTH_BUY_AND_SELL`) e `85` linhas de book cruzado.
+  - Suíte completa (`pytest -q`): **`348 passed, 1 failed`** — única falha pré-existente em `engine/tests/test_capture_mt5_ticks_isolated.py::test_01_dry_run_mode_validates_without_mt5_or_disk_writes` devido à data hardcoded `2026-12-21` ficar retroativa frente ao relógio local `2026-12-24` (não relacionada a este ciclo).
+- **3. Estado final:** **`AGUARDAR`** (`orders_enabled = false`, `entry_permitted = false`, `fail_closed = true`, `seed = 42`, `main` intocada).
+
+
+---
+
+## Ciclo 89 — Vínculo Fail-Closed de `manifest_sha256` / `status` / `quarantine_ratio` ao Ledger Append-Only de Runs (`SQLite` + `JSONL`)
+- **Data/Horário:** 2026-12-24 13:51 BRT
+- **Branch:** `dev/quant-autonomo-v081` (`main` e arquivos constitucionais intocados; `orders_enabled = false`, `fail_closed = true`, `AGUARDAR`, `seed = 42`, `WDO` / `SINACOR` bloqueados).
+- **Alterações cirúrgicas:**
+  - `engine/prumo_engine/research_ledger.py`: adicionada tabela append-only `research_run_ledger` (triggers SQLite `BEFORE UPDATE`/`BEFORE DELETE` + cadeia SHA-256), espelho JSONL append-only (`research_run_ledger.jsonl`), `compute_tick_audit_manifest_sha256`, `validate_win_tick_audit_manifest`, `compute_run_hash` (incluindo `manifest_sha256`, sem cache por nome de arquivo), `record_win_tick_run` (fail-closed para relatório ausente/inválido/hash divergente/`status != PASS`/`WDO`/sem SINACOR; `--force-rerun` aceito apenas com manifesto íntegro e `PASS`), `list_runs` e vínculo opcional/obrigatório em `record_trial` + `verify_ledger_chain`.
+  - `tools/audit_win_ticks_stream.py`: emissão determinística de `manifest_sha256` e `quarantine_ratio` no relatório JSON e flags CLI `--record-run-ledger` / `--force-rerun`.
+  - `tests/test_win_ticks_run_ledger.py` e `tests/test_audit_win_ticks_stream.py`: cobertura de run `PASS`, bloqueios fail-closed (ausente/inválido/hash divergente/`FAIL`/`WDO`/`SINACOR`) e re-run determinístico com `seed=42`.
+- **Verificação:** `36 passed` na suíte afetada (`tests/test_audit_win_ticks_stream.py`, `tests/test_win_ticks_run_ledger.py`, `engine/tests/test_research_ledger_and_regimes.py`, `engine/tests/test_adversarial_governance_suite.py`, `engine/tests/test_win_ledger_invariants_and_quarantine_sensitivity.py`).
+
+
+---
+
+## Ciclo 90 — Ancoragem Determinística de Calendário B3 em `engine/tests/test_capture_mt5_ticks_isolated.py`
+- **Data/Horário:** 2026-12-24 13:54 BRT
+- **Alteração cirúrgica (somente teste):** substituída a data hardcoded `2026-12-21` na CLI de `engine/tests/test_capture_mt5_ticks_isolated.py` por ancoragem determinística (`monkeypatch` de relógio BRT + cálculo de próximo pregão B3 válido via `b3_calendar.next_b3_business_day`) e adicionada cobertura explícita de pregão válido, feriados B3/fim de semana (`2026-12-24..27` -> `2026-12-28`) e rejeição fail-closed de data retroativa na CLI, sem alterar código de produção, calendário B3 ou travas (`orders_enabled=false`, `fail_closed=true`, `AGUARDAR`, `seed=42`).
+- **Verificação:** `11 passed in 3.92s` (`test_capture_mt5_ticks_isolated.py`) e **`354 passed in 85.71s`** na suíte completa (`pytest -q`).
