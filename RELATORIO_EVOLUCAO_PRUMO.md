@@ -2647,3 +2647,18 @@ Foram detectados e formalmente resolvidos **2 conflitos** entre `PLANO_ALPHA_PRU
   - `tools/audit_win_ticks_stream.py`: isolada a extensão real de leilão de abertura B3 (`09:00:00–09:05:00` BRT com `flag=6`/`1030` cruzado sem trade e volume zero/ausente) em `OPENING_CALL_AUCTION` (fora de `QUARANTINE_CORRUPTION` e excluída do fluxo contínuo) e classificados os resets zerados (`0/0/0/0.0/0`) estritamente em `PRE_OPEN`/`POST_CLOSE` como `SESSION_RESET_EXCLUDED`, mantendo `flag=120` em `QUARANTINE_MICROSTRUCTURE_AMBIGUOUS` e bloqueio fail-closed para qualquer `bid > ask`, off-tick, reset zerado ou regressão dentro de `09:05:01–18:24:59` BRT.
   - `tests/test_audit_win_ticks_stream.py`: adicionado `test_d_opening_call_extension_and_pre_post_zero_resets_isolated_without_loosening_continuous_fail_closed`.
 - **Verificação:** **`28 passed in 11.78s`** na suíte afetada (`PRUMO_SEED=42`, `PRUMO_FAIL_CLOSED=true`, `PRUMO_ORDERS_ENABLED=false`, `AGUARDAR`).
+
+
+---
+
+## Ciclo 96 — Revisão Somente-Leitura dos 3 `WING27` ex-Holdout (`2026-12-18`, `2026-12-21`, `2026-12-23`), Registro Append-Only no `research_run_ledger` e Parecer sobre `flag=120`
+- **Data/Horário:** 2026-12-24 15:17 BRT
+- **Branch:** `dev/quant-autonomo-v081` (HEAD `3aa8790`; `main`, arquivos constitucionais, `tools/audit_win_ticks_stream.py`, `tools/build_win_m1_from_ticks_stream.py`, `engine/prumo_engine/research_ledger.py` e UI 100% intocados; artefatos e ledger isolados em `artifacts/`, ignorado pelo Git).
+- **Integridade do Lote ex-Holdout (`2026-11-24..2026-12-16` selado):** todos os 3 pregões (`2026-12-18`, `2026-12-21`, `2026-12-23`) validados com `clock_tz="BRT"` sem duplo offset UTC→BRT, `corrupt_rows=0`, `corruption_errors=[]`, `holdout_overlap=false` e preservação integral de `manifest_sha256` (`9cd34b8086d42de3...`, `7fc410ee41fbebc2...`, `ec36b0e203f75a4c...`).
+- **Registro Append-Only no `research_run_ledger` (`artifacts/wing27_run_ledger`, sem `--force-rerun`):**
+  - `2026-12-18` (`9cd34b8086d42de3...`): `quarantine_ratio=0.011278` (`16.524` ticks `flag=120`), `status_ledger=FAIL / BLOCKED (BLOQUEADO)`, motivo `AMBIGUOUS_FLAGS_QUARANTINED`.
+  - `2026-12-21` (`7fc410ee41fbebc2...`): `quarantine_ratio=0.014979` (`22.942` ticks `flag=120`), `status_ledger=FAIL / BLOCKED (BLOQUEADO)`, motivo `AMBIGUOUS_FLAGS_QUARANTINED`.
+  - `2026-12-23` (`ec36b0e203f75a4c...`): `quarantine_ratio=0.010146` (`13.670` ticks `flag=120`), `status_ledger=FAIL / BLOCKED (BLOQUEADO)`, motivo `AMBIGUOUS_FLAGS_QUARANTINED`.
+  - `verify_ledger_chain`: **`valid=True`** (`runs_checked=3`, `errors=[]`, head `8bfa5f137e627f6b...`; pico RSS `28,15 MB`).
+- **Parecer sobre `flag=120` (`QUARANTINE_MICROSTRUCTURE_AMBIGUOUS`):** o `FAIL` nos 3 pregões é **exclusivamente** `AMBIGUOUS_FLAGS_QUARANTINED` (`100%` dos ticks quarentenados com `flag=120`, zero corrupção). Em volume de negócio contínuo, `flag=120` representa apenas `0,80%–1,14%` do volume total (`104.347–178.038` contratos), mas equivale a **`89,93%–161,91%` do `|net_delta|`** (`buy_vol - sell_vol`), podendo inverter completamente o sinal de OFI/delta direcional caso atribuído erroneamente; em contrapartida, preço `last` (grade 5 pts) e `volume` são negócios reais válidos para OHLCV M1 sem direção. Gate mantido intacto e fail-closed.
+- **Estado final:** **`AGUARDAR`** (`orders_enabled=false`, `entry_permitted=false`, `fail_closed=true`, `seed=42`, `WDO`/`SINACOR` bloqueados).
