@@ -499,18 +499,7 @@ def build_win_m1_from_ticks_stream(
             "elapsed_sec": round(time.perf_counter() - t0, 4),
         },
     }
-    manifest["manifest_sha256"] = _canonical_sha256({
-        "schema": manifest["schema"],
-        "status": manifest["status"],
-        "passed": manifest["passed"],
-        "failure_reasons": manifest["failure_reasons"],
-        "governance": manifest["governance"],
-        "input_sha256": input_sha256,
-        "tick_audit_manifest_sha256": tick_audit_manifest_sha256,
-        "m1_series_sha256": m1_series_sha256,
-        "bars_count": manifest["output"]["bars_count"],
-        "exclusions_and_quarantine": manifest["exclusions_and_quarantine"],
-    })
+    manifest["manifest_sha256"] = research_ledger.compute_win_m1_manifest_sha256(manifest)
 
     if out_man is not None:
         _atomic_write_json(out_man, manifest)
@@ -771,6 +760,11 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--expected-sha256", type=str, default=None, help="SHA-256 esperado do arquivo de entrada")
     parser.add_argument("--tick-audit-report", type=Path, default=None, help="Relatório JSON da auditoria de ticks vinculado")
     parser.add_argument("--batch-size", type=int, default=tick_audit.DEFAULT_BATCH_SIZE)
+    parser.add_argument("--record-run-ledger", action="store_true", help="Valida e registra o manifesto M1 no research_run_ledger (SQLite + JSONL)")
+    parser.add_argument("--broker", type=str, default="inter", help="Corretora para verificação SINACOR (ex.: inter)")
+    parser.add_argument("--hypothesis-id", type=str, default="", help="Identificador opcional da hipótese vinculada")
+    parser.add_argument("--force-rerun", action="store_true", help="Força re-execução somente se manifesto M1 e cadeia SHA-256 estiverem íntegros e PASS")
+    parser.add_argument("--run-ledger-jsonl", type=Path, default=None, help="Caminho do espelho JSONL append-only do ledger de runs")
     args = parser.parse_args(argv)
 
     res = build_win_m1_from_ticks_stream(
@@ -784,6 +778,23 @@ def main(argv: Sequence[str] | None = None) -> int:
         tick_audit_report_path=args.tick_audit_report,
         batch_size=args.batch_size,
     )
+    if args.record_run_ledger:
+        run_entry = research_ledger.record_win_m1_run(
+            symbol="WIN",
+            broker=args.broker,
+            seed=PRUMO_SEED,
+            hypothesis_id=args.hypothesis_id,
+            m1_manifest=res,
+            tick_audit_report_path=args.tick_audit_report,
+            force_rerun=bool(args.force_rerun),
+            jsonl_path=args.run_ledger_jsonl,
+        )
+        res["run_ledger_entry"] = run_entry
+        if args.manifest_out is not None:
+            _atomic_write_json(args.manifest_out, res)
+        print(json.dumps(res, indent=2, ensure_ascii=False))
+        return 0 if (res["passed"] and run_entry["promotion_allowed"]) else 1
+
     print(json.dumps(res, indent=2, ensure_ascii=False))
     return 0 if res["passed"] else 1
 
