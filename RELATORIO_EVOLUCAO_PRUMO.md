@@ -2604,3 +2604,14 @@ Foram detectados e formalmente resolvidos **2 conflitos** entre `PLANO_ALPHA_PRU
   - `tools/capture_mt5_ticks_isolated.py`: suporte a `clock_tz`/`epoch_mode` fail-closed (Rico-PRD `MT5_BROKER_BRT_PACKED_AS_UTC`), metadados de relógio embutidos no Parquet/manifesto e colunas `session_phase`/`is_auction`.
   - `tests/test_audit_win_ticks_stream.py` e `engine/tests/test_capture_mt5_ticks_isolated.py`: cobertura de não-duplo offset UTC→BRT, conflitos de relógio fail-closed, rotulagem de Closing Call pós-18:25 BRT e separação de quarentenas/fluxo.
 - **Verificação:** **`30 passed in 12.08s`** (suíte afetada) e **`358 passed in 117.49s`** (suíte completa `pytest -q`).
+
+
+---
+
+## Ciclo 92 — Construtor em Streaming de Barras M1 OHLCV `WIN` Desacoplado de Stale Quotes (`flag=1026`) e `CLOSING_CALL_AUCTION`
+- **Data/Horário:** 2026-12-24 14:23 BRT
+- **Branch:** `dev/quant-autonomo-v081` (`main`, arquivos constitucionais, `research_ledger.py` e UI intocados; `orders_enabled=false`, `entry_permitted=false`, `fail_closed=true`, `AGUARDAR`, `seed=42`, `WDO`/`SINACOR` bloqueados).
+- **Entregáveis criados:**
+  - `tools/build_win_m1_from_ticks_stream.py`: agregador em streaming (`iter_batches` / linha a linha) construindo barras M1 OHLCV exclusivamente sobre eventos de negócio válidos (`LAST` + `VOLUME > 0`, grade `5 pts`, pregão contínuo `09:00:00–18:24:59` BRT, sem duplo offset UTC→BRT); ignora `flag=1026` quote-only cruzado transitório na formação de OHLCV preservando quarentena L1 separada (`QUARANTINE_CORRUPTION` vs. `QUARANTINE_MICROSTRUCTURE_AMBIGUOUS`); exclui `CLOSING_CALL_AUCTION` (pós-`18:25` BRT), `PRE_OPEN` e `POST_CLOSE` com contagens explícitas e compatibilidade com `manifest_sha256` e `research_run_ledger`.
+  - `tests/test_build_win_m1_from_ticks_stream.py`: suíte `pytest` (`6` testes) cobrindo paridade OHLCV M1 com/sem `flag=1026` cruzado transitório, bloqueio de `CLOSING_CALL_AUCTION` na barra contínua e falhas fail-closed (Parquet corrompido, `SHA256_MISMATCH`, manifesto adulterado, relógio ausente, preço off-tick, `WDO`, travas violadas).
+- **Verificação:** **`36 passed in 12.13s`** (suíte afetada) e **`364 passed in 87.29s`** (suíte completa `pytest -q`). Smoke test em `WINZ26_ticks.parquet`: `24` barras contínuas (`18:01–18:24` BRT), `41` `flag=1026` cruzados ignorados em OHLCV e mantidos na quarentena L1, `44` ticks de leilão excluídos (`61,76 MB` RSS).
