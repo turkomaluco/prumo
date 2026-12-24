@@ -2677,3 +2677,14 @@ Foram detectados e formalmente resolvidos **2 conflitos** entre `PLANO_ALPHA_PRU
   - `2026-12-23`: `561` barras (`09:03–18:24` BRT), `m1_manifest_sha256` `f9c8611135a3af31...`, OHLC exato **`561/561` (`100,00%`)**, volume exato **`561/561` (`diff = 0,0`)**, confirmando que o CSV MT5 inclui integralmente `flag=120` (`104.347` contratos) e emitiu o leilão de fechamento (`9.219` contratos) separadamente em `18:31:00`.
 - **Ledger Append-Only (`artifacts/wing27_run_ledger`, sem `--force-rerun`):** os 3 manifestos M1 foram validados como íntegros (`m1_manifest_intact=True`) e registrados em `BLOCKED (BLOQUEADO)` pelo gate fail-closed de auditoria de ticks (`AMBIGUOUS_FLAGS_QUARANTINED`); `verify_ledger_chain`: **`valid=True`** (`runs_checked=6`, `errors=[]`, head `fda4793a8b934007...`).
 - **Estado final:** **`AGUARDAR`** (`orders_enabled=false`, `entry_permitted=false`, `fail_closed=true`, `seed=42`, `WDO`/`SINACOR` bloqueados).
+
+
+---
+
+## Ciclo 98 — Avaliação Somente-Leitura de Hipótese Pré-Registrada M1 OHLCV `WING27` Pós-Holdout (`2026-12-18`, `21`, `23`)
+- **Data/Horário:** 2026-12-24 15:35 BRT
+- **Branch:** `dev/quant-autonomo-v081` (HEAD `c421136`; `main`, arquivos constitucionais, `research_ledger.py`, `audit_win_ticks_stream.py`, `build_win_m1_from_ticks_stream.py` e UI 100% intocados; relatórios isolados em `artifacts/wing27_ex_holdout_m1_hyp_check_seed42.{json,md}`, ignorados pelo Git).
+- **Pré-registro (`SHA-256` `558fcbe2d4596066...`, zero grid search, zero look-ahead):** `hyp-wing27-m1-intraday-vwap-zscore-reversion-v1` (reversão/normalização intradiária `|z_vwap| >= 2,0`, `W=30`, `H=5` barras, stop `2,0×ATR_14` na grade `5 pts`, janela `09:30–17:55` BRT, zeragem `18:10`, custos Inter SINACOR `R$ 2,60` RT 1x / `R$ 3,25` RT `+25%`, Holdout selado `2026-11-24..2026-12-16` intocado, `verify_ledger_chain=True` em `6` runs sem `--force-rerun`).
+- **Resultado (`1.686` barras M1 / `205` trades em `3` pregões, pico RSS `62,79 MB`):** PnL Bruto `-R$ 261,00` (`-1.305 pts`, Sharpe/trade `-0,0516`, MaxDD `R$ 387,00`), PnL Líq. 1x `-R$ 794,00` (Sharpe/trade `-0,1569`, MaxDD `R$ 870,60`, `IC 95% = [-7,40, -0,06]`), Estresse `+25%` `-R$ 927,25` (MaxDD `R$ 991,50`).
+- **Gates v3.1 (sem afrouxamento):** `Auditoria Ticks (flag=120) = BLOCKED`, `DSR (N_global=90) = 0,0000 (FAIL)`, `MinTRL = indefinido/∞ (FAIL / INSUFFICIENT_SAMPLE)`, `CPCV (10 folds, purge=5, embargo=3) = 0,00 / BLOCKED (INSUFFICIENT_SAMPLE — 3 pregões)`, `PBO (CSCV 16 splits) = BLOCKED (INSUFFICIENT_SAMPLE)`.
+- **Estado final:** **`AGUARDAR`** (`orders_enabled=false`, `entry_permitted=false`, `fail_closed=true`, `seed=42`, `WDO`/`SINACOR` bloqueados).
