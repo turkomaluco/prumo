@@ -54,6 +54,7 @@ WIN_TICK_VALUE_BRL = 1.00
 WIN_REGULAR_OPEN_BRT = "09:00:00"
 WIN_REGULAR_CLOSE_BRT = "18:25:00"
 WIN_PRE_OPEN_AUCTION_START_BRT = "08:55:00"
+WIN_OPENING_CALL_EXTENSION_END_BRT = "09:05:00"
 WIN_CLOSING_CALL_START_BRT = "18:25:00"
 WIN_CLOSING_CALL_END_BRT = "18:32:00"
 
@@ -91,9 +92,11 @@ QUARANTINE_CAT_CORRUPTION = "QUARANTINE_CORRUPTION"
 QUARANTINE_CAT_MICROSTRUCTURE_AMBIGUOUS = "QUARANTINE_MICROSTRUCTURE_AMBIGUOUS"
 
 SESSION_PHASE_PRE_OPEN = "PRE_OPEN"
+SESSION_PHASE_OPENING_CALL = "OPENING_CALL_AUCTION"
 SESSION_PHASE_CONTINUOUS = "CONTINUOUS"
 SESSION_PHASE_CLOSING_CALL = "CLOSING_CALL_AUCTION"
 SESSION_PHASE_POST_CLOSE = "POST_CLOSE"
+SESSION_RESET_EXCLUDED_CLASS = "SESSION_RESET_EXCLUDED"
 
 # Orçamento computacional (8 GB RAM / Celeron 6305)
 DEFAULT_CHUNK_BYTES = 1024 * 1024  # 1 MiB
@@ -600,7 +603,9 @@ class _AuditAccumulator:
         self.outside_regular_session_rows = 0
         self.session_phase_counts: Counter[str] = Counter()
         self.auction_rows = 0
+        self.opening_call_auction_rows = 0
         self.closing_call_auction_rows = 0
+        self.session_reset_excluded_rows = 0
         # Métricas direcionais de fluxo/OFI ESTRITAMENTE do pregão contínuo (exclui leilões, ambíguos e corrupção)
         self.cont_buy_trades = 0
         self.cont_sell_trades = 0
@@ -649,14 +654,6 @@ class _AuditAccumulator:
     ) -> None:
         self.total_rows += 1
         session_phase, is_auction = classify_win_session_phase(hhmmss)
-        self.session_phase_counts[session_phase] += 1
-        if is_auction:
-            self.auction_rows += 1
-            self.cont_excluded_auction_rows += 1
-        if session_phase == SESSION_PHASE_CLOSING_CALL:
-            self.closing_call_auction_rows += 1
-        if session_phase != SESSION_PHASE_CONTINUOUS:
-            self.cont_excluded_non_continuous_rows += 1
 
         if self.first_timestamp is None or iso_brt < self.first_timestamp:
             self.first_timestamp = iso_brt
@@ -664,6 +661,14 @@ class _AuditAccumulator:
             self.last_timestamp = iso_brt
 
         if self._prev_epoch_ms is not None and epoch_ms < self._prev_epoch_ms:
+            self.session_phase_counts[session_phase] += 1
+            if is_auction:
+                self.auction_rows += 1
+                self.cont_excluded_auction_rows += 1
+            if session_phase == SESSION_PHASE_CLOSING_CALL:
+                self.closing_call_auction_rows += 1
+            if session_phase != SESSION_PHASE_CONTINUOUS:
+                self.cont_excluded_non_continuous_rows += 1
             self.timestamp_regressions += 1
             self.corrupt_rows += 1
             self.add_corruption_error(
@@ -678,6 +683,77 @@ class _AuditAccumulator:
 
         if hhmmss < WIN_REGULAR_OPEN_BRT or hhmmss > WIN_REGULAR_CLOSE_BRT:
             self.outside_regular_session_rows += 1
+
+        try:
+            flags_int = _parse_strict_flags(flags_raw)
+        except ValueError as exc:
+            self.session_phase_counts[session_phase] += 1
+            if is_auction:
+                self.auction_rows += 1
+                self.cont_excluded_auction_rows += 1
+            if session_phase == SESSION_PHASE_CLOSING_CALL:
+                self.closing_call_auction_rows += 1
+            if session_phase != SESSION_PHASE_CONTINUOUS:
+                self.cont_excluded_non_continuous_rows += 1
+            self.corrupt_rows += 1
+            self.add_corruption_error(
+                "CORRUPT_ROWS",
+                f"Flags inválidas na linha {row_number}: {exc}",
+                row_number=row_number,
+                preview=raw_preview,
+            )
+            return
+
+        # Borda 2: Reset zerado de book MT5 (0/0/0/0.0/0) estritamente em PRE_OPEN ou POST_CLOSE
+        is_zero_session_reset = (
+            session_phase in {SESSION_PHASE_PRE_OPEN, SESSION_PHASE_POST_CLOSE}
+            and flags_int == 0
+            and bid in (None, 0.0)
+            and ask in (None, 0.0)
+            and last in (None, 0.0)
+            and (bid == 0.0 or ask == 0.0 or last == 0.0)
+            and volume in (None, 0.0)
+        )
+        if is_zero_session_reset:
+            self.session_phase_counts[session_phase] += 1
+            self.cont_excluded_non_continuous_rows += 1
+            if is_auction:
+                self.auction_rows += 1
+                self.cont_excluded_auction_rows += 1
+            self.session_reset_excluded_rows += 1
+            self.flags_histogram["0"] += 1
+            self.flag_class_counts[SESSION_RESET_EXCLUDED_CLASS] += 1
+            return
+
+        # Borda 1: Prorrogação do leilão de abertura B3 (09:00:00..09:05:00 BRT) com flag=6 (ou 1030) cruzado,
+        # sem trade (`last is None`) e volume zero/ausente -> isola em OPENING_CALL_AUCTION fora de QUARANTINE_CORRUPTION
+        is_opening_call_ext = (
+            session_phase == SESSION_PHASE_CONTINUOUS
+            and WIN_REGULAR_OPEN_BRT <= hhmmss <= WIN_OPENING_CALL_EXTENSION_END_BRT
+            and (flags_int & ~KNOWN_ALLOWED_FLAGS_MASK) == 0
+            and (flags_int & KNOWN_CORE_FLAGS_MASK) == (TICK_FLAG_BID | TICK_FLAG_ASK)
+            and bid is not None
+            and ask is not None
+            and bid > 0.0
+            and ask > 0.0
+            and bid > ask
+            and last is None
+            and (volume is None or volume == 0.0)
+        )
+        if is_opening_call_ext:
+            session_phase = SESSION_PHASE_OPENING_CALL
+            is_auction = True
+
+        self.session_phase_counts[session_phase] += 1
+        if is_auction:
+            self.auction_rows += 1
+            self.cont_excluded_auction_rows += 1
+        if session_phase == SESSION_PHASE_OPENING_CALL:
+            self.opening_call_auction_rows += 1
+        if session_phase == SESSION_PHASE_CLOSING_CALL:
+            self.closing_call_auction_rows += 1
+        if session_phase != SESSION_PHASE_CONTINUOUS:
+            self.cont_excluded_non_continuous_rows += 1
 
         # Pelo menos um preço válido deve existir (bid, ask ou last)
         if bid is None and ask is None and last is None:
@@ -712,7 +788,7 @@ class _AuditAccumulator:
             if bid > ask:
                 self.crossed_book_rows += 1
                 if is_auction:
-                    # Em leilão B3 (ex.: Closing Call pós-18:25 BRT), bid > ask é esperado e separado de QUARANTINE_CORRUPTION
+                    # Em leilão B3 (OPENING_CALL_AUCTION / CLOSING_CALL_AUCTION), bid > ask é separado de QUARANTINE_CORRUPTION
                     self.crossed_book_auction_rows += 1
                 else:
                     self.crossed_book_continuous_rows += 1
@@ -746,18 +822,6 @@ class _AuditAccumulator:
             self.add_corruption_error(
                 "NEGATIVE_VOLUME",
                 f"Volume negativo na linha {row_number}: {volume}",
-                row_number=row_number,
-                preview=raw_preview,
-            )
-            return
-
-        try:
-            flags_int = _parse_strict_flags(flags_raw)
-        except ValueError as exc:
-            self.corrupt_rows += 1
-            self.add_corruption_error(
-                "CORRUPT_ROWS",
-                f"Flags inválidas na linha {row_number}: {exc}",
                 row_number=row_number,
                 preview=raw_preview,
             )
@@ -1312,7 +1376,9 @@ def audit_win_ticks_stream(
             "outside_regular_session_rows": acc.outside_regular_session_rows,
             "session_phase_counts": dict(sorted(acc.session_phase_counts.items())),
             "auction_rows": acc.auction_rows,
+            "opening_call_auction_rows": acc.opening_call_auction_rows,
             "closing_call_auction_rows": acc.closing_call_auction_rows,
+            "session_reset_excluded_rows": acc.session_reset_excluded_rows,
             "continuous_directional_flow": {
                 "eligible_trade_rows": acc.cont_buy_trades + acc.cont_sell_trades,
                 "buy_trades": acc.cont_buy_trades,
@@ -1333,7 +1399,9 @@ def audit_win_ticks_stream(
         "session_windows": {
             "by_phase": dict(sorted(acc.session_phase_counts.items())),
             "auction_rows": acc.auction_rows,
+            "opening_call_auction_rows": acc.opening_call_auction_rows,
             "closing_call_auction_rows": acc.closing_call_auction_rows,
+            "session_reset_excluded_rows": acc.session_reset_excluded_rows,
             "crossed_book_auction_rows": acc.crossed_book_auction_rows,
             "auction_excluded_from_continuous_flow": True,
         },

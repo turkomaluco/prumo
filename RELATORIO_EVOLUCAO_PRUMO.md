@@ -2637,3 +2637,13 @@ Foram detectados e formalmente resolvidos **2 conflitos** entre `PLANO_ALPHA_PRU
 - **Conflito Constitucional Documentado (Protocolo `AGENTS.md`):** o pedido citou limiar `PBO < 0.40`, em conflito com o limiar congelado **`PBO <= 0.10`** do `MANIFESTO_PRUMO_QUANT.md` v3.1 e `governance/policies/validation_thresholds.yaml`. O conflito foi interrompido/documentado e prevaleceu integralmente **`PBO <= 0.10`**.
 - **Resultado Fail-Closed (`INSUFFICIENT_SAMPLE` + Pré-condição):** `0` datasets M1-de-ticks elegíveis ex-Holdout com auditoria `PASS` no `research_run_ledger` (`WINZ26`/`WING27` com auditoria `FAIL`, `24`/`86` barras em `2026-12-15` dentro do Holdout selado `2026-11-24..2026-12-16`; `WIN$N` contínuo sintético também no Holdout com `25` barras; `WDO` bloqueado). Todos os 4 gates (`DSR >= 0.95` com `N_global=89`, `PBO <= 0.10`, `OOS >= 1.2×MinTRL`, `CPCV >= 0.60` com purge+embargo) permanecem **`BLOCKED`**.
 - **Estado final:** **`AGUARDAR`** (`orders_enabled=false`, `entry_permitted=false`, `fail_closed=true`, `seed=42`, `WDO`/`SINACOR` bloqueados; pico RSS `58,18 MB`).
+
+
+---
+
+## Ciclo 95 — Ajuste de Borda em `tools/audit_win_ticks_stream.py` (`OPENING_CALL_AUCTION` `09:00–09:05` e `SESSION_RESET_EXCLUDED`)
+- **Data/Horário:** 2026-12-24 15:08 BRT
+- **Alterações cirúrgicas:**
+  - `tools/audit_win_ticks_stream.py`: isolada a extensão real de leilão de abertura B3 (`09:00:00–09:05:00` BRT com `flag=6`/`1030` cruzado sem trade e volume zero/ausente) em `OPENING_CALL_AUCTION` (fora de `QUARANTINE_CORRUPTION` e excluída do fluxo contínuo) e classificados os resets zerados (`0/0/0/0.0/0`) estritamente em `PRE_OPEN`/`POST_CLOSE` como `SESSION_RESET_EXCLUDED`, mantendo `flag=120` em `QUARANTINE_MICROSTRUCTURE_AMBIGUOUS` e bloqueio fail-closed para qualquer `bid > ask`, off-tick, reset zerado ou regressão dentro de `09:05:01–18:24:59` BRT.
+  - `tests/test_audit_win_ticks_stream.py`: adicionado `test_d_opening_call_extension_and_pre_post_zero_resets_isolated_without_loosening_continuous_fail_closed`.
+- **Verificação:** **`28 passed in 11.78s`** na suíte afetada (`PRUMO_SEED=42`, `PRUMO_FAIL_CLOSED=true`, `PRUMO_ORDERS_ENABLED=false`, `AGUARDAR`).

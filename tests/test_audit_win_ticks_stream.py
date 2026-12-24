@@ -586,3 +586,101 @@ def test_c_closing_call_post_1825_labeling_and_quarantine_separation(tmp_path: P
     assert rep_cc["quarantine_classification"]["QUARANTINE_MICROSTRUCTURE_AMBIGUOUS"]["rows"] == 1
     assert rep_cc["quarantine_classification"]["QUARANTINE_MICROSTRUCTURE_AMBIGUOUS"]["triggered"] is True
 
+
+def test_d_opening_call_extension_and_pre_post_zero_resets_isolated_without_loosening_continuous_fail_closed(
+    tmp_path: Path,
+) -> None:
+    """Borda B3: (1) 09:00..09:05 BRT flag=6 cruzado sem trade -> OPENING_CALL_AUCTION fora de corrupção;
+    (2) 0/0/0/0.0/0 em PRE_OPEN/POST_CLOSE -> SESSION_RESET_EXCLUDED;
+    (3) flag=120 permanece em quarentena e qualquer cruzamento/reset em 09:05:01..18:24:59 falha em fail-closed."""
+    csv_ok = _write_sample_win_csv(
+        tmp_path / "win_edge_ok.csv",
+        [
+            "2026.12.23\t06:00:01.870\t0\t0\t0\t0.00000000\t0",         # PRE_OPEN reset -> SESSION_RESET_EXCLUDED
+            "2026.12.23\t09:01:16.669\t185285\t151605\t\t\t6",            # OPENING_CALL_AUCTION (flag=6, sem trade, vol=0)
+            "2026.12.23\t09:03:16.407\t169215\t151605\t\t\t6",            # OPENING_CALL_AUCTION
+            "2026.12.23\t09:05:10.000\t\t\t168005\t5.00000000\t56",       # CONTINUOUS BUY
+            "2026.12.23\t09:05:11.000\t\t\t168000\t3.00000000\t88",       # CONTINUOUS SELL
+            "2026.12.23\t19:30:00.001\t0\t0\t0\t0.00000000\t0",         # POST_CLOSE reset -> SESSION_RESET_EXCLUDED
+        ],
+    )
+    rep_ok = audit_mod.audit_win_ticks_stream(csv_ok, clock_tz="BRT")
+    _assert_safety_locks(rep_ok)
+    assert rep_ok["status"] == "PASS"
+    assert rep_ok["corruption"]["corrupted"] is False
+    assert rep_ok["metrics"]["corrupt_rows"] == 0
+    assert rep_ok["metrics"]["opening_call_auction_rows"] == 2
+    assert rep_ok["metrics"]["session_reset_excluded_rows"] == 2
+    assert rep_ok["metrics"]["crossed_book_continuous_rows"] == 0
+    assert rep_ok["metrics"]["crossed_book_auction_rows"] == 2
+    assert rep_ok["session_windows"]["by_phase"] == {
+        "CONTINUOUS": 2,
+        "OPENING_CALL_AUCTION": 2,
+        "POST_CLOSE": 1,
+        "PRE_OPEN": 1,
+    }
+    assert rep_ok["metrics"]["flag_class_counts"]["SESSION_RESET_EXCLUDED"] == 2
+    assert rep_ok["metrics"]["continuous_directional_flow"]["eligible_trade_rows"] == 2
+    assert rep_ok["metrics"]["continuous_directional_flow"]["excluded_auction_rows"] == 2
+
+    # 1. flag=120 permanece em QUARANTINE_MICROSTRUCTURE_AMBIGUOUS (FAIL)
+    csv_120 = _write_sample_win_csv(
+        tmp_path / "win_edge_120.csv",
+        [
+            "2026.12.23\t09:01:16.669\t185285\t151605\t\t\t6",
+            "2026.12.23\t09:10:00.000\t\t\t168005\t2.00000000\t120",
+        ],
+    )
+    rep_120 = audit_mod.audit_win_ticks_stream(csv_120, clock_tz="BRT")
+    assert rep_120["status"] == "FAIL"
+    assert rep_120["corruption"]["corrupted"] is False
+    assert rep_120["quarantine_classification"]["QUARANTINE_MICROSTRUCTURE_AMBIGUOUS"]["rows"] == 1
+    assert "AMBIGUOUS_FLAGS_QUARANTINED" in rep_120["failure_reasons"]
+
+    # 2. bid > ask após 09:05:00 BRT (mesmo flag=6 sem trade) -> FAIL-CLOSED (CROSSED_BOOK)
+    csv_after_0905 = _write_sample_win_csv(
+        tmp_path / "win_cross_after_0905.csv",
+        [
+            "2026.12.23\t09:05:01.000\t168050\t168000\t\t\t6",
+        ],
+    )
+    rep_after = audit_mod.audit_win_ticks_stream(csv_after_0905, clock_tz="BRT")
+    assert rep_after["status"] == "FAIL"
+    assert rep_after["corruption"]["corrupted"] is True
+    assert "CROSSED_BOOK" in rep_after["failure_reasons"]
+
+    # 3. 09:00..09:05 BRT cruzado COM trade/volume > 0 -> FAIL-CLOSED (CROSSED_BOOK)
+    csv_open_trade = _write_sample_win_csv(
+        tmp_path / "win_open_cross_with_trade.csv",
+        [
+            "2026.12.23\t09:01:16.669\t185285\t151605\t168000\t5.0\t62",
+        ],
+    )
+    rep_open_trade = audit_mod.audit_win_ticks_stream(csv_open_trade, clock_tz="BRT")
+    assert rep_open_trade["status"] == "FAIL"
+    assert "CROSSED_BOOK" in rep_open_trade["failure_reasons"]
+
+    # 4. Reset zerado (0/0/0/0.0/0) DENTRO do pregão contínuo (10:00:00) -> FAIL-CLOSED (NON_POSITIVE_PRICE)
+    csv_zero_cont = _write_sample_win_csv(
+        tmp_path / "win_zero_in_continuous.csv",
+        [
+            "2026.12.23\t10:00:00.000\t0\t0\t0\t0.00000000\t0",
+        ],
+    )
+    rep_zero_cont = audit_mod.audit_win_ticks_stream(csv_zero_cont, clock_tz="BRT")
+    assert rep_zero_cont["status"] == "FAIL"
+    assert "NON_POSITIVE_PRICE" in rep_zero_cont["failure_reasons"]
+
+    # 5. Regressão de timestamp mesmo em 09:00..09:05 -> FAIL-CLOSED (TIMESTAMP_REGRESSION)
+    csv_reg = _write_sample_win_csv(
+        tmp_path / "win_open_regression.csv",
+        [
+            "2026.12.23\t09:02:00.000\t185285\t151605\t\t\t6",
+            "2026.12.23\t09:01:00.000\t185285\t151605\t\t\t6",
+        ],
+    )
+    rep_reg = audit_mod.audit_win_ticks_stream(csv_reg, clock_tz="BRT")
+    assert rep_reg["status"] == "FAIL"
+    assert "TIMESTAMP_REGRESSION" in rep_reg["failure_reasons"]
+
+
