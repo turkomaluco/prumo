@@ -2627,3 +2627,13 @@ Foram detectados e formalmente resolvidos **2 conflitos** entre `PLANO_ALPHA_PRU
   - `tools/build_win_m1_from_ticks_stream.py`: reutiliza `research_ledger.compute_win_m1_manifest_sha256` e expõe `--record-run-ledger` / `--force-rerun` / `--broker` / `--run-ledger-jsonl`.
   - `tests/test_win_m1_run_ledger.py`: cobertura de registro/verificação válidos de manifesto M1, bloqueios fail-closed (manifesto ausente/adulterado/sem vínculo/clock inválido/`WDO`/`SINACOR`/cadeia SHA-256 rompida) e re-run determinístico com `seed=42`.
 - **Verificação:** **`48 passed in 27.37s`** (suíte afetada) e **`367 passed in 91.05s`** (suíte completa `pytest -q`).
+
+
+---
+
+## Ciclo 94 — Avaliação Somente-Leitura dos Gates Estatísticos (`DSR`, `PBO`, `MinTRL`, `CPCV`) sobre Barras M1 `WIN` & Registro de Conflito Constitucional
+- **Data/Horário:** 2026-12-24 14:40 BRT
+- **Branch:** `dev/quant-autonomo-v081` (HEAD `cb8f264`; `main`, arquivos constitucionais, `research_ledger.py`, `build_win_m1_from_ticks_stream.py` e UI 100% intocados; relatórios isolados em `artifacts/`, ignorado pelo Git).
+- **Conflito Constitucional Documentado (Protocolo `AGENTS.md`):** o pedido citou limiar `PBO < 0.40`, em conflito com o limiar congelado **`PBO <= 0.10`** do `MANIFESTO_PRUMO_QUANT.md` v3.1 e `governance/policies/validation_thresholds.yaml`. O conflito foi interrompido/documentado e prevaleceu integralmente **`PBO <= 0.10`**.
+- **Resultado Fail-Closed (`INSUFFICIENT_SAMPLE` + Pré-condição):** `0` datasets M1-de-ticks elegíveis ex-Holdout com auditoria `PASS` no `research_run_ledger` (`WINZ26`/`WING27` com auditoria `FAIL`, `24`/`86` barras em `2026-12-15` dentro do Holdout selado `2026-11-24..2026-12-16`; `WIN$N` contínuo sintético também no Holdout com `25` barras; `WDO` bloqueado). Todos os 4 gates (`DSR >= 0.95` com `N_global=89`, `PBO <= 0.10`, `OOS >= 1.2×MinTRL`, `CPCV >= 0.60` com purge+embargo) permanecem **`BLOCKED`**.
+- **Estado final:** **`AGUARDAR`** (`orders_enabled=false`, `entry_permitted=false`, `fail_closed=true`, `seed=42`, `WDO`/`SINACOR` bloqueados; pico RSS `58,18 MB`).
