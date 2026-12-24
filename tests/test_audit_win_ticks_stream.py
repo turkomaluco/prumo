@@ -158,7 +158,12 @@ def test_pass_valid_win_ticks_parquet_with_mt5_ext_1024_flags(tmp_path: Path) ->
     })
     pq.write_table(table, pq_path, compression="zstd")
 
-    report = audit_mod.audit_win_ticks_stream(pq_path, batch_size=2)
+    report = audit_mod.audit_win_ticks_stream(
+        pq_path,
+        clock_tz="BRT",
+        epoch_mode=audit_mod.EPOCH_MODE_MT5_BROKER_BRT,
+        batch_size=2,
+    )
     _assert_safety_locks(report)
     assert report["status"] == "PASS"
     assert report["passed"] is True
@@ -167,6 +172,8 @@ def test_pass_valid_win_ticks_parquet_with_mt5_ext_1024_flags(tmp_path: Path) ->
     assert report["metrics"]["total_rows"] == 3
     assert report["metrics"]["valid_rows"] == 3
     assert report["quarantine"]["quarantined_rows"] == 0
+    assert report["governance"]["clock_tz"] == "BRT"
+    assert report["governance"]["epoch_mode"] == audit_mod.EPOCH_MODE_MT5_BROKER_BRT
 
 
 # ---------------------------------------------------------------------------
@@ -253,12 +260,18 @@ def test_fail_quarantine_ambiguous_flag_1144_in_parquet(tmp_path: Path) -> None:
     })
     pq.write_table(table, pq_path, compression="zstd")
 
-    report = audit_mod.audit_win_ticks_stream(pq_path)
+    report = audit_mod.audit_win_ticks_stream(
+        pq_path,
+        clock_tz="BRT",
+        epoch_mode=audit_mod.EPOCH_MODE_MT5_BROKER_BRT,
+    )
     _assert_safety_locks(report)
     assert report["status"] == "FAIL"
     assert report["passed"] is False
     assert "AMBIGUOUS_FLAGS_QUARANTINED" in report["failure_reasons"]
     assert report["quarantine"]["reasons"] == {"BOTH_BUY_AND_SELL": 1}
+    assert report["quarantine_classification"]["QUARANTINE_MICROSTRUCTURE_AMBIGUOUS"]["rows"] == 1
+    assert report["quarantine_classification"]["QUARANTINE_CORRUPTION"]["rows"] == 0
 
 
 # ---------------------------------------------------------------------------
@@ -375,3 +388,201 @@ def test_runtime_safety_locks_reject_tampered_env(
     monkeypatch.setenv(env_key, bad_value)
     with pytest.raises(RuntimeError, match="Violação de travas permanentes"):
         audit_mod.audit_win_ticks_stream(csv_path)
+
+
+# ---------------------------------------------------------------------------
+# 5. RELÓGIO time_msc SEM DUPLO OFFSET UTC->BRT, CONFLITOS FAIL-CLOSED E LEILÃO B3
+# ---------------------------------------------------------------------------
+
+def test_a_no_double_offset_utc_to_brt_for_rico_prd_time_msc(tmp_path: Path) -> None:
+    """Rico-PRD empacota BRT dentro de time_msc como UTC: 18:01:35 BRT deve permanecer 18:01:35-03:00 (nunca 15:01:35)."""
+    from datetime import datetime, timezone
+
+    # 2026-12-15 18:01:35.177 BRT empacotado como UTC (padrão real de WINZ26_ticks.parquet)
+    ms_1801 = int(datetime(2026, 12, 15, 18, 1, 35, 177000, tzinfo=timezone.utc).timestamp() * 1000)
+    ms_1824 = int(datetime(2026, 12, 15, 18, 24, 59, 900000, tzinfo=timezone.utc).timestamp() * 1000)
+
+    pq_path = tmp_path / "win_rico_brt.parquet"
+    table = pa.table({
+        "time_msc": pa.array([ms_1801, ms_1824], type=pa.int64()),
+        "bid": pa.array([162760.0, 162700.0], type=pa.float64()),
+        "ask": pa.array([162765.0, 162705.0], type=pa.float64()),
+        "last": pa.array([162765.0, 162700.0], type=pa.float64()),
+        "volume_real": pa.array([5.0, 3.0], type=pa.float64()),
+        "flags": pa.array([1080, 1112], type=pa.uint32()),
+    })
+    pq.write_table(table, pq_path, compression="zstd")
+
+    rep = audit_mod.audit_win_ticks_stream(
+        pq_path,
+        clock_tz="BRT",
+        epoch_mode=audit_mod.EPOCH_MODE_MT5_BROKER_BRT,
+    )
+    _assert_safety_locks(rep)
+    assert rep["status"] == "PASS"
+    assert rep["metrics"]["first_timestamp_brt"] == "2026-12-15T18:01:35.177-03:00"
+    assert rep["metrics"]["last_timestamp_brt"] == "2026-12-15T18:24:59.900-03:00"
+    assert rep["session_windows"]["by_phase"] == {"CONTINUOUS": 2}
+    assert rep["metrics"]["continuous_directional_flow"]["buy_trades"] == 1
+    assert rep["metrics"]["continuous_directional_flow"]["sell_trades"] == 1
+    assert rep["metrics"]["continuous_directional_flow"]["net_volume_delta"] == 2.0
+
+
+def test_b_clock_metadata_missing_conflict_invalid_offset_and_double_offset_fail_closed(tmp_path: Path) -> None:
+    from datetime import datetime, timezone
+
+    ms_1801 = int(datetime(2026, 12, 15, 18, 1, 35, 0, tzinfo=timezone.utc).timestamp() * 1000)
+    pq_path = tmp_path / "win_clock_check.parquet"
+    table = pa.table({
+        "time_msc": pa.array([ms_1801], type=pa.int64()),
+        "bid": pa.array([162760.0], type=pa.float64()),
+        "ask": pa.array([162765.0], type=pa.float64()),
+        "last": pa.array([162765.0], type=pa.float64()),
+        "volume_real": pa.array([5.0], type=pa.float64()),
+        "flags": pa.array([1080], type=pa.uint32()),
+    })
+    pq.write_table(table, pq_path, compression="zstd")
+
+    # 1. Ausência de metadado explícito de relógio em coluna epoch -> fail-closed
+    rep_missing = audit_mod.audit_win_ticks_stream(pq_path)
+    _assert_safety_locks(rep_missing)
+    assert rep_missing["status"] == "FAIL"
+    assert "CLOCK_METADATA_MISSING" in rep_missing["failure_reasons"]
+
+    # 2. Conflito clock_tz="UTC" com epoch_mode=MT5_BROKER_BRT_PACKED_AS_UTC -> fail-closed
+    rep_conflict1 = audit_mod.audit_win_ticks_stream(
+        pq_path,
+        clock_tz="UTC",
+        epoch_mode=audit_mod.EPOCH_MODE_MT5_BROKER_BRT,
+    )
+    assert rep_conflict1["status"] == "FAIL"
+    assert "CLOCK_METADATA_CONFLICT" in rep_conflict1["failure_reasons"]
+
+    # 3. Conflito clock_tz="BRT" com epoch_mode=TRUE_UTC_EPOCH -> fail-closed
+    rep_conflict2 = audit_mod.audit_win_ticks_stream(
+        pq_path,
+        clock_tz="BRT",
+        epoch_mode=audit_mod.EPOCH_MODE_TRUE_UTC,
+    )
+    assert rep_conflict2["status"] == "FAIL"
+    assert "CLOCK_METADATA_CONFLICT" in rep_conflict2["failure_reasons"]
+
+    # 4. Offset/fuso horário inválido -> fail-closed
+    rep_invalid = audit_mod.audit_win_ticks_stream(pq_path, clock_tz="EST+05:00")
+    assert rep_invalid["status"] == "FAIL"
+    assert "CLOCK_OFFSET_INVALID" in rep_invalid["failure_reasons"]
+
+    # 5. Conflito entre manifesto JSON e argumento do chamador -> fail-closed
+    manifest_p = tmp_path / "clock_manifest.json"
+    manifest_p.write_text(
+        json.dumps({"clock_tz": "BRT", "epoch_mode": audit_mod.EPOCH_MODE_MT5_BROKER_BRT}),
+        encoding="utf-8",
+    )
+    rep_man_conflict = audit_mod.audit_win_ticks_stream(
+        pq_path,
+        clock_tz="UTC",
+        clock_manifest_path=manifest_p,
+    )
+    assert rep_man_conflict["status"] == "FAIL"
+    assert "CLOCK_METADATA_CONFLICT" in rep_man_conflict["failure_reasons"]
+
+    # 6. Duplo offset detectado linha-a-linha entre timestamp_brt e time_msc (diferença de 3h) -> fail-closed
+    pq_double = tmp_path / "win_double_offset.parquet"
+    tbl_double = pa.table({
+        "time_msc": pa.array([ms_1801], type=pa.int64()),
+        "timestamp_brt": pa.array(["2026-12-15T15:01:35.000-03:00"], type=pa.string()),  # -3h indevido!
+        "bid": pa.array([162760.0], type=pa.float64()),
+        "ask": pa.array([162765.0], type=pa.float64()),
+        "last": pa.array([162765.0], type=pa.float64()),
+        "volume_real": pa.array([5.0], type=pa.float64()),
+        "flags": pa.array([1080], type=pa.uint32()),
+    })
+    pq.write_table(tbl_double, pq_double, compression="zstd")
+    rep_double = audit_mod.audit_win_ticks_stream(
+        pq_double,
+        clock_tz="BRT",
+        epoch_mode=audit_mod.EPOCH_MODE_MT5_BROKER_BRT,
+    )
+    assert rep_double["status"] == "FAIL"
+    assert "CLOCK_DOUBLE_OFFSET_DETECTED" in rep_double["failure_reasons"]
+
+
+def test_c_closing_call_post_1825_labeling_and_quarantine_separation(tmp_path: Path) -> None:
+    """Rotula PRE_OPEN, CONTINUOUS, CLOSING_CALL_AUCTION (>=18:25 BRT) e POST_CLOSE; separa leilão de corrupção e de fluxo OFI."""
+    from datetime import datetime, timezone
+
+    def _ms(h: int, m: int, s: int) -> int:
+        return int(datetime(2026, 12, 15, h, m, s, 0, tzinfo=timezone.utc).timestamp() * 1000)
+
+    pq_path = tmp_path / "win_session_phases.parquet"
+    table = pa.table({
+        "time_msc": pa.array([
+            _ms(8, 57, 0),   # PRE_OPEN (call de abertura, is_auction=True)
+            _ms(10, 0, 0),   # CONTINUOUS BUY vol=5
+            _ms(10, 1, 0),   # CONTINUOUS SELL vol=2
+            _ms(18, 25, 1),  # CLOSING_CALL_AUCTION com bid > ask legítimo (180220 > 147455)
+            _ms(18, 31, 27), # CLOSING_CALL_AUCTION negócio de fechamento vol=28508 (NÃO pode entrar no fluxo contínuo!)
+            _ms(18, 35, 0),  # POST_CLOSE
+        ], type=pa.int64()),
+        "bid": pa.array([162700.0, 162700.0, 162695.0, 180220.0, 180220.0, 162740.0], type=pa.float64()),
+        "ask": pa.array([162705.0, 162705.0, 162700.0, 147455.0, 147455.0, 162750.0], type=pa.float64()),
+        "last": pa.array([0.0, 162705.0, 162695.0, 0.0, 162750.0, 0.0], type=pa.float64()),
+        "volume_real": pa.array([0.0, 5.0, 2.0, 0.0, 28508.0, 0.0], type=pa.float64()),
+        "flags": pa.array([1030, 1080, 1112, 1026, 1080, 1028], type=pa.uint32()),
+    })
+    pq.write_table(table, pq_path, compression="zstd")
+
+    rep = audit_mod.audit_win_ticks_stream(
+        pq_path,
+        clock_tz="BRT",
+        epoch_mode=audit_mod.EPOCH_MODE_MT5_BROKER_BRT,
+    )
+    _assert_safety_locks(rep)
+    assert rep["status"] == "PASS"
+    assert rep["corruption"]["corrupted"] is False
+    assert rep["metrics"]["crossed_book_continuous_rows"] == 0
+    assert rep["metrics"]["crossed_book_auction_rows"] == 2
+    assert rep["session_windows"]["by_phase"] == {
+        "CLOSING_CALL_AUCTION": 2,
+        "CONTINUOUS": 2,
+        "POST_CLOSE": 1,
+        "PRE_OPEN": 1,
+    }
+    assert rep["session_windows"]["auction_rows"] == 3  # 1 PRE_OPEN (08:57) + 2 CLOSING_CALL_AUCTION
+    assert rep["session_windows"]["closing_call_auction_rows"] == 2
+    assert rep["session_windows"]["auction_excluded_from_continuous_flow"] is True
+
+    # Fluxo direcional do pregão contínuo NÃO mistura os 28.508 contratos do leilão de fechamento!
+    flow = rep["metrics"]["continuous_directional_flow"]
+    assert flow["eligible_trade_rows"] == 2
+    assert flow["buy_trades"] == 1
+    assert flow["sell_trades"] == 1
+    assert flow["buy_volume"] == 5.0
+    assert flow["sell_volume"] == 2.0
+    assert flow["net_volume_delta"] == 3.0
+    assert flow["excluded_auction_rows"] == 3
+
+    # Separação explícita: book cruzado em CONTINUOUS (não leilão) continua sendo QUARANTINE_CORRUPTION (FAIL)
+    pq_cont_cross = tmp_path / "win_cont_cross.parquet"
+    tbl_cc = pa.table({
+        "time_msc": pa.array([_ms(10, 5, 0), _ms(10, 5, 1)], type=pa.int64()),
+        "bid": pa.array([162760.0, 162760.0], type=pa.float64()),
+        "ask": pa.array([162755.0, 162770.0], type=pa.float64()),  # linha 1 cruzada em CONTINUOUS
+        "last": pa.array([162755.0, 162765.0], type=pa.float64()),
+        "volume_real": pa.array([1.0, 2.0], type=pa.float64()),
+        "flags": pa.array([1026, 1144], type=pa.uint32()),  # linha 2 ambígua (microestrutura)
+    })
+    pq.write_table(tbl_cc, pq_cont_cross, compression="zstd")
+    rep_cc = audit_mod.audit_win_ticks_stream(
+        pq_cont_cross,
+        clock_tz="BRT",
+        epoch_mode=audit_mod.EPOCH_MODE_MT5_BROKER_BRT,
+    )
+    assert rep_cc["status"] == "FAIL"
+    assert rep_cc["metrics"]["crossed_book_continuous_rows"] == 1
+    assert rep_cc["metrics"]["crossed_book_auction_rows"] == 0
+    assert rep_cc["quarantine_classification"]["QUARANTINE_CORRUPTION"]["rows"] == 1
+    assert rep_cc["quarantine_classification"]["QUARANTINE_CORRUPTION"]["triggered"] is True
+    assert rep_cc["quarantine_classification"]["QUARANTINE_MICROSTRUCTURE_AMBIGUOUS"]["rows"] == 1
+    assert rep_cc["quarantine_classification"]["QUARANTINE_MICROSTRUCTURE_AMBIGUOUS"]["triggered"] is True
+

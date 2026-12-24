@@ -33,4 +33,6 @@ data/parquet_store/
 data/research_campaigns/
 tools/audit_reports/
 research/mission02_canonical_base/canonical_store/
+artifacts/
+
 

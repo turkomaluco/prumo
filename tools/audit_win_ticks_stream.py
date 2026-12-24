@@ -53,6 +53,47 @@ WIN_TICK_SIZE_POINTS = 5.0
 WIN_TICK_VALUE_BRL = 1.00
 WIN_REGULAR_OPEN_BRT = "09:00:00"
 WIN_REGULAR_CLOSE_BRT = "18:25:00"
+WIN_PRE_OPEN_AUCTION_START_BRT = "08:55:00"
+WIN_CLOSING_CALL_START_BRT = "18:25:00"
+WIN_CLOSING_CALL_END_BRT = "18:32:00"
+
+# Origens e modos explícitos de relógio (fail-closed contra duplo offset UTC->BRT)
+EPOCH_MODE_MT5_BROKER_BRT = "MT5_BROKER_BRT_PACKED_AS_UTC"
+EPOCH_MODE_TRUE_UTC = "TRUE_UTC_EPOCH"
+EPOCH_MODE_NAIVE_BRT_TEXT = "NAIVE_BRT_TEXT"
+
+_CLOCK_TZ_ALIASES: dict[str, str] = {
+    "BRT": "BRT",
+    "AMERICA/SAO_PAULO": "BRT",
+    "UTC-3": "BRT",
+    "UTC-03:00": "BRT",
+    "-03:00": "BRT",
+    "UTC": "UTC",
+    "UTC+0": "UTC",
+    "UTC+00:00": "UTC",
+    "+00:00": "UTC",
+    "Z": "UTC",
+}
+
+_EPOCH_MODE_ALIASES: dict[str, str] = {
+    "MT5_BROKER_BRT_PACKED_AS_UTC": EPOCH_MODE_MT5_BROKER_BRT,
+    "MT5_BROKER_BRT": EPOCH_MODE_MT5_BROKER_BRT,
+    "BRT_PACKED_AS_UTC": EPOCH_MODE_MT5_BROKER_BRT,
+    "RICO_PRD_BRT": EPOCH_MODE_MT5_BROKER_BRT,
+    "TRUE_UTC_EPOCH": EPOCH_MODE_TRUE_UTC,
+    "UTC_EPOCH": EPOCH_MODE_TRUE_UTC,
+    "UTC": EPOCH_MODE_TRUE_UTC,
+    "NAIVE_BRT_TEXT": EPOCH_MODE_NAIVE_BRT_TEXT,
+}
+
+# Categorias separadas de quarentena
+QUARANTINE_CAT_CORRUPTION = "QUARANTINE_CORRUPTION"
+QUARANTINE_CAT_MICROSTRUCTURE_AMBIGUOUS = "QUARANTINE_MICROSTRUCTURE_AMBIGUOUS"
+
+SESSION_PHASE_PRE_OPEN = "PRE_OPEN"
+SESSION_PHASE_CONTINUOUS = "CONTINUOUS"
+SESSION_PHASE_CLOSING_CALL = "CLOSING_CALL_AUCTION"
+SESSION_PHASE_POST_CLOSE = "POST_CLOSE"
 
 # Orçamento computacional (8 GB RAM / Celeron 6305)
 DEFAULT_CHUNK_BYTES = 1024 * 1024  # 1 MiB
@@ -237,13 +278,193 @@ def _parse_date_time_brt(date_raw: str, time_raw: str) -> tuple[int, str, str]:
     return epoch_ms, iso_brt, hhmmss
 
 
+def classify_win_session_phase(hhmmss: str) -> tuple[str, bool]:
+    """Rotula fase oficial de pregão B3 WIN (`SESSION_WINDOW` / `session_phase`) e sinaliza leilão (`is_auction`).
+
+    - `< 09:00:00`: `PRE_OPEN` (`is_auction=True` na janela de call de abertura `08:55:00..08:59:59`)
+    - `09:00:00..18:24:59`: `CONTINUOUS` (`is_auction=False`)
+    - `18:25:00..18:32:00`: `CLOSING_CALL_AUCTION` (`is_auction=True`, leilão de fechamento B3)
+    - `> 18:32:00`: `POST_CLOSE` (`is_auction=False`)
+    """
+    t = str(hhmmss or "").strip()[:8]
+    if t < WIN_REGULAR_OPEN_BRT:
+        return (SESSION_PHASE_PRE_OPEN, t >= WIN_PRE_OPEN_AUCTION_START_BRT)
+    if t < WIN_CLOSING_CALL_START_BRT:
+        return (SESSION_PHASE_CONTINUOUS, False)
+    if t <= WIN_CLOSING_CALL_END_BRT:
+        return (SESSION_PHASE_CLOSING_CALL, True)
+    return (SESSION_PHASE_POST_CLOSE, False)
+
+
+def _normalize_clock_tz(raw: str | None) -> str | None:
+    if raw is None or str(raw).strip() == "":
+        return None
+    key = str(raw).strip().upper()
+    if key not in _CLOCK_TZ_ALIASES:
+        raise ValueError(f"Offset/fuso horário inválido em clock_tz: {raw!r} (permitidos: BRT, America/Sao_Paulo, -03:00, UTC)")
+    return _CLOCK_TZ_ALIASES[key]
+
+
+def _normalize_epoch_mode(raw: str | None) -> str | None:
+    if raw is None or str(raw).strip() == "":
+        return None
+    key = str(raw).strip().upper()
+    if key not in _EPOCH_MODE_ALIASES:
+        raise ValueError(
+            f"epoch_mode inválido: {raw!r} (permitidos: {EPOCH_MODE_MT5_BROKER_BRT}, {EPOCH_MODE_TRUE_UTC}, {EPOCH_MODE_NAIVE_BRT_TEXT})"
+        )
+    return _EPOCH_MODE_ALIASES[key]
+
+
+def _read_clock_metadata_from_manifest(manifest_path: Path | None, input_path: Path) -> tuple[str | None, str | None, str | None]:
+    """Lê metadados explícitos de relógio (`clock_tz`, `epoch_mode` / `broker_clock_mode`) de manifesto JSON."""
+    cand_path: Path | None = manifest_path
+    if cand_path is None:
+        sibling = input_path.parent / "capture_manifest.json"
+        if sibling.is_file():
+            cand_path = sibling
+    if cand_path is None or not cand_path.is_file():
+        return None, None, None
+    try:
+        data = json.loads(cand_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, ValueError):
+        return None, None, str(cand_path)
+    if not isinstance(data, dict):
+        return None, None, str(cand_path)
+
+    m_tz = data.get("clock_tz")
+    m_mode = data.get("epoch_mode") or data.get("broker_clock_mode")
+    if m_mode is None and isinstance(data.get("symbols"), dict):
+        # Procura entrada correspondente ao nome do arquivo (ex.: WINZ26_ticks.parquet -> WINZ26)
+        stem_sym = input_path.name.split("_", 1)[0].upper()
+        sym_entry = data["symbols"].get(stem_sym)
+        if isinstance(sym_entry, dict) and isinstance(sym_entry.get("ticks"), dict):
+            m_mode = sym_entry["ticks"].get("broker_clock_mode") or sym_entry["ticks"].get("epoch_mode")
+            m_tz = m_tz or sym_entry["ticks"].get("clock_tz")
+    return (str(m_tz) if m_tz is not None else None), (str(m_mode) if m_mode is not None else None), str(cand_path)
+
+
+def _resolve_and_validate_clock_policy(
+    *,
+    uses_epoch_col: bool,
+    has_iso_text_ts: bool,
+    has_date_time_text: bool,
+    clock_tz: str | None,
+    epoch_mode: str | None,
+    embedded_clock_tz: str | None = None,
+    embedded_epoch_mode: str | None = None,
+    manifest_clock_tz: str | None = None,
+    manifest_epoch_mode: str | None = None,
+) -> dict[str, Any]:
+    """Valida metadados de relógio em fail-closed, impedindo duplo offset UTC->BRT e conflitos."""
+    errors: list[tuple[str, str]] = []
+
+    def _safe_tz(val: str | None, src: str) -> str | None:
+        try:
+            return _normalize_clock_tz(val)
+        except ValueError as exc:
+            errors.append(("CLOCK_OFFSET_INVALID", f"{src}: {exc}"))
+            return None
+
+    def _safe_mode(val: str | None, src: str) -> str | None:
+        try:
+            return _normalize_epoch_mode(val)
+        except ValueError as exc:
+            errors.append(("CLOCK_OFFSET_INVALID", f"{src}: {exc}"))
+            return None
+
+    arg_tz = _safe_tz(clock_tz, "arg.clock_tz")
+    arg_mode = _safe_mode(epoch_mode, "arg.epoch_mode")
+    emb_tz = _safe_tz(embedded_clock_tz, "parquet_meta.clock_tz")
+    emb_mode = _safe_mode(embedded_epoch_mode, "parquet_meta.epoch_mode")
+    man_tz = _safe_tz(manifest_clock_tz, "manifest.clock_tz")
+    man_mode = _safe_mode(manifest_epoch_mode, "manifest.epoch_mode")
+
+    # Conflito entre fontes distintas de metadado (caller vs parquet metadata vs manifesto)
+    tz_sources = [v for v in (arg_tz, emb_tz, man_tz) if v is not None]
+    mode_sources = [v for v in (arg_mode, emb_mode, man_mode) if v is not None]
+    if len(set(tz_sources)) > 1:
+        errors.append(("CLOCK_METADATA_CONFLICT", f"Conflito entre fontes de clock_tz: {tz_sources}"))
+    if len(set(mode_sources)) > 1:
+        errors.append(("CLOCK_METADATA_CONFLICT", f"Conflito entre fontes de epoch_mode: {mode_sources}"))
+
+    eff_tz = tz_sources[0] if tz_sources else None
+    eff_mode = mode_sources[0] if mode_sources else None
+
+    # Compatibilidade entre clock_tz e epoch_mode
+    if eff_tz is not None and eff_mode is not None:
+        if eff_mode == EPOCH_MODE_MT5_BROKER_BRT and eff_tz != "BRT":
+            errors.append((
+                "CLOCK_METADATA_CONFLICT",
+                f"Conflito de relógio: epoch_mode={eff_mode} exige clock_tz='BRT' (recebido clock_tz={eff_tz!r}).",
+            ))
+        elif eff_mode == EPOCH_MODE_TRUE_UTC and eff_tz != "UTC":
+            errors.append((
+                "CLOCK_METADATA_CONFLICT",
+                f"Conflito de relógio: epoch_mode={eff_mode} exige clock_tz='UTC' (recebido clock_tz={eff_tz!r}).",
+            ))
+        elif eff_mode == EPOCH_MODE_NAIVE_BRT_TEXT and eff_tz != "BRT":
+            errors.append((
+                "CLOCK_METADATA_CONFLICT",
+                f"Conflito de relógio: epoch_mode={eff_mode} exige clock_tz='BRT' (recebido clock_tz={eff_tz!r}).",
+            ))
+
+    # Regra fail-closed para arquivos com coluna epoch (`time_msc`/`time`) sem ISO explícito:
+    # exige metadado explícito (`clock_tz` ou `epoch_mode`) no manifesto/entrada!
+    if uses_epoch_col and not has_iso_text_ts:
+        if eff_tz is None and eff_mode is None and not errors:
+            errors.append((
+                "CLOCK_METADATA_MISSING",
+                "Coluna epoch (`time_msc`/`time`) sem metadado explícito de origem do relógio (`clock_tz='BRT'` ou `epoch_mode`). "
+                "Fail-closed contra duplo offset UTC->BRT.",
+            ))
+        elif eff_mode is None and eff_tz is not None:
+            eff_mode = EPOCH_MODE_MT5_BROKER_BRT if eff_tz == "BRT" else EPOCH_MODE_TRUE_UTC
+        elif eff_tz is None and eff_mode is not None:
+            eff_tz = "BRT" if eff_mode in (EPOCH_MODE_MT5_BROKER_BRT, EPOCH_MODE_NAIVE_BRT_TEXT) else "UTC"
+    elif has_date_time_text:
+        if eff_tz is None:
+            eff_tz = "BRT"
+        if eff_mode is None:
+            eff_mode = EPOCH_MODE_NAIVE_BRT_TEXT
+        if eff_tz != "BRT" or eff_mode != EPOCH_MODE_NAIVE_BRT_TEXT:
+            errors.append((
+                "CLOCK_METADATA_CONFLICT",
+                f"CSV MT5 (<DATE>+<TIME>) usa relógio BRT local; conflito com clock_tz={eff_tz!r}/epoch_mode={eff_mode!r}.",
+            ))
+    elif has_iso_text_ts:
+        if eff_tz is None:
+            eff_tz = "BRT"
+        if eff_mode is None:
+            eff_mode = EPOCH_MODE_TRUE_UTC if eff_tz == "UTC" else EPOCH_MODE_MT5_BROKER_BRT
+
+    return {
+        "valid": len(errors) == 0,
+        "clock_tz": eff_tz,
+        "epoch_mode": eff_mode,
+        "double_offset_guard_active": True,
+        "errors": errors,
+    }
+
+
 def _parse_iso_or_epoch_ts(
     *,
     ts_str: Any = None,
     time_msc: Any = None,
     time_sec: Any = None,
+    epoch_mode: str = EPOCH_MODE_MT5_BROKER_BRT,
 ) -> tuple[int, str, str]:
-    """Normaliza timestamp ISO-8601 (UTC/BRT) ou `time_msc`/`time` em `(epoch_ms, iso_brt, hhmmss)`."""
+    """Normaliza timestamp ISO-8601 ou `time_msc`/`time` em `(epoch_ms, iso_brt, hhmmss)` sem duplo offset UTC->BRT.
+
+    - `MT5_BROKER_BRT_PACKED_AS_UTC`: `time_msc` do provedor Rico-PRD já está em BRT empacotado como UTC;
+      NÃO aplica subtração `-3h`.
+    - `TRUE_UTC_EPOCH`: epoch Unix UTC real -> converte para BRT (`-03:00`).
+    - Se ambos `ts_str` (ISO) e `time_msc` estiverem presentes e divergirem (> 1.000 ms, ex.: 3h de duplo offset),
+      falha fechado levantando `ValueError('CLOCK_DOUBLE_OFFSET_DETECTED: ...')`.
+    """
+    iso_parsed: tuple[int, str, str] | None = None
+    epoch_parsed: tuple[int, str, str] | None = None
+
     if ts_str is not None and str(ts_str).strip() != "":
         raw = str(ts_str).strip()
         dt = datetime.fromisoformat(raw.replace("Z", "+00:00"))
@@ -252,23 +473,45 @@ def _parse_iso_or_epoch_ts(
         dt_brt = dt.astimezone(BRT)
         epoch_ms = int(round(dt_brt.timestamp() * 1000.0))
         iso_brt = dt_brt.strftime("%Y-%m-%dT%H:%M:%S.") + f"{dt_brt.microsecond // 1000:03d}-03:00"
-        return epoch_ms, iso_brt, dt_brt.strftime("%H:%M:%S")
+        iso_parsed = (epoch_ms, iso_brt, dt_brt.strftime("%H:%M:%S"))
 
+    raw_ms: float | None = None
     if time_msc is not None and str(time_msc).strip() != "":
         val = float(time_msc)
         if not math.isfinite(val) or val <= 0.0:
             raise ValueError(f"time_msc inválido: {time_msc!r}")
-        dt_brt = datetime.fromtimestamp(val / 1000.0, tz=timezone.utc).astimezone(BRT)
-        iso_brt = dt_brt.strftime("%Y-%m-%dT%H:%M:%S.") + f"{dt_brt.microsecond // 1000:03d}-03:00"
-        return int(round(val)), iso_brt, dt_brt.strftime("%H:%M:%S")
-
-    if time_sec is not None and str(time_sec).strip() != "":
+        raw_ms = val
+    elif time_sec is not None and str(time_sec).strip() != "":
         val = float(time_sec)
         if not math.isfinite(val) or val <= 0.0:
             raise ValueError(f"time inválido: {time_sec!r}")
-        dt_brt = datetime.fromtimestamp(val, tz=timezone.utc).astimezone(BRT)
+        raw_ms = val * 1000.0
+
+    if raw_ms is not None:
+        dt_raw = datetime.fromtimestamp(raw_ms / 1000.0, tz=timezone.utc)
+        if epoch_mode == EPOCH_MODE_MT5_BROKER_BRT:
+            # Rico-PRD empacota relógio local BRT em time_msc como UTC -> NÃO subtrair 3h!
+            dt_brt = dt_raw.replace(tzinfo=BRT)
+        elif epoch_mode == EPOCH_MODE_TRUE_UTC:
+            dt_brt = dt_raw.astimezone(BRT)
+        else:
+            raise ValueError(f"CLOCK_OFFSET_INVALID: epoch_mode incompatível para coluna epoch: {epoch_mode!r}")
+        brt_epoch_ms = int(round(dt_brt.timestamp() * 1000.0))
         iso_brt = dt_brt.strftime("%Y-%m-%dT%H:%M:%S.") + f"{dt_brt.microsecond // 1000:03d}-03:00"
-        return int(round(val * 1000.0)), iso_brt, dt_brt.strftime("%H:%M:%S")
+        epoch_parsed = (brt_epoch_ms, iso_brt, dt_brt.strftime("%H:%M:%S"))
+
+    if iso_parsed is not None and epoch_parsed is not None:
+        drift_ms = abs(iso_parsed[0] - epoch_parsed[0])
+        if drift_ms > 1_000:
+            raise ValueError(
+                f"CLOCK_DOUBLE_OFFSET_DETECTED: conflito de {drift_ms} ms entre timestamp ISO "
+                f"({iso_parsed[1]}) e epoch {epoch_mode} ({epoch_parsed[1]})."
+            )
+        return iso_parsed
+    if iso_parsed is not None:
+        return iso_parsed
+    if epoch_parsed is not None:
+        return epoch_parsed
 
     raise ValueError("Timestamp ausente na linha.")
 
@@ -348,11 +591,23 @@ class _AuditAccumulator:
         self.has_bbo_rows = 0
         self.has_last_rows = 0
         self.crossed_book_rows = 0
+        self.crossed_book_continuous_rows = 0
+        self.crossed_book_auction_rows = 0
         self.off_tick_rows = 0
         self.non_positive_price_rows = 0
         self.negative_volume_rows = 0
         self.timestamp_regressions = 0
         self.outside_regular_session_rows = 0
+        self.session_phase_counts: Counter[str] = Counter()
+        self.auction_rows = 0
+        self.closing_call_auction_rows = 0
+        # Métricas direcionais de fluxo/OFI ESTRITAMENTE do pregão contínuo (exclui leilões, ambíguos e corrupção)
+        self.cont_buy_trades = 0
+        self.cont_sell_trades = 0
+        self.cont_buy_volume = 0.0
+        self.cont_sell_volume = 0.0
+        self.cont_excluded_auction_rows = 0
+        self.cont_excluded_non_continuous_rows = 0
         self.flags_histogram: Counter[str] = Counter()
         self.flag_class_counts: Counter[str] = Counter()
         self.quarantine_reasons: Counter[str] = Counter()
@@ -367,7 +622,11 @@ class _AuditAccumulator:
         if code not in self.fatal_failure_codes:
             self.fatal_failure_codes.append(code)
         if len(self.corruption_errors) < MAX_SAMPLE_ITEMS:
-            entry: dict[str, Any] = {"code": code, "message": message}
+            entry: dict[str, Any] = {
+                "code": code,
+                "quarantine_category": QUARANTINE_CAT_CORRUPTION,
+                "message": message,
+            }
             if row_number is not None:
                 entry["row_number"] = row_number
             if preview is not None:
@@ -389,6 +648,15 @@ class _AuditAccumulator:
         raw_preview: str | None = None,
     ) -> None:
         self.total_rows += 1
+        session_phase, is_auction = classify_win_session_phase(hhmmss)
+        self.session_phase_counts[session_phase] += 1
+        if is_auction:
+            self.auction_rows += 1
+            self.cont_excluded_auction_rows += 1
+        if session_phase == SESSION_PHASE_CLOSING_CALL:
+            self.closing_call_auction_rows += 1
+        if session_phase != SESSION_PHASE_CONTINUOUS:
+            self.cont_excluded_non_continuous_rows += 1
 
         if self.first_timestamp is None or iso_brt < self.first_timestamp:
             self.first_timestamp = iso_brt
@@ -443,14 +711,19 @@ class _AuditAccumulator:
             self.has_bbo_rows += 1
             if bid > ask:
                 self.crossed_book_rows += 1
-                self.corrupt_rows += 1
-                self.add_corruption_error(
-                    "CROSSED_BOOK",
-                    f"Book cruzado na linha {row_number}: bid={bid} > ask={ask}",
-                    row_number=row_number,
-                    preview=raw_preview,
-                )
-                return
+                if is_auction:
+                    # Em leilão B3 (ex.: Closing Call pós-18:25 BRT), bid > ask é esperado e separado de QUARANTINE_CORRUPTION
+                    self.crossed_book_auction_rows += 1
+                else:
+                    self.crossed_book_continuous_rows += 1
+                    self.corrupt_rows += 1
+                    self.add_corruption_error(
+                        "CROSSED_BOOK",
+                        f"Book cruzado em pregão não-leilão ({session_phase}) na linha {row_number}: bid={bid} > ask={ask}",
+                        row_number=row_number,
+                        preview=raw_preview,
+                    )
+                    return
         if last is not None:
             self.has_last_rows += 1
 
@@ -499,9 +772,12 @@ class _AuditAccumulator:
             self.quarantine_reasons[q_reason] += 1
             q_rec = {
                 "row_number": row_number,
+                "quarantine_category": QUARANTINE_CAT_MICROSTRUCTURE_AMBIGUOUS,
                 "reason": q_reason,
                 "flags": flags_int,
                 "timestamp_brt": iso_brt,
+                "session_phase": session_phase,
+                "is_auction": is_auction,
                 "bid": bid,
                 "ask": ask,
                 "last": last,
@@ -514,6 +790,16 @@ class _AuditAccumulator:
                 self.quarantine_sample.append(q_rec)
             return
 
+        # Métrica direcional de fluxo/OFI estritamente restrita ao pregão contínuo (exclui leilões e flags ambíguas)
+        if session_phase == SESSION_PHASE_CONTINUOUS and not is_auction:
+            vol_eff = float(volume) if volume is not None else 0.0
+            if flag_class in ("TRADE_BUY", "QUOTE_AND_TRADE_BUY"):
+                self.cont_buy_trades += 1
+                self.cont_buy_volume += vol_eff
+            elif flag_class in ("TRADE_SELL", "QUOTE_AND_TRADE_SELL"):
+                self.cont_sell_trades += 1
+                self.cont_sell_volume += vol_eff
+
         self.valid_rows += 1
 
 
@@ -521,26 +807,42 @@ def _normalize_col_name(col: str) -> str:
     return col.strip().strip("<>").strip().lower()
 
 
-def _audit_csv_stream(path: Path, acc: _AuditAccumulator, *, batch_size: int) -> float:
+def _audit_csv_stream(
+    path: Path,
+    acc: _AuditAccumulator,
+    *,
+    batch_size: int,
+    clock_tz: str | None = None,
+    epoch_mode: str | None = None,
+    manifest_clock_tz: str | None = None,
+    manifest_epoch_mode: str | None = None,
+) -> tuple[float, dict[str, Any]]:
     peak_rss_mb = hardware_budget.get_process_rss_mb()
+    clock_info: dict[str, Any] = {
+        "valid": False,
+        "clock_tz": clock_tz,
+        "epoch_mode": epoch_mode,
+        "double_offset_guard_active": True,
+        "errors": [],
+    }
 
     with path.open("rb") as fh:
         header_raw = fh.readline()
         if not header_raw:
             acc.add_corruption_error("EMPTY_FILE", "Arquivo CSV vazio (0 bytes).")
-            return peak_rss_mb
+            return peak_rss_mb, clock_info
         if b"\x00" in header_raw:
             acc.add_corruption_error("CORRUPT_ENCODING", "Bytes NUL detectados no cabeçalho do arquivo CSV.")
-            return peak_rss_mb
+            return peak_rss_mb, clock_info
         try:
             header_text = header_raw.decode("utf-8-sig").strip("\r\n")
         except UnicodeDecodeError as exc:
             acc.add_corruption_error("CORRUPT_ENCODING", f"Cabeçalho com encoding UTF-8 inválido: {exc}")
-            return peak_rss_mb
+            return peak_rss_mb, clock_info
 
         if not header_text.strip():
             acc.add_corruption_error("EMPTY_FILE", "Cabeçalho CSV vazio.")
-            return peak_rss_mb
+            return peak_rss_mb, clock_info
 
         if "\t" in header_text:
             delimiter = "\t"
@@ -555,7 +857,9 @@ def _audit_csv_stream(path: Path, acc: _AuditAccumulator, *, batch_size: int) ->
         expected_ncols = len(raw_cols)
 
         has_date_time = "date" in col_idx and "time" in col_idx
-        has_single_ts = any(k in col_idx for k in ("timestamp_brt", "timestamp_utc", "time_msc", "time"))
+        has_iso_text = any(k in col_idx for k in ("timestamp_brt", "timestamp_utc"))
+        has_epoch_col = ("time_msc" in col_idx) or ("time" in col_idx and not has_date_time)
+        has_single_ts = has_iso_text or has_epoch_col
         has_price = any(k in col_idx for k in ("last", "bid", "ask"))
         has_flags = "flags" in col_idx
 
@@ -571,7 +875,22 @@ def _audit_csv_stream(path: Path, acc: _AuditAccumulator, *, batch_size: int) ->
                 "MISSING_REQUIRED_COLUMNS",
                 f"Colunas obrigatórias ausentes no CSV: {', '.join(missing)}",
             )
-            return peak_rss_mb
+            return peak_rss_mb, clock_info
+
+        clock_info = _resolve_and_validate_clock_policy(
+            uses_epoch_col=has_epoch_col,
+            has_iso_text_ts=has_iso_text,
+            has_date_time_text=has_date_time,
+            clock_tz=clock_tz,
+            epoch_mode=epoch_mode,
+            manifest_clock_tz=manifest_clock_tz,
+            manifest_epoch_mode=manifest_epoch_mode,
+        )
+        if not clock_info["valid"]:
+            for err_code, err_msg in clock_info["errors"]:
+                acc.add_corruption_error(err_code, err_msg)
+            return peak_rss_mb, clock_info
+        eff_epoch_mode = str(clock_info["epoch_mode"])
 
         idx_date = col_idx.get("date")
         idx_time = col_idx.get("time")
@@ -629,18 +948,18 @@ def _audit_csv_stream(path: Path, acc: _AuditAccumulator, *, batch_size: int) ->
                         ts_str=(parts[idx_ts_brt] if idx_ts_brt is not None else (parts[idx_ts_utc] if idx_ts_utc is not None else None)),
                         time_msc=(parts[idx_time_msc] if idx_time_msc is not None else None),
                         time_sec=(parts[idx_time] if idx_time is not None else None),
+                        epoch_mode=eff_epoch_mode,
                     )
                 bid = _parse_optional_float(parts[idx_bid], field_name="bid") if idx_bid is not None else None
                 ask = _parse_optional_float(parts[idx_ask], field_name="ask") if idx_ask is not None else None
                 last = _parse_optional_float(parts[idx_last], field_name="last") if idx_last is not None else None
                 volume = _parse_optional_float(parts[idx_vol], field_name="volume") if idx_vol is not None else None
-                # No MT5, valores 0.0 em bid/ask quando ausentes em trade-only são convertidos para None somente se campo vazio;
-                # aqui em CSV, campo vazio já virou None; 0.0 explícito em CSV será tratado como preço inválido (<= 0).
             except ValueError as exc:
                 acc.total_rows += 1
                 acc.corrupt_rows += 1
+                err_code = "CLOCK_DOUBLE_OFFSET_DETECTED" if "CLOCK_DOUBLE_OFFSET_DETECTED" in str(exc) else "CORRUPT_ROWS"
                 acc.add_corruption_error(
-                    "CORRUPT_ROWS",
+                    err_code,
                     f"Erro de parse na linha {file_line_no}: {exc}",
                     row_number=file_line_no,
                     preview=line,
@@ -666,21 +985,50 @@ def _audit_csv_stream(path: Path, acc: _AuditAccumulator, *, batch_size: int) ->
 
     if acc.total_rows == 0 and not acc.fatal_failure_codes:
         acc.add_corruption_error("NO_DATA_ROWS", "Arquivo CSV contém apenas cabeçalho (0 linhas de dados).")
-    return peak_rss_mb
+    return peak_rss_mb, clock_info
 
 
-def _audit_parquet_stream(path: Path, acc: _AuditAccumulator, *, batch_size: int) -> float:
+def _audit_parquet_stream(
+    path: Path,
+    acc: _AuditAccumulator,
+    *,
+    batch_size: int,
+    clock_tz: str | None = None,
+    epoch_mode: str | None = None,
+    manifest_clock_tz: str | None = None,
+    manifest_epoch_mode: str | None = None,
+) -> tuple[float, dict[str, Any]]:
     peak_rss_mb = hardware_budget.get_process_rss_mb()
+    clock_info: dict[str, Any] = {
+        "valid": False,
+        "clock_tz": clock_tz,
+        "epoch_mode": epoch_mode,
+        "double_offset_guard_active": True,
+        "errors": [],
+    }
     try:
         pf = pq.ParquetFile(path)
     except (pa.ArrowInvalid, pa.ArrowIOError, OSError, ValueError) as exc:
         acc.add_corruption_error("CORRUPT_PARQUET", f"Falha ao abrir arquivo Parquet corrompido: {exc}")
-        return peak_rss_mb
+        return peak_rss_mb, clock_info
 
     schema_names = list(pf.schema_arrow.names)
     col_map = {_normalize_col_name(c): c for c in schema_names}
 
-    has_ts = any(k in col_map for k in ("timestamp_brt", "timestamp_utc", "time_msc", "time"))
+    # Extrai metadados opcionais de relógio embutidos no schema Parquet
+    pq_meta_raw = pf.schema_arrow.metadata or {}
+    pq_meta = {
+        (k.decode("utf-8", errors="ignore") if isinstance(k, bytes) else str(k)): (
+            v.decode("utf-8", errors="ignore") if isinstance(v, bytes) else str(v)
+        )
+        for k, v in pq_meta_raw.items()
+    }
+    emb_tz = pq_meta.get("prumo_clock_tz") or pq_meta.get("clock_tz")
+    emb_mode = pq_meta.get("prumo_epoch_mode") or pq_meta.get("epoch_mode") or pq_meta.get("broker_clock_mode")
+
+    has_iso_text = any(k in col_map for k in ("timestamp_brt", "timestamp_utc"))
+    has_epoch_col = any(k in col_map for k in ("time_msc", "time"))
+    has_ts = has_iso_text or has_epoch_col
     has_price = any(k in col_map for k in ("last", "bid", "ask"))
     has_flags = "flags" in col_map
     missing: list[str] = []
@@ -695,7 +1043,24 @@ def _audit_parquet_stream(path: Path, acc: _AuditAccumulator, *, batch_size: int
             "MISSING_REQUIRED_COLUMNS",
             f"Colunas obrigatórias ausentes no Parquet: {', '.join(missing)}",
         )
-        return peak_rss_mb
+        return peak_rss_mb, clock_info
+
+    clock_info = _resolve_and_validate_clock_policy(
+        uses_epoch_col=has_epoch_col,
+        has_iso_text_ts=has_iso_text,
+        has_date_time_text=False,
+        clock_tz=clock_tz,
+        epoch_mode=epoch_mode,
+        embedded_clock_tz=emb_tz,
+        embedded_epoch_mode=emb_mode,
+        manifest_clock_tz=manifest_clock_tz,
+        manifest_epoch_mode=manifest_epoch_mode,
+    )
+    if not clock_info["valid"]:
+        for err_code, err_msg in clock_info["errors"]:
+            acc.add_corruption_error(err_code, err_msg)
+        return peak_rss_mb, clock_info
+    eff_epoch_mode = str(clock_info["epoch_mode"])
 
     col_ts_brt = col_map.get("timestamp_brt")
     col_ts_utc = col_map.get("timestamp_utc")
@@ -724,13 +1089,12 @@ def _audit_parquet_stream(path: Path, acc: _AuditAccumulator, *, batch_size: int
                         ts_str=(data[col_ts_brt][i] if col_ts_brt else (data[col_ts_utc][i] if col_ts_utc else None)),
                         time_msc=(data[col_time_msc][i] if col_time_msc else None),
                         time_sec=(data[col_time][i] if col_time else None),
+                        epoch_mode=eff_epoch_mode,
                     )
                     bid = _parse_optional_float(data[col_bid][i], field_name="bid") if col_bid else None
                     ask = _parse_optional_float(data[col_ask][i], field_name="ask") if col_ask else None
                     last = _parse_optional_float(data[col_last][i], field_name="last") if col_last else None
                     volume = _parse_optional_float(data[col_vol][i], field_name="volume") if col_vol else None
-                    # Em Parquets MT5 copy_ticks_*, campos bid/ask/last ausentes vêm gravados como 0.0
-                    # (ex.: quote tick com last=0.0, ou trade-only tick com bid=0.0 e ask=0.0).
                     if bid == 0.0:
                         bid = None
                     if ask == 0.0:
@@ -740,8 +1104,9 @@ def _audit_parquet_stream(path: Path, acc: _AuditAccumulator, *, batch_size: int
                 except ValueError as exc:
                     acc.total_rows += 1
                     acc.corrupt_rows += 1
+                    err_code = "CLOCK_DOUBLE_OFFSET_DETECTED" if "CLOCK_DOUBLE_OFFSET_DETECTED" in str(exc) else "CORRUPT_ROWS"
                     acc.add_corruption_error(
-                        "CORRUPT_ROWS",
+                        err_code,
                         f"Erro de parse no Parquet linha {row_no}: {exc}",
                         row_number=row_no,
                     )
@@ -762,11 +1127,11 @@ def _audit_parquet_stream(path: Path, acc: _AuditAccumulator, *, batch_size: int
             peak_rss_mb = max(peak_rss_mb, hardware_budget.get_process_rss_mb())
     except (pa.ArrowInvalid, pa.ArrowIOError, OSError, ValueError) as exc:
         acc.add_corruption_error("CORRUPT_PARQUET", f"Erro de leitura em streaming no Parquet: {exc}")
-        return peak_rss_mb
+        return peak_rss_mb, clock_info
 
     if acc.total_rows == 0 and not acc.fatal_failure_codes:
         acc.add_corruption_error("NO_DATA_ROWS", "Arquivo Parquet sem linhas de dados.")
-    return peak_rss_mb
+    return peak_rss_mb, clock_info
 
 
 def audit_win_ticks_stream(
@@ -775,6 +1140,9 @@ def audit_win_ticks_stream(
     report_path: str | Path | None = None,
     quarantine_path: str | Path | None = None,
     expected_sha256: str | None = None,
+    clock_tz: str | None = None,
+    epoch_mode: str | None = None,
+    clock_manifest_path: str | Path | None = None,
     chunk_bytes: int = DEFAULT_CHUNK_BYTES,
     batch_size: int = DEFAULT_BATCH_SIZE,
     max_quarantined_rows: int = 0,
@@ -798,6 +1166,7 @@ def audit_win_ticks_stream(
     in_path = Path(input_path)
     q_target = Path(quarantine_path) if quarantine_path is not None else None
     r_target = Path(report_path) if report_path is not None else None
+    c_manifest = Path(clock_manifest_path) if clock_manifest_path is not None else None
 
     q_writer = _QuarantineWriter(q_target)
     acc = _AuditAccumulator(quarantine_writer=q_writer, fail_on_outside_session=bool(fail_on_outside_session))
@@ -807,6 +1176,14 @@ def audit_win_ticks_stream(
     file_sha256: str | None = None
     sha256_match: bool | None = None
     peak_rss_mb = hardware_budget.get_process_rss_mb()
+    clock_info: dict[str, Any] = {
+        "valid": False,
+        "clock_tz": clock_tz,
+        "epoch_mode": epoch_mode,
+        "double_offset_guard_active": True,
+        "errors": [],
+    }
+    manifest_src: str | None = None
 
     try:
         if not in_path.exists() or not in_path.is_file():
@@ -823,14 +1200,33 @@ def audit_win_ticks_stream(
                         f"SHA-256 divergente: esperado={exp_clean}, obtido={file_sha256}",
                     )
 
+            man_tz, man_mode, manifest_src = _read_clock_metadata_from_manifest(c_manifest, in_path)
             if size_bytes == 0:
                 acc.add_corruption_error("EMPTY_FILE", "Arquivo de ticks vazio (0 bytes).")
             else:
                 file_format = _detect_format(in_path)
                 if file_format == "parquet":
-                    peak_rss_mb = max(peak_rss_mb, _audit_parquet_stream(in_path, acc, batch_size=eff_batch))
+                    rss_p, clock_info = _audit_parquet_stream(
+                        in_path,
+                        acc,
+                        batch_size=eff_batch,
+                        clock_tz=clock_tz,
+                        epoch_mode=epoch_mode,
+                        manifest_clock_tz=man_tz,
+                        manifest_epoch_mode=man_mode,
+                    )
+                    peak_rss_mb = max(peak_rss_mb, rss_p)
                 else:
-                    peak_rss_mb = max(peak_rss_mb, _audit_csv_stream(in_path, acc, batch_size=eff_batch))
+                    rss_c, clock_info = _audit_csv_stream(
+                        in_path,
+                        acc,
+                        batch_size=eff_batch,
+                        clock_tz=clock_tz,
+                        epoch_mode=epoch_mode,
+                        manifest_clock_tz=man_tz,
+                        manifest_epoch_mode=man_mode,
+                    )
+                    peak_rss_mb = max(peak_rss_mb, rss_c)
 
         q_file_out, q_file_sha = q_writer.commit()
     except Exception:
@@ -873,12 +1269,17 @@ def audit_win_ticks_stream(
             "fail_closed": True,
             "operational_decision": "AGUARDAR",
             "read_only_input": True,
+            "clock_tz": clock_info.get("clock_tz"),
+            "epoch_mode": clock_info.get("epoch_mode"),
+            "clock_manifest_source": manifest_src,
+            "double_offset_guard_active": True,
             "contract": {
                 "symbol": WIN_SYMBOL,
                 "point_value_brl": WIN_POINT_VALUE_BRL,
                 "tick_size_points": WIN_TICK_SIZE_POINTS,
                 "tick_value_brl": WIN_TICK_VALUE_BRL,
                 "session_brt": [WIN_REGULAR_OPEN_BRT[:5], WIN_REGULAR_CLOSE_BRT[:5]],
+                "closing_call_brt": [WIN_CLOSING_CALL_START_BRT[:5], WIN_CLOSING_CALL_END_BRT[:5]],
             },
         },
         "file": {
@@ -902,15 +1303,39 @@ def audit_win_ticks_stream(
             "has_bbo_rows": acc.has_bbo_rows,
             "has_last_rows": acc.has_last_rows,
             "crossed_book_rows": acc.crossed_book_rows,
+            "crossed_book_continuous_rows": acc.crossed_book_continuous_rows,
+            "crossed_book_auction_rows": acc.crossed_book_auction_rows,
             "off_tick_rows": acc.off_tick_rows,
             "non_positive_price_rows": acc.non_positive_price_rows,
             "negative_volume_rows": acc.negative_volume_rows,
             "timestamp_regressions": acc.timestamp_regressions,
             "outside_regular_session_rows": acc.outside_regular_session_rows,
+            "session_phase_counts": dict(sorted(acc.session_phase_counts.items())),
+            "auction_rows": acc.auction_rows,
+            "closing_call_auction_rows": acc.closing_call_auction_rows,
+            "continuous_directional_flow": {
+                "eligible_trade_rows": acc.cont_buy_trades + acc.cont_sell_trades,
+                "buy_trades": acc.cont_buy_trades,
+                "sell_trades": acc.cont_sell_trades,
+                "buy_volume": round(acc.cont_buy_volume, 4),
+                "sell_volume": round(acc.cont_sell_volume, 4),
+                "net_volume_delta": round(acc.cont_buy_volume - acc.cont_sell_volume, 4),
+                "excluded_auction_rows": acc.cont_excluded_auction_rows,
+                "excluded_non_continuous_rows": acc.cont_excluded_non_continuous_rows,
+                "excluded_ambiguous_flag_rows": acc.quarantined_rows,
+                "excluded_corrupt_rows": acc.corrupt_rows,
+            },
             "flags_histogram": dict(sorted(acc.flags_histogram.items())),
             "flag_class_counts": dict(sorted(acc.flag_class_counts.items())),
             "first_timestamp_brt": acc.first_timestamp,
             "last_timestamp_brt": acc.last_timestamp,
+        },
+        "session_windows": {
+            "by_phase": dict(sorted(acc.session_phase_counts.items())),
+            "auction_rows": acc.auction_rows,
+            "closing_call_auction_rows": acc.closing_call_auction_rows,
+            "crossed_book_auction_rows": acc.crossed_book_auction_rows,
+            "auction_excluded_from_continuous_flow": True,
         },
         "quarantine": {
             "fail_closed": True,
@@ -922,6 +1347,20 @@ def audit_win_ticks_stream(
             "quarantine_file_sha256": q_file_sha,
             "reasons": dict(sorted(acc.quarantine_reasons.items())),
             "sample": acc.quarantine_sample,
+        },
+        "quarantine_classification": {
+            QUARANTINE_CAT_CORRUPTION: {
+                "rows": acc.corrupt_rows,
+                "triggered": corrupted,
+                "codes": list(acc.fatal_failure_codes),
+            },
+            QUARANTINE_CAT_MICROSTRUCTURE_AMBIGUOUS: {
+                "rows": acc.quarantined_rows,
+                "triggered": quarantine_triggered,
+                "reasons": dict(sorted(acc.quarantine_reasons.items())),
+                "auction_rows_tagged": acc.auction_rows,
+                "auction_crossed_book_rows": acc.crossed_book_auction_rows,
+            },
         },
         "corruption": {
             "corrupted": corrupted,
@@ -957,6 +1396,14 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="Caminho JSONL para gravar linhas com flags ambíguas em quarentena",
     )
     parser.add_argument("--expected-sha256", type=str, default=None, help="SHA-256 esperado do arquivo de entrada")
+    parser.add_argument("--clock-tz", type=str, default=None, help="Origem explícita do relógio (ex.: BRT, UTC)")
+    parser.add_argument(
+        "--epoch-mode",
+        type=str,
+        default=None,
+        help="Modo explícito de epoch (`MT5_BROKER_BRT_PACKED_AS_UTC` ou `TRUE_UTC_EPOCH`)",
+    )
+    parser.add_argument("--clock-manifest", type=Path, default=None, help="Manifesto JSON opcional com metadado de relógio")
     parser.add_argument("--chunk-bytes", type=int, default=DEFAULT_CHUNK_BYTES, help="Tamanho de bloco SHA-256 em bytes")
     parser.add_argument("--batch-size", type=int, default=DEFAULT_BATCH_SIZE, help="Tamanho de lote em streaming (<= 50000)")
     parser.add_argument(
@@ -987,6 +1434,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         report_path=args.report_out,
         quarantine_path=args.quarantine_out,
         expected_sha256=args.expected_sha256,
+        clock_tz=args.clock_tz,
+        epoch_mode=args.epoch_mode,
+        clock_manifest_path=args.clock_manifest,
         chunk_bytes=args.chunk_bytes,
         batch_size=args.batch_size,
         max_quarantined_rows=args.max_quarantined_rows,

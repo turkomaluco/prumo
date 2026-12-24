@@ -55,6 +55,8 @@ TICK_CAPTURE_SCHEMA = pa.schema([
     ("timestamp_utc", pa.string()),
     ("timestamp_brt", pa.string()),
     ("session_date_brt", pa.string()),
+    ("session_phase", pa.string()),
+    ("is_auction", pa.bool_()),
     ("symbol", pa.string()),
     ("bid", pa.float64()),
     ("ask", pa.float64()),
@@ -65,6 +67,49 @@ TICK_CAPTURE_SCHEMA = pa.schema([
     ("spread_pts", pa.float64()),
     ("duplicate_class", pa.string()),
 ])
+
+EPOCH_MODE_MT5_BROKER_BRT = "MT5_BROKER_BRT_PACKED_AS_UTC"
+EPOCH_MODE_TRUE_UTC = "TRUE_UTC_EPOCH"
+
+
+def classify_session_phase_brt(hhmmss: str) -> tuple[str, bool]:
+    """Rotula fase do pregão B3 WIN (`PRE_OPEN`, `CONTINUOUS`, `CLOSING_CALL_AUCTION`, `POST_CLOSE`)."""
+    t = str(hhmmss or "")[:8]
+    if t < "09:00:00":
+        return ("PRE_OPEN", t >= "08:55:00")
+    if t < "18:25:00":
+        return ("CONTINUOUS", False)
+    if t <= "18:32:00":
+        return ("CLOSING_CALL_AUCTION", True)
+    return ("POST_CLOSE", False)
+
+
+def validate_capture_clock_config(*, clock_tz: str, epoch_mode: str) -> tuple[str, str]:
+    """Valida combinação explícita (`clock_tz`, `epoch_mode`) em fail-closed contra duplo offset UTC->BRT."""
+    tz_norm = str(clock_tz or "").strip().upper()
+    mode_norm = str(epoch_mode or "").strip().upper()
+    if tz_norm in {"AMERICA/SAO_PAULO", "-03:00", "UTC-3", "UTC-03:00"}:
+        tz_norm = "BRT"
+    elif tz_norm in {"+00:00", "Z", "UTC+0", "UTC+00:00"}:
+        tz_norm = "UTC"
+    if mode_norm in {"MT5_BROKER_BRT", "BRT_PACKED_AS_UTC", "RICO_PRD_BRT"}:
+        mode_norm = EPOCH_MODE_MT5_BROKER_BRT
+    elif mode_norm in {"UTC", "UTC_EPOCH"}:
+        mode_norm = EPOCH_MODE_TRUE_UTC
+
+    if tz_norm not in {"BRT", "UTC"}:
+        raise TickCaptureGovernanceError(f"clock_tz inválido (fail-closed): {clock_tz!r}")
+    if mode_norm not in {EPOCH_MODE_MT5_BROKER_BRT, EPOCH_MODE_TRUE_UTC}:
+        raise TickCaptureGovernanceError(f"epoch_mode inválido (fail-closed): {epoch_mode!r}")
+    if mode_norm == EPOCH_MODE_MT5_BROKER_BRT and tz_norm != "BRT":
+        raise TickCaptureGovernanceError(
+            f"Conflito de relógio (fail-closed): epoch_mode={mode_norm} exige clock_tz='BRT' (recebido {clock_tz!r})."
+        )
+    if mode_norm == EPOCH_MODE_TRUE_UTC and tz_norm != "UTC":
+        raise TickCaptureGovernanceError(
+            f"Conflito de relógio (fail-closed): epoch_mode={mode_norm} exige clock_tz='UTC' (recebido {clock_tz!r})."
+        )
+    return tz_norm, mode_norm
 
 
 class TickCaptureGovernanceError(RuntimeError):
@@ -223,22 +268,33 @@ def _normalize_tick_record(
     symbol: str,
     raw_row_seq: int,
     prev_sig: tuple[Any, ...] | None,
+    epoch_mode: str = EPOCH_MODE_TRUE_UTC,
 ) -> tuple[dict[str, Any], tuple[Any, ...]]:
-    """Normaliza 1 tick para o schema canônico com timezone America/Sao_Paulo -> UTC sem descartar duplicatas."""
+    """Normaliza 1 tick para o schema canônico com rotulagem de fase B3 e proteção contra duplo offset UTC->BRT."""
     if "time_msc" in raw and raw["time_msc"] is not None:
-        dt_utc = datetime.fromtimestamp(float(raw["time_msc"]) / 1000.0, tz=timezone.utc)
+        dt_raw = datetime.fromtimestamp(float(raw["time_msc"]) / 1000.0, tz=timezone.utc)
+        if epoch_mode == EPOCH_MODE_MT5_BROKER_BRT:
+            # Rico-PRD empacota relógio local BRT dentro de time_msc como UTC -> preserva BRT sem subtrair 3h
+            dt_brt = dt_raw.replace(tzinfo=BRT)
+            dt_utc = dt_brt.astimezone(timezone.utc)
+        elif epoch_mode == EPOCH_MODE_TRUE_UTC:
+            dt_utc = dt_raw
+            dt_brt = dt_utc.astimezone(BRT)
+        else:
+            raise TickCaptureGovernanceError(f"epoch_mode inválido em _normalize_tick_record: {epoch_mode!r}")
     elif "timestamp_utc" in raw and raw["timestamp_utc"]:
         dt_utc = datetime.fromisoformat(str(raw["timestamp_utc"]).replace("Z", "+00:00"))
         if dt_utc.tzinfo is None:
             raise ValueError("Timestamp naive proibido em fail-closed no coletor isolado de ticks.")
         dt_utc = dt_utc.astimezone(timezone.utc)
+        dt_brt = dt_utc.astimezone(BRT)
     else:
         raise ValueError("Tick sem 'time_msc' ou 'timestamp_utc' válido (fail-closed).")
 
-    dt_brt = dt_utc.astimezone(BRT)
     ts_utc = dt_utc.strftime("%Y-%m-%dT%H:%M:%S.") + f"{dt_utc.microsecond // 1000:03d}+00:00"
     ts_brt = dt_brt.strftime("%Y-%m-%dT%H:%M:%S.") + f"{dt_brt.microsecond // 1000:03d}-03:00"
     day_brt = dt_brt.strftime("%Y-%m-%d")
+    session_phase, is_auction = classify_session_phase_brt(dt_brt.strftime("%H:%M:%S"))
 
     def _opt_pos_float(val: Any) -> float | None:
         if val is None:
@@ -271,6 +327,8 @@ def _normalize_tick_record(
         "timestamp_utc": ts_utc,
         "timestamp_brt": ts_brt,
         "session_date_brt": day_brt,
+        "session_phase": session_phase,
+        "is_auction": is_auction,
         "symbol": symbol,
         "bid": bid,
         "ask": ask,
@@ -293,12 +351,15 @@ def write_ticks_partitioned_atomic(
     batch_size: int = DEFAULT_BATCH_SIZE,
     require_bbo: bool = True,
     min_bbo_ratio: float = 0.05,
+    clock_tz: str = "UTC",
+    epoch_mode: str = EPOCH_MODE_TRUE_UTC,
     reference_today_brt: date | None = None,
     policy_path: Path | None = None,
 ) -> dict[str, Any]:
     """Grava ticks em Parquet ZSTD particionado por pregão (BRT) com escrita atômica (.tmp -> os.replace) e manifesto SHA-256."""
     safety.assert_runtime_safety_locks()
     hardware_budget.enforce_memory_budget(context="capture_mt5_ticks:start")
+    eff_clock_tz, eff_epoch_mode = validate_capture_clock_config(clock_tz=clock_tz, epoch_mode=epoch_mode)
     date_check = validate_capture_session_date(
         session_date,
         reference_today_brt=reference_today_brt,
@@ -308,6 +369,11 @@ def write_ticks_partitioned_atomic(
     sym_clean = str(symbol).strip().upper()
     if not sym_clean:
         raise ValueError("Símbolo vazio proibido (fail-closed).")
+
+    schema_with_clock_meta = TICK_CAPTURE_SCHEMA.with_metadata({
+        b"prumo_clock_tz": eff_clock_tz.encode("utf-8"),
+        b"prumo_epoch_mode": eff_epoch_mode.encode("utf-8"),
+    })
 
     t0 = time.perf_counter()
     peak_rss_mb = hardware_budget.get_process_rss_mb()
@@ -336,15 +402,15 @@ def write_ticks_partitioned_atomic(
             tmp = pdir / ".data.parquet.tmp"
             writers[day_iso] = pq.ParquetWriter(
                 tmp,
-                TICK_CAPTURE_SCHEMA,
+                schema_with_clock_meta,
                 compression="zstd",
                 use_dictionary=True,
                 write_statistics=True,
             )
             tmp_targets[day_iso] = (tmp, dest)
         table = pa.Table.from_pydict(
-            {col.name: [r[col.name] for r in buf] for col in TICK_CAPTURE_SCHEMA},
-            schema=TICK_CAPTURE_SCHEMA,
+            {col.name: [r[col.name] for r in buf] for col in schema_with_clock_meta},
+            schema=schema_with_clock_meta,
         )
         writers[day_iso].write_table(table)
         buf.clear()
@@ -374,7 +440,11 @@ def write_ticks_partitioned_atomic(
         for raw in ticks_iter:
             total_rows += 1
             norm, prev_sig = _normalize_tick_record(
-                raw, symbol=sym_clean, raw_row_seq=total_rows, prev_sig=prev_sig
+                raw,
+                symbol=sym_clean,
+                raw_row_seq=total_rows,
+                prev_sig=prev_sig,
+                epoch_mode=eff_epoch_mode,
             )
             # Valida que cada tick individual também não pertence a Holdout/Embargo nem data retroativa
             validate_capture_session_date(
@@ -455,6 +525,8 @@ def write_ticks_partitioned_atomic(
         "seed": PRUMO_SEED,
         "symbol": sym_clean,
         "requested_session_date_brt": date_check["session_date_brt"],
+        "clock_tz": eff_clock_tz,
+        "epoch_mode": eff_epoch_mode,
         "timezone": "America/Sao_Paulo (-03:00) -> UTC ISO-8601 (ms)",
         "record_count": total_rows,
         "rows_dropped": 0,
@@ -590,6 +662,8 @@ def run_capture_cli(
         session_date=target_d,
         batch_size=eff_batch,
         require_bbo=require_bbo,
+        clock_tz="BRT",
+        epoch_mode=EPOCH_MODE_MT5_BROKER_BRT,
         reference_today_brt=reference_today_brt,
         policy_path=policy_path,
     )

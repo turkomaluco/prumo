@@ -351,3 +351,51 @@ def test_05_ast_readonly_guard_and_hardware_batch_clamp() -> None:
     assert cap.clamp_batch_size(10_000) == 10_000
     with pytest.raises(ValueError):
         cap.clamp_batch_size(10)
+
+
+# ---------------------------------------------------------------------------
+# 6. PROTEÇÃO CONTRA DUPLO OFFSET UTC->BRT E ROTULAGEM DE LEILÃO B3
+# ---------------------------------------------------------------------------
+
+def test_06_rico_prd_brt_packed_clock_no_double_offset_and_auction_phase_labeling(tmp_path: Path) -> None:
+    # 18:25:01 BRT empacotado como UTC (Rico-PRD): não pode sofrer subtração -3h para 15:25:01 BRT!
+    ms_1825 = int(datetime(2026, 12, 21, 18, 25, 1, 0, tzinfo=timezone.utc).timestamp() * 1000)
+    ms_1000 = int(datetime(2026, 12, 21, 10, 0, 0, 0, tzinfo=timezone.utc).timestamp() * 1000)
+    ticks = [
+        {"time_msc": ms_1000, "bid": 168000.0, "ask": 168005.0, "last": 168005.0, "volume": 5.0, "flags": 1080},
+        {"time_msc": ms_1825, "bid": 180220.0, "ask": 147455.0, "last": 168010.0, "volume": 100.0, "flags": 1080},
+    ]
+    out_dir = tmp_path / "capture_brt_packed"
+    manifest = cap.write_ticks_partitioned_atomic(
+        ticks,
+        output_dir=out_dir,
+        symbol="WING27",
+        session_date="2026-12-21",
+        batch_size=100,
+        require_bbo=True,
+        clock_tz="BRT",
+        epoch_mode=cap.EPOCH_MODE_MT5_BROKER_BRT,
+        reference_today_brt=date(2026, 12, 21),
+    )
+    assert manifest["clock_tz"] == "BRT"
+    assert manifest["epoch_mode"] == cap.EPOCH_MODE_MT5_BROKER_BRT
+    assert manifest["orders_enabled"] is False
+    assert manifest["operational_decision"] == "AGUARDAR"
+
+    part_path = out_dir / "WING27" / "date=2026-12-21" / "data.parquet"
+    table = pq.read_table(part_path)
+    assert table.column("timestamp_brt").to_pylist() == [
+        "2026-12-21T10:00:00.000-03:00",
+        "2026-12-21T18:25:01.000-03:00",
+    ]
+    assert table.column("session_phase").to_pylist() == ["CONTINUOUS", "CLOSING_CALL_AUCTION"]
+    assert table.column("is_auction").to_pylist() == [False, True]
+    assert table.schema.metadata[b"prumo_clock_tz"] == b"BRT"
+    assert table.schema.metadata[b"prumo_epoch_mode"] == cap.EPOCH_MODE_MT5_BROKER_BRT.encode("utf-8")
+
+    # Conflito de relógio rejeitado em fail-closed
+    with pytest.raises(cap.TickCaptureGovernanceError, match="Conflito de relógio"):
+        cap.validate_capture_clock_config(clock_tz="UTC", epoch_mode=cap.EPOCH_MODE_MT5_BROKER_BRT)
+    with pytest.raises(cap.TickCaptureGovernanceError, match="Conflito de relógio"):
+        cap.validate_capture_clock_config(clock_tz="BRT", epoch_mode=cap.EPOCH_MODE_TRUE_UTC)
+

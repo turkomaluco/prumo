@@ -2592,3 +2592,15 @@ Foram detectados e formalmente resolvidos **2 conflitos** entre `PLANO_ALPHA_PRU
 - **Data/Horário:** 2026-12-24 13:54 BRT
 - **Alteração cirúrgica (somente teste):** substituída a data hardcoded `2026-12-21` na CLI de `engine/tests/test_capture_mt5_ticks_isolated.py` por ancoragem determinística (`monkeypatch` de relógio BRT + cálculo de próximo pregão B3 válido via `b3_calendar.next_b3_business_day`) e adicionada cobertura explícita de pregão válido, feriados B3/fim de semana (`2026-12-24..27` -> `2026-12-28`) e rejeição fail-closed de data retroativa na CLI, sem alterar código de produção, calendário B3 ou travas (`orders_enabled=false`, `fail_closed=true`, `AGUARDAR`, `seed=42`).
 - **Verificação:** `11 passed in 3.92s` (`test_capture_mt5_ticks_isolated.py`) e **`354 passed in 85.71s`** na suíte completa (`pytest -q`).
+
+
+---
+
+## Ciclo 91 — Validação de Relógio `time_msc` (sem Duplo Offset UTC→BRT) e Rotulagem Explícita de Leilões B3 (`CLOSING_CALL_AUCTION`)
+- **Data/Horário:** 2026-12-24 14:11 BRT
+- **Branch:** `dev/quant-autonomo-v081` (`main`, arquivos constitucionais, `research_ledger.py` e UI intocados; `orders_enabled=false`, `entry_permitted=false`, `fail_closed=true`, `AGUARDAR`, `seed=42`, `WDO`/`SINACOR` bloqueados).
+- **Alterações cirúrgicas:**
+  - `tools/audit_win_ticks_stream.py`: tratamento explícito de `time_msc` Rico-PRD (`epoch_mode=MT5_BROKER_BRT_PACKED_AS_UTC`, `clock_tz=BRT`) sem subtração `-3h` implícita; bloqueio fail-closed em metadado ausente (`CLOCK_METADATA_MISSING`), conflito (`CLOCK_METADATA_CONFLICT`), offset inválido (`CLOCK_OFFSET_INVALID`) e duplo offset (`CLOCK_DOUBLE_OFFSET_DETECTED`); rotulagem de `session_phase` (`PRE_OPEN`, `CONTINUOUS`, `CLOSING_CALL_AUCTION` `18:25–18:32` BRT, `POST_CLOSE`) e `is_auction`; separação entre `QUARANTINE_CORRUPTION` e `QUARANTINE_MICROSTRUCTURE_AMBIGUOUS` e isolamento de `continuous_directional_flow` (excluindo ticks de leilão e ambíguos).
+  - `tools/capture_mt5_ticks_isolated.py`: suporte a `clock_tz`/`epoch_mode` fail-closed (Rico-PRD `MT5_BROKER_BRT_PACKED_AS_UTC`), metadados de relógio embutidos no Parquet/manifesto e colunas `session_phase`/`is_auction`.
+  - `tests/test_audit_win_ticks_stream.py` e `engine/tests/test_capture_mt5_ticks_isolated.py`: cobertura de não-duplo offset UTC→BRT, conflitos de relógio fail-closed, rotulagem de Closing Call pós-18:25 BRT e separação de quarentenas/fluxo.
+- **Verificação:** **`30 passed in 12.08s`** (suíte afetada) e **`358 passed in 117.49s`** (suíte completa `pytest -q`).
