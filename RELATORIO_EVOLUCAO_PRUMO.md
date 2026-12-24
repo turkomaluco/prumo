@@ -2662,3 +2662,18 @@ Foram detectados e formalmente resolvidos **2 conflitos** entre `PLANO_ALPHA_PRU
   - `verify_ledger_chain`: **`valid=True`** (`runs_checked=3`, `errors=[]`, head `8bfa5f137e627f6b...`; pico RSS `28,15 MB`).
 - **Parecer sobre `flag=120` (`QUARANTINE_MICROSTRUCTURE_AMBIGUOUS`):** o `FAIL` nos 3 pregões é **exclusivamente** `AMBIGUOUS_FLAGS_QUARANTINED` (`100%` dos ticks quarentenados com `flag=120`, zero corrupção). Em volume de negócio contínuo, `flag=120` representa apenas `0,80%–1,14%` do volume total (`104.347–178.038` contratos), mas equivale a **`89,93%–161,91%` do `|net_delta|`** (`buy_vol - sell_vol`), podendo inverter completamente o sinal de OFI/delta direcional caso atribuído erroneamente; em contrapartida, preço `last` (grade 5 pts) e `volume` são negócios reais válidos para OHLCV M1 sem direção. Gate mantido intacto e fail-closed.
 - **Estado final:** **`AGUARDAR`** (`orders_enabled=false`, `entry_permitted=false`, `fail_closed=true`, `seed=42`, `WDO`/`SINACOR` bloqueados).
+
+
+---
+
+## Ciclo 97 — Construção e Validação em Streaming das Barras M1 OHLCV ex-Holdout (`WING27` 2026-12-18, 21 e 23) e Paridade contra MT5 M1
+- **Data/Horário:** 2026-12-24 15:28 BRT
+- **Branch:** `dev/quant-autonomo-v081` (HEAD `856b4a9`; `main`, arquivos constitucionais, `engine/prumo_engine/research_ledger.py` e UI 100% intocados; saídas Parquet/JSON e ledger isolados em `artifacts/`, ignorado pelo Git).
+- **Alinhamento cirúrgico de bordas (Ciclo 95 → M1):**
+  - `tools/build_win_m1_from_ticks_stream.py` e `tests/test_build_win_m1_from_ticks_stream.py`: adicionada exclusão explícita de `OPENING_CALL_AUCTION` (`09:00–09:05` BRT `flag=6/1030` cruzado sem trade) e `SESSION_RESET_EXCLUDED` (`0/0/0/0.0/0` em `PRE_OPEN`/`POST_CLOSE`), mantendo fail-closed para qualquer reset zerado ou anomalia no pregão contínuo.
+- **Resultados em streaming (`4.344.045` ticks, pico RSS `65,92 MB / 2.560 MB`, `113,59 s`, `0` regressões de timestamp, `0` OHLC inválido, `0` off-tick 5 pts):**
+  - `2026-12-18`: `562` barras (`09:03–18:24` BRT), `m1_manifest_sha256` `7f1beb0aaa4f66e8...`, OHLC exato `547/562` (`97,33%`), diff líquido de volume `-34.104` contratos (`100%` na barra `18:24` onde o CSV MT5 dobrou o leilão de fechamento; os demais 52 minutos são pares adjacentes de borda de segundo que se anulam em `0,0`).
+  - `2026-12-21`: `563` barras (`09:02–18:24` BRT), `m1_manifest_sha256` `27443eeadaa7f8ad...`, OHLC exato `545/563` (`96,80%`), diff líquido de volume `-31.417` contratos (`100%` na barra `18:24` pelo leilão de fechamento absorvido no CSV MT5; demais 58 minutos em pares adjacentes que se anulam em `0,0`).
+  - `2026-12-23`: `561` barras (`09:03–18:24` BRT), `m1_manifest_sha256` `f9c8611135a3af31...`, OHLC exato **`561/561` (`100,00%`)**, volume exato **`561/561` (`diff = 0,0`)**, confirmando que o CSV MT5 inclui integralmente `flag=120` (`104.347` contratos) e emitiu o leilão de fechamento (`9.219` contratos) separadamente em `18:31:00`.
+- **Ledger Append-Only (`artifacts/wing27_run_ledger`, sem `--force-rerun`):** os 3 manifestos M1 foram validados como íntegros (`m1_manifest_intact=True`) e registrados em `BLOCKED (BLOQUEADO)` pelo gate fail-closed de auditoria de ticks (`AMBIGUOUS_FLAGS_QUARANTINED`); `verify_ledger_chain`: **`valid=True`** (`runs_checked=6`, `errors=[]`, head `fda4793a8b934007...`).
+- **Estado final:** **`AGUARDAR`** (`orders_enabled=false`, `entry_permitted=false`, `fail_closed=true`, `seed=42`, `WDO`/`SINACOR` bloqueados).

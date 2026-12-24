@@ -369,3 +369,49 @@ def test_c2_runtime_safety_lock_violations_fail_closed(
     monkeypatch.setenv(env_key, bad_val)
     with pytest.raises(RuntimeError, match="Violação de travas permanentes"):
         m1_mod.build_win_m1_from_ticks_stream(pq_path)
+
+
+def test_d_opening_call_extension_and_session_resets_excluded_while_preserving_fail_closed(tmp_path: Path) -> None:
+    csv_path = tmp_path / "wing27_edges.csv"
+    csv_path.write_text(
+        "\n".join([
+            "<DATE>\t<TIME>\t<BID>\t<ASK>\t<LAST>\t<VOLUME>\t<FLAGS>",
+            "2026.12.23\t06:00:01.870\t0\t0\t0\t0.0\t0",
+            "2026.12.23\t09:01:14.000\t184970\t151340\t\t\t6",
+            "2026.12.23\t09:05:10.000\t162700\t162705\t162705\t5\t56",
+            "2026.12.23\t09:05:20.000\t162705\t162710\t162705\t3\t120",
+            "2026.12.23\t18:25:01.000\t180000\t150000\t162750\t200\t56",
+            "2026.12.23\t19:30:00.001\t0\t0\t0\t0.0\t0",
+        ]) + "\n",
+        encoding="utf-8",
+    )
+    out_pq = tmp_path / "m1_edges.parquet"
+    manifest = m1_mod.build_win_m1_from_ticks_stream(
+        csv_path,
+        output_parquet_path=out_pq,
+        clock_tz="BRT",
+    )
+    _assert_locks(manifest)
+    assert manifest["status"] == "PASS"
+    assert manifest["output"]["bars_count"] == 1
+    ex = manifest["exclusions_and_quarantine"]
+    assert ex["excluded_opening_call_auction_rows"] == 1
+    assert ex["excluded_closing_call_auction_rows"] == 1
+    assert ex["excluded_session_reset_rows"] == 2
+    assert ex["excluded_pre_open_rows"] == 1
+    assert ex["excluded_post_close_rows"] == 1
+    assert ex["l1_quarantine"]["QUARANTINE_MICROSTRUCTURE_AMBIGUOUS"]["ambiguous_flag_rows"] == 1
+    assert ex["l1_quarantine"]["QUARANTINE_MICROSTRUCTURE_AMBIGUOUS"]["reasons"] == {"BOTH_BUY_AND_SELL": 1}
+
+    # Reset zerado dentro do pregão contínuo continua bloqueando em fail-closed
+    bad_reset = tmp_path / "bad_cont_reset.csv"
+    bad_reset.write_text(
+        "\n".join([
+            "<DATE>\t<TIME>\t<BID>\t<ASK>\t<LAST>\t<VOLUME>\t<FLAGS>",
+            "2026.12.23\t10:00:00.000\t0\t0\t0\t0.0\t0",
+        ]) + "\n",
+        encoding="utf-8",
+    )
+    rep_bad = m1_mod.build_win_m1_from_ticks_stream(bad_reset, clock_tz="BRT")
+    assert rep_bad["status"] == "FAIL"
+    assert "CORRUPT_FLAGS" in rep_bad["failure_reasons"]

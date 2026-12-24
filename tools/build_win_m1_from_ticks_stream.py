@@ -126,9 +126,11 @@ class _M1StreamBuilder:
         self.ignored_quote_only_rows = 0
         self.ignored_quote_only_crossed_bbo_rows = 0
         self.ignored_zero_volume_trade_rows = 0
+        self.excluded_opening_call_auction_rows = 0
         self.excluded_closing_call_auction_rows = 0
         self.excluded_pre_open_rows = 0
         self.excluded_post_close_rows = 0
+        self.excluded_session_reset_rows = 0
         self.session_phase_counts: Counter[str] = Counter()
 
         # Quarentenas L1 preservadas separadamente (não contaminam M1 OHLCV mas protegem L1/OFI)
@@ -171,9 +173,9 @@ class _M1StreamBuilder:
     ) -> None:
         self.total_ticks_scanned += 1
         phase, is_auction = tick_audit.classify_win_session_phase(hhmmss)
-        self.session_phase_counts[phase] += 1
 
         if self._prev_epoch_ms is not None and epoch_ms < self._prev_epoch_ms:
+            self.session_phase_counts[phase] += 1
             self.corrupt_rows += 1
             self.add_fatal(
                 "TIMESTAMP_REGRESSION",
@@ -187,11 +189,51 @@ class _M1StreamBuilder:
         try:
             flags_int = tick_audit._parse_strict_flags(flags_raw)
         except ValueError as exc:
+            self.session_phase_counts[phase] += 1
             self.corrupt_rows += 1
             self.add_fatal("CORRUPT_ROWS", f"Flags inválidas na linha {row_number}: {exc}", row_number=row_number)
             return
 
-        # Bits desconhecidos ou flags zeradas são corrupção/ambiguidade inválida -> fail-closed
+        # Borda 2: Reset zerado de book MT5 (0/0/0/0.0/0) estritamente em PRE_OPEN ou POST_CLOSE
+        is_zero_session_reset = (
+            phase in {tick_audit.SESSION_PHASE_PRE_OPEN, tick_audit.SESSION_PHASE_POST_CLOSE}
+            and flags_int == 0
+            and bid in (None, 0.0)
+            and ask in (None, 0.0)
+            and last in (None, 0.0)
+            and (bid == 0.0 or ask == 0.0 or last == 0.0)
+            and volume in (None, 0.0)
+        )
+        if is_zero_session_reset:
+            self.session_phase_counts[phase] += 1
+            self.excluded_session_reset_rows += 1
+            if phase == tick_audit.SESSION_PHASE_PRE_OPEN:
+                self.excluded_pre_open_rows += 1
+            else:
+                self.excluded_post_close_rows += 1
+            return
+
+        # Borda 1: Extensão do leilão de abertura B3 (09:00:00..09:05:00 BRT) com flag=6/1030 cruzado sem trade/vol
+        is_opening_call_ext = (
+            phase == tick_audit.SESSION_PHASE_CONTINUOUS
+            and tick_audit.WIN_REGULAR_OPEN_BRT <= hhmmss <= tick_audit.WIN_OPENING_CALL_EXTENSION_END_BRT
+            and (flags_int & ~tick_audit.KNOWN_ALLOWED_FLAGS_MASK) == 0
+            and (flags_int & tick_audit.KNOWN_CORE_FLAGS_MASK) == (tick_audit.TICK_FLAG_BID | tick_audit.TICK_FLAG_ASK)
+            and bid is not None
+            and ask is not None
+            and bid > 0.0
+            and ask > 0.0
+            and bid > ask
+            and last is None
+            and (volume is None or volume == 0.0)
+        )
+        if is_opening_call_ext:
+            phase = tick_audit.SESSION_PHASE_OPENING_CALL
+            is_auction = True
+
+        self.session_phase_counts[phase] += 1
+
+        # Bits desconhecidos ou flags zeradas (fora de reset PRE_OPEN/POST_CLOSE) -> fail-closed
         flag_class, q_reason = tick_audit.classify_tick_flags(flags_int)
         if q_reason in {"UNKNOWN_FLAG_BITS", "ZERO_CORE_FLAGS"}:
             self.corrupt_rows += 1
@@ -202,7 +244,12 @@ class _M1StreamBuilder:
 
         is_crossed = (bid is not None and ask is not None and bid > ask)
 
-        # Exclusão estrita de janelas fora do pregão contínuo (PRE_OPEN, CLOSING_CALL_AUCTION, POST_CLOSE)
+        # Exclusão estrita de janelas fora do pregão contínuo (PRE_OPEN, OPENING_CALL_AUCTION, CLOSING_CALL_AUCTION, POST_CLOSE)
+        if phase == tick_audit.SESSION_PHASE_OPENING_CALL:
+            self.excluded_opening_call_auction_rows += 1
+            if is_crossed:
+                self.l1_auction_crossed_bbo_rows += 1
+            return
         if phase == tick_audit.SESSION_PHASE_CLOSING_CALL:
             self.excluded_closing_call_auction_rows += 1
             if is_crossed:
@@ -466,9 +513,11 @@ def build_win_m1_from_ticks_stream(
             "ignored_quote_only_rows": builder.ignored_quote_only_rows,
             "ignored_quote_only_crossed_bbo_rows": builder.ignored_quote_only_crossed_bbo_rows,
             "ignored_zero_volume_trade_rows": builder.ignored_zero_volume_trade_rows,
+            "excluded_opening_call_auction_rows": builder.excluded_opening_call_auction_rows,
             "excluded_closing_call_auction_rows": builder.excluded_closing_call_auction_rows,
             "excluded_pre_open_rows": builder.excluded_pre_open_rows,
             "excluded_post_close_rows": builder.excluded_post_close_rows,
+            "excluded_session_reset_rows": builder.excluded_session_reset_rows,
             "session_phase_counts": dict(sorted(builder.session_phase_counts.items())),
             "l1_quarantine": {
                 tick_audit.QUARANTINE_CAT_CORRUPTION: {
@@ -485,7 +534,11 @@ def build_win_m1_from_ticks_stream(
                 tick_audit.QUARANTINE_CAT_MICROSTRUCTURE_AMBIGUOUS: {
                     "ambiguous_flag_rows": builder.l1_ambiguous_flag_rows,
                     "reasons": dict(sorted(builder.l1_ambiguous_reasons.items())),
-                    "auction_rows_excluded": builder.excluded_closing_call_auction_rows,
+                    "auction_rows_excluded": (
+                        builder.excluded_closing_call_auction_rows + builder.excluded_opening_call_auction_rows
+                    ),
+                    "opening_call_auction_rows_excluded": builder.excluded_opening_call_auction_rows,
+                    "closing_call_auction_rows_excluded": builder.excluded_closing_call_auction_rows,
                     "auction_crossed_bbo_rows": builder.l1_auction_crossed_bbo_rows,
                 },
             },
