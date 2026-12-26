@@ -2727,3 +2727,15 @@ Foram detectados e formalmente resolvidos **2 conflitos** entre `PLANO_ALPHA_PRU
   - `src/lib/prumo/governance.ts` e `src/lib/prumo/governance.test.ts`: adicionados `FRONTEND_CHECK_ADVISORY_ONLY = true as const` e `hasAuthoritativePythonGate()` (exigindo `decision_authority === "quantitative_gate_only"`, `orders_enabled === false` e `fail_closed === true`).
 - **Verificação:** `npm run typecheck` (`0` erros) e `npm run test:quant` (**`55 / 55 passed`**).
 - **Estado final:** **`AGUARDAR`** (`orders_enabled=false`, `entry_permitted=false`, `fail_closed=true`, `seed=42`, `WDO`/`SINACOR` bloqueados).
+
+
+---
+
+## Ciclo 102 — Fail-Closed Incondicional em `broker_costs.py` e Recibo SHA-256 Obrigatório em `live_override`
+- **Data/Horário:** 2026-12-26 14:38 BRT
+- **Branch:** `dev/quant-autonomo-v081` (HEAD `026138a`; `main`, arquivos constitucionais e UI intocados).
+- **Alterações cirúrgicas:**
+  - `engine/prumo_engine/broker_costs.py`: travado `fail_closed_enabled = True` incondicional em `resolve_broker_costs()` (ignora eventual `fail_closed_when_unconfirmed=false` no JSON) e exigido `audit_receipt_sha256` hexadecimal válido de 64 caracteres (`_is_valid_sha256_hex`) para aceitar `validated=True` em `live_override`.
+  - `engine/tests/test_broker_note_reconciliation.py`: adicionados `test_resolve_broker_costs_enforces_unconditional_fail_closed_and_receipt_sha256` e `test_catalog_unvalidated_contract_stays_blocked` (`WIN`/`rico` e `WDO`/`inter`).
+- **Verificação:** **`4 passed`** (`test_broker_note_reconciliation.py`) e **`31 passed in 6.15s`** na suíte de custos/governança.
+- **Estado final:** **`AGUARDAR`** (`orders_enabled=false`, `entry_permitted=false`, `fail_closed=true`, `seed=42`, `WDO`/`SINACOR` bloqueados).

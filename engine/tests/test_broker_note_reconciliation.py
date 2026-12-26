@@ -57,3 +57,82 @@ def test_reconcile_broker_note_flags_unrealistic_zero_b3_fees() -> None:
     assert res["eligible_for_manual_profile_update"] is False
     assert len(res["warnings"]) >= 1
     assert res["orders_enabled"] is False
+
+
+def test_resolve_broker_costs_enforces_unconditional_fail_closed_and_receipt_sha256(tmp_path: Path) -> None:
+    import json
+
+    # 1. Mesmo com fail_closed_when_unconfirmed=false adulterado no JSON, WDO unvalidated permanece bloqueado
+    cfg = tmp_path / "broker-cost-profiles.json"
+    cfg.write_text(
+        json.dumps({
+            "active_broker": "inter",
+            "fail_closed_when_unconfirmed": False,
+            "brokers": {
+                "inter": {
+                    "contracts": {
+                        "WDO": {
+                            "per_contract_fee": 1.15,
+                            "margin_per_contract": 150.0,
+                            "default_slippage_pts": 0.5,
+                            "validated": False,
+                        }
+                    }
+                }
+            },
+        }),
+        encoding="utf-8",
+    )
+    res_tampered = broker_costs.resolve_broker_costs(tmp_path, symbol="WDO", broker_id="inter")
+    assert res_tampered["validated"] is False
+    assert res_tampered["fail_closed"] is True
+    assert res_tampered["orders_enabled_allowed"] is False
+    assert res_tampered["reason"] == "broker_profile_unvalidated"
+
+    # 2. live_override sem audit_receipt_sha256 (ou com hash malformado) é recusado em fail-closed
+    res_no_receipt = broker_costs.resolve_broker_costs(
+        tmp_path,
+        symbol="WDO",
+        broker_id="inter",
+        live_override={"per_contract_fee": 1.15, "validated": True},
+    )
+    assert res_no_receipt["validated"] is False
+    assert res_no_receipt["fail_closed"] is True
+    assert res_no_receipt["orders_enabled_allowed"] is False
+    assert res_no_receipt["reason"] == "live_cost_unconfirmed"
+
+    res_bad_receipt = broker_costs.resolve_broker_costs(
+        tmp_path,
+        symbol="WDO",
+        broker_id="inter",
+        live_override={"per_contract_fee": 1.15, "validated": True, "audit_receipt_sha256": "not-a-sha256"},
+    )
+    assert res_bad_receipt["validated"] is False
+    assert res_bad_receipt["fail_closed"] is True
+    assert res_bad_receipt["orders_enabled_allowed"] is False
+
+    # 3. live_override com validated=True e SHA-256 64-hex válido passa na validação de custo
+    res_valid = broker_costs.resolve_broker_costs(
+        tmp_path,
+        symbol="WIN",
+        broker_id="inter",
+        live_override={"per_contract_fee": 0.30, "validated": True, "audit_receipt_sha256": "a" * 64},
+    )
+    assert res_valid["validated"] is True
+    assert res_valid["fail_closed"] is False
+    assert res_valid["reason"] == "ok"
+
+
+def test_catalog_unvalidated_contract_stays_blocked(tmp_path: Path) -> None:
+    catalog = tmp_path / "broker-cost-profiles.json"
+    catalog.write_text(
+        '{"fail_closed_when_unconfirmed": false, "brokers": {"rico": {"contracts": {"WIN": {"per_contract_fee": 0.6, "validated": false}}}}}',
+        encoding="utf-8",
+    )
+    resolved = broker_costs.resolve_broker_costs(tmp_path, symbol="WIN", broker_id="rico")
+    assert resolved["validated"] is False
+    assert resolved["fail_closed"] is True
+    assert resolved["orders_enabled_allowed"] is False
+    assert resolved["reason"] == "broker_profile_unvalidated"
+
+

@@ -11,6 +11,13 @@ def _is_valid_pos_num(val: Any) -> bool:
     return isinstance(val, (int, float)) and not isinstance(val, bool) and math.isfinite(float(val)) and float(val) >= 0.0
 
 
+def _is_valid_sha256_hex(val: Any) -> bool:
+    if not isinstance(val, str):
+        return False
+    s = val.strip().lower()
+    return len(s) == 64 and all(ch in "0123456789abcdef" for ch in s)
+
+
 def resolve_broker_costs(
     config_dir: Path,
     symbol: str = "WIN",
@@ -36,7 +43,8 @@ def resolve_broker_costs(
 
     data = json.loads(catalog_path.read_text(encoding="utf-8"))
     active_broker = str(broker_id or data.get("active_broker") or "").strip().lower()
-    fail_closed_enabled = bool(data.get("fail_closed_when_unconfirmed", True))
+    # Trava constitucional permanente (Manifesto v3.1): fail-closed nunca pode ser desligado via JSON
+    fail_closed_enabled = True
 
     fallback_sym = (data.get("fallback_conservative") or {}).get(sym) or {
         "per_contract_fee": 0.60,
@@ -49,8 +57,10 @@ def resolve_broker_costs(
         fee = float(live_override["per_contract_fee"])
         margin = float(live_override["margin_per_contract"]) if _is_valid_pos_num(live_override.get("margin_per_contract")) else float(fallback_sym["margin_per_contract"])
         slip = float(live_override["default_slippage_pts"]) if _is_valid_pos_num(live_override.get("default_slippage_pts")) else float(fallback_sym["default_slippage_pts"])
-        validated = bool(live_override.get("validated", False))
-        allowed = (not fail_closed_enabled) or validated
+        validated = bool(live_override.get("validated", False)) and _is_valid_sha256_hex(
+            live_override.get("audit_receipt_sha256")
+        )
+        allowed = validated and fail_closed_enabled
         return {
             "symbol": sym,
             "broker": active_broker or "live",
@@ -69,7 +79,7 @@ def resolve_broker_costs(
 
     if isinstance(contract_cfg, dict) and _is_valid_pos_num(contract_cfg.get("per_contract_fee")):
         validated = bool(contract_cfg.get("validated", False))
-        allowed = (not fail_closed_enabled) or validated
+        allowed = validated and fail_closed_enabled
         return {
             "symbol": sym,
             "broker": active_broker,
