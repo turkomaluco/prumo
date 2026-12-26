@@ -150,3 +150,38 @@ def test_step2_load_ohlcv_csv_timestamp_close_causal_fallback(
         assert bar["high"] == bar["close"]
         assert bar["low"] == bar["close"]
         assert bar["volatility_pct"] == 0.0
+
+
+def test_batch_research_rejects_sealed_holdout_override_fail_closed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _assert_frozen_runtime_guards()
+    monkeypatch.setenv("PRUMO_DATA_DIR", str(tmp_path / "prumo_db"))
+    from prumo_engine import batch_research as br
+    from prumo_engine.holdout_guard import HoldoutAccessError
+
+    bars = _make_win_bars(count=60)
+
+    # 1. Política de Holdout ausente -> bloqueia em fail-closed mesmo com allow_sealed_holdout_once=True
+    with pytest.raises((HoldoutAccessError, FileNotFoundError)):
+        br.run_research_cycle(
+            bars=bars,
+            symbol="WIN",
+            allow_sealed_holdout_once=True,
+            holdout_policy_path=tmp_path / "missing_holdout.yaml",
+        )
+
+    # 2. Datas dentro do Holdout selado expanded_m1_win (2026-11-24..2026-12-16) sem motivo auditado -> bloqueia
+    holdout_bars = [
+        {**b, "timestamp": f"2026-12-01T{9 + (i // 12):02d}:{(i % 12) * 5:02d}:00-03:00"}
+        for i, b in enumerate(bars)
+    ]
+    with pytest.raises(HoldoutAccessError):
+        br.run_research_cycle(
+            bars=holdout_bars,
+            symbol="WIN",
+            boundary_profile="expanded_m1_win",
+            allow_sealed_holdout_once=True,
+            holdout_audit_reason=None,
+        )
+

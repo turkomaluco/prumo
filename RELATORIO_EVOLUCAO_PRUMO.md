@@ -2739,3 +2739,13 @@ Foram detectados e formalmente resolvidos **2 conflitos** entre `PLANO_ALPHA_PRU
   - `engine/tests/test_broker_note_reconciliation.py`: adicionados `test_resolve_broker_costs_enforces_unconditional_fail_closed_and_receipt_sha256` e `test_catalog_unvalidated_contract_stays_blocked` (`WIN`/`rico` e `WDO`/`inter`).
 - **Verificação:** **`4 passed`** (`test_broker_note_reconciliation.py`) e **`31 passed in 6.15s`** na suíte de custos/governança.
 - **Estado final:** **`AGUARDAR`** (`orders_enabled=false`, `entry_permitted=false`, `fail_closed=true`, `seed=42`, `WDO`/`SINACOR` bloqueados).
+
+
+---
+
+## Ciclo 103 — Teste Fail-Closed para `allow_sealed_holdout_once` em `batch_research.run_research_cycle`
+- **Data/Horário:** 2026-12-26 14:49 BRT
+- **Branch:** `dev/quant-autonomo-v081` (HEAD `dfa2064`; `main`, arquivos constitucionais, código de produção e UI intocados).
+- **Alteração cirúrgica:** adicionado `test_batch_research_rejects_sealed_holdout_override_fail_closed` em `engine/tests/test_steps_2_3_batch_research.py` cobrindo bloqueio fail-closed com `allow_sealed_holdout_once=True` quando `holdout_policy_path` está ausente e quando as barras caem no Holdout selado `expanded_m1_win` (`2026-12-01`) sem `holdout_audit_reason`.
+- **Verificação:** **`5 passed`** (`engine/tests/test_steps_2_3_batch_research.py`).
+- **Estado final:** **`AGUARDAR`** (`orders_enabled=false`, `entry_permitted=false`, `fail_closed=true`, `seed=42`, `WDO`/`SINACOR` bloqueados).
