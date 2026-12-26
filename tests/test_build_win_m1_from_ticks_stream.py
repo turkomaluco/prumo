@@ -415,3 +415,98 @@ def test_d_opening_call_extension_and_session_resets_excluded_while_preserving_f
     rep_bad = m1_mod.build_win_m1_from_ticks_stream(bad_reset, clock_tz="BRT")
     assert rep_bad["status"] == "FAIL"
     assert "CORRUPT_FLAGS" in rep_bad["failure_reasons"]
+
+
+def test_e_patch_f4_f5_f7_parquet_reset_volume_fallback_and_immutable_manifest(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Regressão F4/F5/F7 no construtor M1: paridade Parquet/CSV para reset zerado em PRE_OPEN/POST_CLOSE,
+    fallback volume_real=0 -> volume e imutabilidade do --manifest-out com --record-run-ledger."""
+    data_dir = tmp_path / "prumo_data"
+    monkeypatch.setenv("PRUMO_DATA_DIR", str(data_dir))
+    pq_path = tmp_path / "ticks_f457.parquet"
+    pq.write_table(
+        pa.table({
+            "time_msc": pa.array([
+                _ms_brt_packed(6, 0, 1),    # PRE_OPEN reset zerado -> SESSION_RESET_EXCLUDED
+                _ms_brt_packed(10, 0, 10),  # volume_real=0 -> fallback volume=9
+                _ms_brt_packed(10, 0, 40),  # volume_real=4 -> usa 4
+                _ms_brt_packed(19, 30, 0),  # POST_CLOSE reset zerado -> SESSION_RESET_EXCLUDED
+            ], type=pa.int64()),
+            "bid": pa.array([0.0, 162700.0, 162705.0, 0.0], type=pa.float64()),
+            "ask": pa.array([0.0, 162705.0, 162710.0, 0.0], type=pa.float64()),
+            "last": pa.array([0.0, 162705.0, 162710.0, 0.0], type=pa.float64()),
+            "volume_real": pa.array([0.0, 0.0, 4.0, 0.0], type=pa.float64()),
+            "volume": pa.array([0.0, 9.0, 4.0, 0.0], type=pa.float64()),
+            "flags": pa.array([0, 1080, 1112, 0], type=pa.uint32()),
+        }),
+        pq_path,
+        compression="zstd",
+    )
+
+    audit_path = tmp_path / "audit_f457.json"
+    audit_rep = tick_audit.audit_win_ticks_stream(
+        pq_path,
+        report_path=audit_path,
+        clock_tz="BRT",
+        epoch_mode=tick_audit.EPOCH_MODE_MT5_BROKER_BRT,
+    )
+    assert audit_rep["status"] == "PASS"
+
+    m1_pq = tmp_path / "m1_f457.parquet"
+    m1_man = tmp_path / "m1_f457_manifest.json"
+    sidecar = tmp_path / "m1_f457_manifest.ledger_entry.json"
+    jsonl_path = data_dir / "research_run_ledger.jsonl"
+
+    env = dict(os.environ)
+    env.update({
+        "PRUMO_DATA_DIR": str(data_dir),
+        "PRUMO_SEED": "42",
+        "PYTHONHASHSEED": "42",
+        "PRUMO_FAIL_CLOSED": "true",
+        "PRUMO_ORDERS_ENABLED": "false",
+        "PYTHONDONTWRITEBYTECODE": "1",
+    })
+    proc = subprocess.run(
+        [
+            sys.executable,
+            str(TOOLS_DIR / "build_win_m1_from_ticks_stream.py"),
+            str(pq_path),
+            "--output-parquet",
+            str(m1_pq),
+            "--manifest-out",
+            str(m1_man),
+            "--clock-tz",
+            "BRT",
+            "--epoch-mode",
+            tick_audit.EPOCH_MODE_MT5_BROKER_BRT,
+            "--tick-audit-report",
+            str(audit_path),
+            "--record-run-ledger",
+            "--run-ledger-jsonl",
+            str(jsonl_path),
+        ],
+        capture_output=True,
+        text=True,
+        env=env,
+        check=False,
+    )
+    assert proc.returncode == 0, proc.stderr
+    stdout_obj = json.loads(proc.stdout)
+    disk_obj = json.loads(m1_man.read_text(encoding="utf-8"))
+    sidecar_obj = json.loads(sidecar.read_text(encoding="utf-8"))
+
+    # F4 & F5 verificados nas barras e no manifesto
+    bars = pq.read_table(m1_pq).to_pydict()
+    assert bars["volume"] == [13.0]
+    assert disk_obj["exclusions_and_quarantine"]["excluded_session_reset_rows"] == 2
+
+    # F7: arquivo --manifest-out imutável (sem run_ledger_entry), sidecar gravado e compatível com validate_win_m1_manifest
+    assert "run_ledger_entry" in stdout_obj
+    assert "run_ledger_entry" not in disk_obj
+    assert sidecar_obj["m1_manifest_sha256"] == disk_obj["manifest_sha256"]
+    assert sidecar_obj["execution_status"] == "EXECUTED"
+    val = research_ledger.validate_win_m1_manifest(m1_manifest_path=m1_man)
+    assert val["manifest_intact"] is True
+    assert val["m1_passed"] is True
+

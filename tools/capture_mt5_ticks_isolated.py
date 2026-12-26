@@ -71,17 +71,67 @@ TICK_CAPTURE_SCHEMA = pa.schema([
 EPOCH_MODE_MT5_BROKER_BRT = "MT5_BROKER_BRT_PACKED_AS_UTC"
 EPOCH_MODE_TRUE_UTC = "TRUE_UTC_EPOCH"
 
+TICK_FLAG_BID = 0x02
+TICK_FLAG_ASK = 0x04
+TICK_FLAG_MT5_EXT_1024 = 0x0400
+KNOWN_CORE_FLAGS_MASK = 0x7E
+KNOWN_ALLOWED_FLAGS_MASK = KNOWN_CORE_FLAGS_MASK | TICK_FLAG_MT5_EXT_1024
 
-def classify_session_phase_brt(hhmmss: str) -> tuple[str, bool]:
-    """Rotula fase do pregão B3 WIN (`PRE_OPEN`, `CONTINUOUS`, `CLOSING_CALL_AUCTION`, `POST_CLOSE`)."""
+SESSION_PHASE_OPENING_CALL = "OPENING_CALL_AUCTION"
+SESSION_PHASE_SESSION_RESET = "SESSION_RESET_EXCLUDED"
+
+
+def classify_session_phase_brt(
+    hhmmss: str,
+    *,
+    bid: float | None = None,
+    ask: float | None = None,
+    last: float | None = None,
+    volume: float | None = None,
+    flags: int | None = None,
+    raw_zero_reset_prices: bool = False,
+) -> tuple[str, bool]:
+    """Rotula fase do pregão B3 WIN (`PRE_OPEN`, `OPENING_CALL_AUCTION`, `CONTINUOUS`, `CLOSING_CALL_AUCTION`, `POST_CLOSE`, `SESSION_RESET_EXCLUDED`)."""
     t = str(hhmmss or "")[:8]
     if t < "09:00:00":
-        return ("PRE_OPEN", t >= "08:55:00")
-    if t < "18:25:00":
-        return ("CONTINUOUS", False)
-    if t <= "18:32:00":
-        return ("CLOSING_CALL_AUCTION", True)
-    return ("POST_CLOSE", False)
+        phase, is_auction = ("PRE_OPEN", t >= "08:55:00")
+    elif t < "18:25:00":
+        phase, is_auction = ("CONTINUOUS", False)
+    elif t <= "18:32:00":
+        phase, is_auction = ("CLOSING_CALL_AUCTION", True)
+    else:
+        phase, is_auction = ("POST_CLOSE", False)
+
+    # Borda F8: reset zerado MT5 (0/0/0/0.0/0) estritamente em PRE_OPEN ou POST_CLOSE
+    if (
+        phase in {"PRE_OPEN", "POST_CLOSE"}
+        and flags == 0
+        and bid in (None, 0.0)
+        and ask in (None, 0.0)
+        and last in (None, 0.0)
+        and (raw_zero_reset_prices or bid == 0.0 or ask == 0.0 or last == 0.0)
+        and volume in (None, 0.0)
+    ):
+        return (SESSION_PHASE_SESSION_RESET, False)
+
+    # Borda F8: extensão de leilão de abertura B3 (09:00:00..09:05:00 BRT) com flag=6/1030 cruzado sem trade/vol
+    if (
+        phase == "CONTINUOUS"
+        and "09:00:00" <= t <= "09:05:00"
+        and flags is not None
+        and (flags & ~KNOWN_ALLOWED_FLAGS_MASK) == 0
+        and (flags & KNOWN_CORE_FLAGS_MASK) == (TICK_FLAG_BID | TICK_FLAG_ASK)
+        and bid is not None
+        and ask is not None
+        and bid > 0.0
+        and ask > 0.0
+        and bid > ask
+        and last is None
+        and (volume is None or volume == 0.0)
+    ):
+        return (SESSION_PHASE_OPENING_CALL, True)
+
+    return (phase, is_auction)
 
 
 def validate_capture_clock_config(*, clock_tz: str, epoch_mode: str) -> tuple[str, str]:
@@ -294,24 +344,46 @@ def _normalize_tick_record(
     ts_utc = dt_utc.strftime("%Y-%m-%dT%H:%M:%S.") + f"{dt_utc.microsecond // 1000:03d}+00:00"
     ts_brt = dt_brt.strftime("%Y-%m-%dT%H:%M:%S.") + f"{dt_brt.microsecond // 1000:03d}-03:00"
     day_brt = dt_brt.strftime("%Y-%m-%d")
-    session_phase, is_auction = classify_session_phase_brt(dt_brt.strftime("%H:%M:%S"))
 
-    def _opt_pos_float(val: Any) -> float | None:
+    def _opt_raw_float(val: Any) -> float | None:
         if val is None:
             return None
         f = float(val)
-        if not math.isfinite(f) or f <= 0.0:
+        if not math.isfinite(f):
             return None
         return f
 
-    bid = _opt_pos_float(raw.get("bid"))
-    ask = _opt_pos_float(raw.get("ask"))
-    last = _opt_pos_float(raw.get("last"))
+    def _opt_pos_float(val: float | None) -> float | None:
+        if val is None or val <= 0.0:
+            return None
+        return val
+
+    raw_bid = _opt_raw_float(raw.get("bid"))
+    raw_ask = _opt_raw_float(raw.get("ask"))
+    raw_last = _opt_raw_float(raw.get("last"))
+    raw_zero_reset_prices = (
+        raw_bid in (None, 0.0)
+        and raw_ask in (None, 0.0)
+        and raw_last in (None, 0.0)
+        and (raw_bid == 0.0 or raw_ask == 0.0 or raw_last == 0.0)
+    )
+    bid = _opt_pos_float(raw_bid)
+    ask = _opt_pos_float(raw_ask)
+    last = _opt_pos_float(raw_last)
     vol_raw = raw.get("volume", raw.get("volume_real", 0.0))
     volume = float(vol_raw) if vol_raw is not None else 0.0
     if not math.isfinite(volume) or volume < 0.0:
         raise ValueError(f"Volume inválido em tick seq={raw_row_seq}: {vol_raw!r}")
     flags = int(raw.get("flags", 0))
+    session_phase, is_auction = classify_session_phase_brt(
+        dt_brt.strftime("%H:%M:%S"),
+        bid=bid,
+        ask=ask,
+        last=last,
+        volume=volume,
+        flags=flags,
+        raw_zero_reset_prices=raw_zero_reset_prices,
+    )
 
     has_bbo = bid is not None and ask is not None
     spread_pts = round(ask - bid, 6) if has_bbo else None
@@ -567,29 +639,43 @@ def _lazy_import_mt5() -> Any:
     return mt5
 
 
+def _mt5_query_timestamp(dt_brt: datetime, *, epoch_mode: str) -> datetime:
+    """Converte instante BRT para o relógio esperado por `mt5.copy_ticks_range` sem deslocamento +3h indevido."""
+    if epoch_mode == EPOCH_MODE_MT5_BROKER_BRT:
+        # Rico-PRD empacota BRT dentro de UTC (idêntico a export_mt5_ticks_dom.py): NÃO aplicar astimezone(UTC)
+        return dt_brt.replace(tzinfo=timezone.utc)
+    if epoch_mode == EPOCH_MODE_TRUE_UTC:
+        return dt_brt.astimezone(timezone.utc)
+    raise TickCaptureGovernanceError(f"epoch_mode inválido em _mt5_query_timestamp: {epoch_mode!r}")
+
+
 def _fetch_mt5_ticks_readonly_stream(
     symbol: str,
     session_date_brt: date,
     *,
     chunk_minutes: int = 30,
+    epoch_mode: str = EPOCH_MODE_MT5_BROKER_BRT,
 ) -> Iterable[dict[str, Any]]:
     """Lê ticks L1 do MT5 em sub-janelas curtas (somente-leitura via copy_ticks_range; ZERO envio de ordens)."""
+    if epoch_mode not in {EPOCH_MODE_MT5_BROKER_BRT, EPOCH_MODE_TRUE_UTC}:
+        raise TickCaptureGovernanceError(f"epoch_mode inválido para consulta MT5: {epoch_mode!r}")
     mt5 = _lazy_import_mt5()
     if not mt5.initialize():
         raise TickCaptureGovernanceError(f"Falha ao inicializar MetaTrader5 em modo somente-leitura: {mt5.last_error()}")
     try:
         if not mt5.symbol_select(symbol, True):
             raise TickCaptureGovernanceError(f"Símbolo indisponível no terminal MT5: {symbol}")
-        start_brt = datetime(session_date_brt.year, session_date_brt.month, session_date_brt.day, 9, 0, 0, tzinfo=BRT)
-        end_brt = datetime(session_date_brt.year, session_date_brt.month, session_date_brt.day, 18, 30, 0, tzinfo=BRT)
+        # Janela oficial B3 WIN cobrindo pré-abertura (08:55) até fim do Closing Call (18:32 BRT)
+        start_brt = datetime(session_date_brt.year, session_date_brt.month, session_date_brt.day, 8, 55, 0, tzinfo=BRT)
+        end_brt = datetime(session_date_brt.year, session_date_brt.month, session_date_brt.day, 18, 32, 0, tzinfo=BRT)
         cursor = start_brt
         step = timedelta(minutes=max(5, int(chunk_minutes)))
         while cursor < end_brt:
             nxt = min(cursor + step, end_brt)
             raw_ticks = mt5.copy_ticks_range(
                 symbol,
-                cursor.astimezone(timezone.utc),
-                nxt.astimezone(timezone.utc),
+                _mt5_query_timestamp(cursor, epoch_mode=epoch_mode),
+                _mt5_query_timestamp(nxt, epoch_mode=epoch_mode),
                 mt5.COPY_TICKS_ALL,
             )
             if raw_ticks is not None and len(raw_ticks) > 0:
@@ -615,12 +701,15 @@ def run_capture_cli(
     dry_run: bool = True,
     batch_size: int = DEFAULT_BATCH_SIZE,
     require_bbo: bool = True,
+    clock_tz: str = "BRT",
+    epoch_mode: str = EPOCH_MODE_MT5_BROKER_BRT,
     reference_today_brt: date | None = None,
     policy_path: Path | None = None,
 ) -> dict[str, Any]:
     """Executa validação + modo --dry-run (sem conectar ao MT5) ou captura real somente-leitura."""
     safety.assert_runtime_safety_locks()
     hardware_budget.enforce_memory_budget(context="capture_mt5_ticks_cli:start")
+    eff_clock_tz, eff_epoch_mode = validate_capture_clock_config(clock_tz=clock_tz, epoch_mode=epoch_mode)
     eff_batch = clamp_batch_size(batch_size)
     date_check = validate_capture_session_date(
         session_date,
@@ -637,6 +726,9 @@ def run_capture_cli(
             "symbol": sym_clean,
             "session_date_brt": date_check["session_date_brt"],
             "reference_today_brt": date_check["reference_today_brt"],
+            "clock_tz": eff_clock_tz,
+            "epoch_mode": eff_epoch_mode,
+            "session_window_brt": ["08:55:00", "18:32:00"],
             "output_dir": str(output_dir),
             "target_partition": f"{sym_clean}/date={date_check['session_date_brt']}/data.parquet",
             "batch_size": eff_batch,
@@ -654,7 +746,7 @@ def run_capture_cli(
         }
 
     target_d = _parse_iso_date(date_check["session_date_brt"])
-    ticks_stream = _fetch_mt5_ticks_readonly_stream(sym_clean, target_d)
+    ticks_stream = _fetch_mt5_ticks_readonly_stream(sym_clean, target_d, epoch_mode=eff_epoch_mode)
     return write_ticks_partitioned_atomic(
         ticks_stream,
         output_dir=output_dir,
@@ -662,8 +754,8 @@ def run_capture_cli(
         session_date=target_d,
         batch_size=eff_batch,
         require_bbo=require_bbo,
-        clock_tz="BRT",
-        epoch_mode=EPOCH_MODE_MT5_BROKER_BRT,
+        clock_tz=eff_clock_tz,
+        epoch_mode=eff_epoch_mode,
         reference_today_brt=reference_today_brt,
         policy_path=policy_path,
     )
@@ -686,6 +778,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="Diretório isolado de saída Parquet ZSTD",
     )
     parser.add_argument("--batch-size", type=int, default=DEFAULT_BATCH_SIZE, help="Tamanho de lote (<= 50000)")
+    parser.add_argument("--clock-tz", type=str, default="BRT", help="Origem explícita do relógio (BRT ou UTC)")
+    parser.add_argument(
+        "--epoch-mode",
+        type=str,
+        default=EPOCH_MODE_MT5_BROKER_BRT,
+        help="Modo explícito de epoch (MT5_BROKER_BRT_PACKED_AS_UTC ou TRUE_UTC_EPOCH)",
+    )
     parser.add_argument("--dry-run", action="store_true", help="Valida governança/holdout/budget sem conectar ao MT5")
     parser.add_argument(
         "--allow-no-bbo",
@@ -701,6 +800,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         dry_run=bool(args.dry_run),
         batch_size=args.batch_size,
         require_bbo=not bool(args.allow_no_bbo),
+        clock_tz=args.clock_tz,
+        epoch_mode=args.epoch_mode,
     )
     print(json.dumps(res, indent=2, ensure_ascii=False))
     return 0

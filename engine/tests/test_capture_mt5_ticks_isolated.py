@@ -399,3 +399,132 @@ def test_06_rico_prd_brt_packed_clock_no_double_offset_and_auction_phase_labelin
     with pytest.raises(cap.TickCaptureGovernanceError, match="Conflito de relógio"):
         cap.validate_capture_clock_config(clock_tz="BRT", epoch_mode=cap.EPOCH_MODE_TRUE_UTC)
 
+
+def test_07_patch_f1_f8_rico_query_no_plus3h_shift_opening_call_reset_and_dry_run_clock(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Regressão F1 & F8:
+    - F1: copy_ticks_range sob MT5_BROKER_BRT_PACKED_AS_UTC consulta 08:55..18:32 sem deslocamento +3h;
+    - F8: OPENING_CALL_AUCTION e SESSION_RESET_EXCLUDED rotulados no Parquet, e --dry-run valida --clock-tz/--epoch-mode."""
+    # F1: mock somente-leitura do SDK MT5 para verificar janelas exatas enviadas a copy_ticks_range
+    captured_windows: list[tuple[datetime, datetime]] = []
+
+    class _FakeMt5:
+        COPY_TICKS_ALL = 7
+
+        def initialize(self) -> bool:
+            return True
+
+        def symbol_select(self, _sym: str, _enable: bool) -> bool:
+            return True
+
+        def copy_ticks_range(self, _sym: str, t_from: datetime, t_to: datetime, _flags: int) -> list[Any]:
+            captured_windows.append((t_from, t_to))
+            return []
+
+        def shutdown(self) -> None:
+            return None
+
+    monkeypatch.setattr(cap, "_lazy_import_mt5", lambda: _FakeMt5())
+    list(cap._fetch_mt5_ticks_readonly_stream("WING27", date(2026, 12, 21), chunk_minutes=60, epoch_mode=cap.EPOCH_MODE_MT5_BROKER_BRT))
+    assert captured_windows[0][0] == datetime(2026, 12, 21, 8, 55, 0, tzinfo=timezone.utc)
+    assert captured_windows[-1][1] == datetime(2026, 12, 21, 18, 32, 0, tzinfo=timezone.utc)
+
+    # Sob TRUE_UTC_EPOCH, aplica conversão UTC real (+3h: 11:55..21:32 UTC)
+    captured_windows.clear()
+    list(cap._fetch_mt5_ticks_readonly_stream("WING27", date(2026, 12, 21), chunk_minutes=60, epoch_mode=cap.EPOCH_MODE_TRUE_UTC))
+    assert captured_windows[0][0] == datetime(2026, 12, 21, 11, 55, 0, tzinfo=timezone.utc)
+    assert captured_windows[-1][1] == datetime(2026, 12, 21, 21, 32, 0, tzinfo=timezone.utc)
+
+    # F8: rotulagem OPENING_CALL_AUCTION (09:01 flag=6 cruzado sem trade) e SESSION_RESET_EXCLUDED (PRE_OPEN/POST_CLOSE 0/0/0/0/0)
+    def _ms_brt(h: int, m: int, s: int) -> int:
+        return int(datetime(2026, 12, 21, h, m, s, tzinfo=timezone.utc).timestamp() * 1000)
+
+    ticks = [
+        {"time_msc": _ms_brt(6, 0, 1), "bid": 0.0, "ask": 0.0, "last": 0.0, "volume": 0.0, "flags": 0},
+        {"time_msc": _ms_brt(9, 1, 14), "bid": 184970.0, "ask": 151340.0, "last": 0.0, "volume": 0.0, "flags": 6},
+        {"time_msc": _ms_brt(10, 0, 0), "bid": 168000.0, "ask": 168005.0, "last": 168005.0, "volume": 5.0, "flags": 1080},
+        {"time_msc": _ms_brt(18, 31, 0), "bid": 180220.0, "ask": 147455.0, "last": 168010.0, "volume": 10.0, "flags": 1080},
+        {"time_msc": _ms_brt(19, 30, 0), "bid": 0.0, "ask": 0.0, "last": 0.0, "volume": 0.0, "flags": 0},
+    ]
+    out_dir = tmp_path / "capture_f8"
+    cap.write_ticks_partitioned_atomic(
+        ticks,
+        output_dir=out_dir,
+        symbol="WING27",
+        session_date="2026-12-21",
+        batch_size=100,
+        require_bbo=True,
+        clock_tz="BRT",
+        epoch_mode=cap.EPOCH_MODE_MT5_BROKER_BRT,
+        reference_today_brt=date(2026, 12, 21),
+    )
+    tbl = pq.read_table(out_dir / "WING27" / "date=2026-12-21" / "data.parquet")
+    assert tbl.column("session_phase").to_pylist() == [
+        "SESSION_RESET_EXCLUDED",
+        "OPENING_CALL_AUCTION",
+        "CONTINUOUS",
+        "CLOSING_CALL_AUCTION",
+        "SESSION_RESET_EXCLUDED",
+    ]
+    assert tbl.column("is_auction").to_pylist() == [False, True, False, True, False]
+
+    # F8: --dry-run valida --clock-tz / --epoch-mode em fail-closed (API e CLI)
+    dry_ok = cap.run_capture_cli(
+        symbol="WING27",
+        session_date="2026-12-21",
+        output_dir=tmp_path / "dry_ok",
+        dry_run=True,
+        clock_tz="BRT",
+        epoch_mode=cap.EPOCH_MODE_MT5_BROKER_BRT,
+        reference_today_brt=date(2026, 12, 21),
+    )
+    assert dry_ok["clock_tz"] == "BRT"
+    assert dry_ok["epoch_mode"] == cap.EPOCH_MODE_MT5_BROKER_BRT
+    assert dry_ok["session_window_brt"] == ["08:55:00", "18:32:00"]
+
+    with pytest.raises(cap.TickCaptureGovernanceError, match="Conflito de relógio"):
+        cap.run_capture_cli(
+            symbol="WING27",
+            session_date="2026-12-21",
+            output_dir=tmp_path / "dry_bad",
+            dry_run=True,
+            clock_tz="UTC",
+            epoch_mode=cap.EPOCH_MODE_MT5_BROKER_BRT,
+            reference_today_brt=date(2026, 12, 21),
+        )
+
+    cli_day = _next_safe_b3_session_date()
+    env = dict(os.environ)
+    env.update({
+        "PRUMO_SEED": "42",
+        "PYTHONHASHSEED": "42",
+        "PRUMO_FAIL_CLOSED": "true",
+        "PRUMO_ORDERS_ENABLED": "false",
+        "PYTHONDONTWRITEBYTECODE": "1",
+    })
+    proc_bad_clk = subprocess.run(
+        [
+            sys.executable,
+            str(TOOLS_DIR / "capture_mt5_ticks_isolated.py"),
+            "--symbol",
+            "WING27",
+            "--session-date",
+            cli_day.isoformat(),
+            "--output-dir",
+            str(tmp_path / "dry_cli_bad"),
+            "--clock-tz",
+            "UTC",
+            "--epoch-mode",
+            cap.EPOCH_MODE_MT5_BROKER_BRT,
+            "--dry-run",
+        ],
+        capture_output=True,
+        text=True,
+        env=env,
+        check=False,
+    )
+    assert proc_bad_clk.returncode != 0
+    assert "Conflito de relógio" in proc_bad_clk.stderr
+
+

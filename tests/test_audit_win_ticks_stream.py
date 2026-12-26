@@ -684,3 +684,159 @@ def test_d_opening_call_extension_and_pre_post_zero_resets_isolated_without_loos
     assert "TIMESTAMP_REGRESSION" in rep_reg["failure_reasons"]
 
 
+def test_e_patch_f2_f3_f4_f5_f6_f7_fail_closed_and_immutability(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Regressão F2–F7: bloqueio --max-quarantined-rows>0, bloqueio --symbol WDO imediato,
+    paridade Parquet/CSV para SESSION_RESET_EXCLUDED e volume_real/volume, isolamento de
+    capture_manifest.json irmão em CSV e imutabilidade do JSON em --report-out com --record-run-ledger."""
+    from datetime import datetime, timezone
+
+    env = dict(os.environ)
+    env.update({
+        "PRUMO_DATA_DIR": str(tmp_path / "prumo_data"),
+        "PRUMO_SEED": "42",
+        "PYTHONHASHSEED": "42",
+        "PRUMO_FAIL_CLOSED": "true",
+        "PRUMO_ORDERS_ENABLED": "false",
+        "PYTHONDONTWRITEBYTECODE": "1",
+    })
+    monkeypatch.setenv("PRUMO_DATA_DIR", str(tmp_path / "prumo_data"))
+
+    csv_ok = _write_sample_win_csv(
+        tmp_path / "win_f2367.csv",
+        [
+            "2026.12.23\t10:00:00.100\t168000\t168005\t\t\t6",
+            "2026.12.23\t10:00:00.200\t\t\t168005\t5.0\t56",
+        ],
+    )
+
+    # F2: max_quarantined_rows > 0 proibido em API e CLI (impede bypass de flag=120)
+    with pytest.raises(ValueError, match="max_quarantined_rows"):
+        audit_mod.audit_win_ticks_stream(csv_ok, max_quarantined_rows=10)
+
+    rep_f2_out = tmp_path / "should_not_write_f2.json"
+    proc_f2 = subprocess.run(
+        [
+            sys.executable,
+            str(TOOLS_DIR / "audit_win_ticks_stream.py"),
+            str(csv_ok),
+            "--max-quarantined-rows",
+            "5",
+            "--report-out",
+            str(rep_f2_out),
+        ],
+        capture_output=True,
+        text=True,
+        env=env,
+        check=False,
+    )
+    assert proc_f2.returncode == 1
+    assert "MAX_QUARANTINED_ROWS_NONZERO_FORBIDDEN_FAIL_CLOSED" in json.loads(proc_f2.stdout)["failure_reasons"]
+    assert not rep_f2_out.exists()
+
+    # F3: --symbol WDO rejeitado imediatamente antes de auditar ou gravar relatório
+    with pytest.raises(ValueError, match="WDO"):
+        audit_mod.audit_win_ticks_stream(csv_ok, symbol="WDO")
+
+    rep_wdo_out = tmp_path / "should_not_write_wdo.json"
+    proc_wdo = subprocess.run(
+        [
+            sys.executable,
+            str(TOOLS_DIR / "audit_win_ticks_stream.py"),
+            str(csv_ok),
+            "--symbol",
+            "WDO",
+            "--report-out",
+            str(rep_wdo_out),
+        ],
+        capture_output=True,
+        text=True,
+        env=env,
+        check=False,
+    )
+    assert proc_wdo.returncode == 1
+    wdo_json = json.loads(proc_wdo.stdout)
+    assert wdo_json["status"] == "FAIL"
+    assert "WDO_CONTRACT_BLOCKED_FAIL_CLOSED" in wdo_json["failure_reasons"]
+    assert wdo_json["orders_enabled"] is False
+    assert wdo_json["operational_decision"] == "AGUARDAR"
+    assert not rep_wdo_out.exists()
+
+    # F4 & F5: Parquet com reset zerado em PRE_OPEN/POST_CLOSE e fallback volume_real=0 -> volume
+    def _ms(h: int, m: int, s: int) -> int:
+        return int(datetime(2026, 12, 23, h, m, s, tzinfo=timezone.utc).timestamp() * 1000)
+
+    pq_path = tmp_path / "win_f45.parquet"
+    pq.write_table(
+        pa.table({
+            "time_msc": pa.array([_ms(6, 0, 1), _ms(10, 0, 1), _ms(10, 0, 2), _ms(19, 30, 0)], type=pa.int64()),
+            "bid": pa.array([0.0, 168000.0, 168000.0, 0.0], type=pa.float64()),
+            "ask": pa.array([0.0, 168005.0, 168005.0, 0.0], type=pa.float64()),
+            "last": pa.array([0.0, 168005.0, 168000.0, 0.0], type=pa.float64()),
+            "volume_real": pa.array([0.0, 0.0, 4.0, 0.0], type=pa.float64()),
+            "volume": pa.array([0.0, 7.0, 4.0, 0.0], type=pa.float64()),
+            "flags": pa.array([0, 1080, 1112, 0], type=pa.uint32()),
+        }),
+        pq_path,
+        compression="zstd",
+    )
+    rep_pq = audit_mod.audit_win_ticks_stream(
+        pq_path,
+        clock_tz="BRT",
+        epoch_mode=audit_mod.EPOCH_MODE_MT5_BROKER_BRT,
+    )
+    assert rep_pq["status"] == "PASS"
+    assert rep_pq["metrics"]["session_reset_excluded_rows"] == 2
+    assert rep_pq["metrics"]["corrupt_rows"] == 0
+    assert rep_pq["metrics"]["continuous_directional_flow"]["buy_volume"] == 7.0
+    assert rep_pq["metrics"]["continuous_directional_flow"]["sell_volume"] == 4.0
+
+    # F6: capture_manifest.json irmão com MT5_BROKER_BRT_PACKED_AS_UTC não gera conflito espúrio em CSV <DATE>+<TIME>
+    sib_manifest = tmp_path / "capture_manifest.json"
+    sib_manifest.write_text(
+        json.dumps({"clock_tz": "BRT", "epoch_mode": audit_mod.EPOCH_MODE_MT5_BROKER_BRT}),
+        encoding="utf-8",
+    )
+    rep_sib = audit_mod.audit_win_ticks_stream(csv_ok, clock_tz="BRT")
+    assert rep_sib["status"] == "PASS"
+    # Já se o usuário passar --clock-manifest explicitamente conflitante, falha fechado
+    rep_exp_conflict = audit_mod.audit_win_ticks_stream(csv_ok, clock_tz="BRT", clock_manifest_path=sib_manifest)
+    assert rep_exp_conflict["status"] == "FAIL"
+    assert "CLOCK_METADATA_CONFLICT" in rep_exp_conflict["failure_reasons"]
+    sib_manifest.unlink()
+
+    # F7: --record-run-ledger + --report-out preserva JSON auditado imutável e grava ledger_entry em arquivo lateral
+    rep_f7_out = tmp_path / "audit_immutable_f7.json"
+    sidecar_f7 = tmp_path / "audit_immutable_f7.ledger_entry.json"
+    jsonl_f7 = tmp_path / "prumo_data" / "research_run_ledger.jsonl"
+    proc_f7 = subprocess.run(
+        [
+            sys.executable,
+            str(TOOLS_DIR / "audit_win_ticks_stream.py"),
+            str(csv_ok),
+            "--report-out",
+            str(rep_f7_out),
+            "--record-run-ledger",
+            "--run-ledger-jsonl",
+            str(jsonl_f7),
+        ],
+        capture_output=True,
+        text=True,
+        env=env,
+        check=False,
+    )
+    assert proc_f7.returncode == 0, proc_f7.stderr
+    stdout_f7 = json.loads(proc_f7.stdout)
+    disk_f7 = json.loads(rep_f7_out.read_text(encoding="utf-8"))
+    sidecar_data = json.loads(sidecar_f7.read_text(encoding="utf-8"))
+    assert "run_ledger_entry" in stdout_f7
+    assert "run_ledger_entry" not in disk_f7
+    assert sidecar_data["manifest_sha256"] == disk_f7["manifest_sha256"]
+    assert sidecar_data["execution_status"] == "EXECUTED"
+    val_disk = audit_mod.research_ledger.validate_win_tick_audit_manifest(audit_report_path=rep_f7_out)
+    assert val_disk["manifest_intact"] is True
+    assert val_disk["audit_passed"] is True
+
+
+

@@ -2688,3 +2688,16 @@ Foram detectados e formalmente resolvidos **2 conflitos** entre `PLANO_ALPHA_PRU
 - **Resultado (`1.686` barras M1 / `205` trades em `3` pregões, pico RSS `62,79 MB`):** PnL Bruto `-R$ 261,00` (`-1.305 pts`, Sharpe/trade `-0,0516`, MaxDD `R$ 387,00`), PnL Líq. 1x `-R$ 794,00` (Sharpe/trade `-0,1569`, MaxDD `R$ 870,60`, `IC 95% = [-7,40, -0,06]`), Estresse `+25%` `-R$ 927,25` (MaxDD `R$ 991,50`).
 - **Gates v3.1 (sem afrouxamento):** `Auditoria Ticks (flag=120) = BLOCKED`, `DSR (N_global=90) = 0,0000 (FAIL)`, `MinTRL = indefinido/∞ (FAIL / INSUFFICIENT_SAMPLE)`, `CPCV (10 folds, purge=5, embargo=3) = 0,00 / BLOCKED (INSUFFICIENT_SAMPLE — 3 pregões)`, `PBO (CSCV 16 splits) = BLOCKED (INSUFFICIENT_SAMPLE)`.
 - **Estado final:** **`AGUARDAR`** (`orders_enabled=false`, `entry_permitted=false`, `fail_closed=true`, `seed=42`, `WDO`/`SINACOR` bloqueados).
+
+
+---
+
+## Ciclo 99 — Patch Cirúrgico `F1–F8` (Auditoria de Engenharia Senior) e Limpeza de Diagnósticos em `artifacts/diagnostics/`
+- **Data/Horário:** 2026-12-25 12:22 BRT
+- **Branch:** `dev/quant-autonomo-v081` (HEAD `ac04171`; `main`, arquivos constitucionais, `engine/prumo_engine/research_ledger.py` e UI 100% intocados; `orders_enabled=false`, `entry_permitted=false`, `fail_closed=true`, `AGUARDAR`, `seed=42`, `WDO`/`SINACOR` bloqueados).
+- **Correções cirúrgicas aplicadas (`F1–F8`):**
+  - `tools/capture_mt5_ticks_isolated.py` (`F1`, `F8`): alinhado `_fetch_mt5_ticks_readonly_stream` ao `epoch_mode=MT5_BROKER_BRT_PACKED_AS_UTC` via `_mt5_query_timestamp` (sem `+3h` de `astimezone(timezone.utc)`) e janela `08:55–18:32` BRT; adicionadas rotulagens `OPENING_CALL_AUCTION` e `SESSION_RESET_EXCLUDED` e validação de `--clock-tz`/`--epoch-mode` no `--dry-run`.
+  - `tools/audit_win_ticks_stream.py` (`F2–F7`): bloqueado `--max-quarantined-rows > 0` em fail-closed (`F2`); bloqueado `--symbol WDO` antes de ler/gravar relatório (`F3`); paridade CSV/Parquet para `SESSION_RESET_EXCLUDED` (`F4`) e fallback `volume_real/volume` (`F5`); ignorado `capture_manifest.json` irmão auto-descoberto em CSV com timestamp textual (`F6`); preservada imutabilidade de `--report-out` com `--record-run-ledger` gravando sidecar `.ledger_entry.json` (`F7`).
+  - `tools/build_win_m1_from_ticks_stream.py` (`F4`, `F5`, `F6`, `F7`): paridade Parquet/CSV para `SESSION_RESET_EXCLUDED` e fallback `volume_real/volume`, isolamento de manifesto irmão em CSV e imutabilidade de `--manifest-out` com sidecar `.ledger_entry.json`.
+- **Limpeza de não rastreados:** movidos `tools/diagnose_winz26_ticks_anomalies.py` e `tools/investigate_win_stale_quotes.py` para `artifacts/diagnostics/` (gitignored), preservando todos os relatórios existentes em `artifacts/`.
+- **Regressão:** adicionados testes `F1–F8` em `tests/test_audit_win_ticks_stream.py`, `tests/test_build_win_m1_from_ticks_stream.py` e `engine/tests/test_capture_mt5_ticks_isolated.py`; suíte afetada **`50 passed in 21.42s`** (`verify_ledger_chain=True`, `runs_checked=6`, **`AGUARDAR`**).

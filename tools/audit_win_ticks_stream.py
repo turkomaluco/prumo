@@ -651,6 +651,7 @@ class _AuditAccumulator:
         volume: float | None,
         flags_raw: Any,
         raw_preview: str | None = None,
+        raw_zero_reset_prices: bool = False,
     ) -> None:
         self.total_rows += 1
         session_phase, is_auction = classify_win_session_phase(hhmmss)
@@ -704,14 +705,14 @@ class _AuditAccumulator:
             )
             return
 
-        # Borda 2: Reset zerado de book MT5 (0/0/0/0.0/0) estritamente em PRE_OPEN ou POST_CLOSE
+        # Borda 2 (F4): Reset zerado de book MT5 (0/0/0/0.0/0) estritamente em PRE_OPEN ou POST_CLOSE (CSV e Parquet)
         is_zero_session_reset = (
             session_phase in {SESSION_PHASE_PRE_OPEN, SESSION_PHASE_POST_CLOSE}
             and flags_int == 0
             and bid in (None, 0.0)
             and ask in (None, 0.0)
             and last in (None, 0.0)
-            and (bid == 0.0 or ask == 0.0 or last == 0.0)
+            and (raw_zero_reset_prices or bid == 0.0 or ask == 0.0 or last == 0.0)
             and volume in (None, 0.0)
         )
         if is_zero_session_reset:
@@ -880,6 +881,7 @@ def _audit_csv_stream(
     epoch_mode: str | None = None,
     manifest_clock_tz: str | None = None,
     manifest_epoch_mode: str | None = None,
+    explicit_clock_manifest: bool = False,
 ) -> tuple[float, dict[str, Any]]:
     peak_rss_mb = hardware_budget.get_process_rss_mb()
     clock_info: dict[str, Any] = {
@@ -941,14 +943,16 @@ def _audit_csv_stream(
             )
             return peak_rss_mb, clock_info
 
+        # F6: ignora capture_manifest.json irmão auto-descoberto quando CSV tem timestamp textual explícito (<DATE>+<TIME> ou ISO)
+        use_man_clock = explicit_clock_manifest or (has_epoch_col and not has_date_time and not has_iso_text)
         clock_info = _resolve_and_validate_clock_policy(
             uses_epoch_col=has_epoch_col,
             has_iso_text_ts=has_iso_text,
             has_date_time_text=has_date_time,
             clock_tz=clock_tz,
             epoch_mode=epoch_mode,
-            manifest_clock_tz=manifest_clock_tz,
-            manifest_epoch_mode=manifest_epoch_mode,
+            manifest_clock_tz=(manifest_clock_tz if use_man_clock else None),
+            manifest_epoch_mode=(manifest_epoch_mode if use_man_clock else None),
         )
         if not clock_info["valid"]:
             for err_code, err_msg in clock_info["errors"]:
@@ -964,7 +968,8 @@ def _audit_csv_stream(
         idx_bid = col_idx.get("bid")
         idx_ask = col_idx.get("ask")
         idx_last = col_idx.get("last")
-        idx_vol = col_idx.get("volume_real") if "volume_real" in col_idx else col_idx.get("volume")
+        idx_vol_real = col_idx.get("volume_real")
+        idx_vol = col_idx.get("volume")
         idx_flags = col_idx["flags"]
 
         data_row_idx = 0
@@ -1017,7 +1022,9 @@ def _audit_csv_stream(
                 bid = _parse_optional_float(parts[idx_bid], field_name="bid") if idx_bid is not None else None
                 ask = _parse_optional_float(parts[idx_ask], field_name="ask") if idx_ask is not None else None
                 last = _parse_optional_float(parts[idx_last], field_name="last") if idx_last is not None else None
-                volume = _parse_optional_float(parts[idx_vol], field_name="volume") if idx_vol is not None else None
+                vr = _parse_optional_float(parts[idx_vol_real], field_name="volume_real") if idx_vol_real is not None else None
+                vi = _parse_optional_float(parts[idx_vol], field_name="volume") if idx_vol is not None else None
+                volume = vr if (vr is not None and vr > 0.0) else (vi if vi is not None else vr)
             except ValueError as exc:
                 acc.total_rows += 1
                 acc.corrupt_rows += 1
@@ -1061,6 +1068,7 @@ def _audit_parquet_stream(
     epoch_mode: str | None = None,
     manifest_clock_tz: str | None = None,
     manifest_epoch_mode: str | None = None,
+    explicit_clock_manifest: bool = False,
 ) -> tuple[float, dict[str, Any]]:
     peak_rss_mb = hardware_budget.get_process_rss_mb()
     clock_info: dict[str, Any] = {
@@ -1133,11 +1141,12 @@ def _audit_parquet_stream(
     col_bid = col_map.get("bid")
     col_ask = col_map.get("ask")
     col_last = col_map.get("last")
-    col_vol = col_map.get("volume_real") or col_map.get("volume")
+    col_vol_real = col_map.get("volume_real")
+    col_vol = col_map.get("volume")
     col_flags = col_map["flags"]
 
     selected_cols = list(dict.fromkeys(
-        c for c in (col_ts_brt, col_ts_utc, col_time_msc, col_time, col_bid, col_ask, col_last, col_vol, col_flags)
+        c for c in (col_ts_brt, col_ts_utc, col_time_msc, col_time, col_bid, col_ask, col_last, col_vol_real, col_vol, col_flags)
         if c is not None
     ))
 
@@ -1155,16 +1164,21 @@ def _audit_parquet_stream(
                         time_sec=(data[col_time][i] if col_time else None),
                         epoch_mode=eff_epoch_mode,
                     )
-                    bid = _parse_optional_float(data[col_bid][i], field_name="bid") if col_bid else None
-                    ask = _parse_optional_float(data[col_ask][i], field_name="ask") if col_ask else None
-                    last = _parse_optional_float(data[col_last][i], field_name="last") if col_last else None
-                    volume = _parse_optional_float(data[col_vol][i], field_name="volume") if col_vol else None
-                    if bid == 0.0:
-                        bid = None
-                    if ask == 0.0:
-                        ask = None
-                    if last == 0.0:
-                        last = None
+                    bid_raw = _parse_optional_float(data[col_bid][i], field_name="bid") if col_bid else None
+                    ask_raw = _parse_optional_float(data[col_ask][i], field_name="ask") if col_ask else None
+                    last_raw = _parse_optional_float(data[col_last][i], field_name="last") if col_last else None
+                    vr = _parse_optional_float(data[col_vol_real][i], field_name="volume_real") if col_vol_real else None
+                    vi = _parse_optional_float(data[col_vol][i], field_name="volume") if col_vol else None
+                    volume = vr if (vr is not None and vr > 0.0) else (vi if vi is not None else vr)
+                    raw_zero_reset_prices = (
+                        bid_raw in (None, 0.0)
+                        and ask_raw in (None, 0.0)
+                        and last_raw in (None, 0.0)
+                        and (bid_raw == 0.0 or ask_raw == 0.0 or last_raw == 0.0)
+                    )
+                    bid = None if bid_raw == 0.0 else bid_raw
+                    ask = None if ask_raw == 0.0 else ask_raw
+                    last = None if last_raw == 0.0 else last_raw
                 except ValueError as exc:
                     acc.total_rows += 1
                     acc.corrupt_rows += 1
@@ -1186,6 +1200,7 @@ def _audit_parquet_stream(
                     last=last,
                     volume=volume,
                     flags_raw=data[col_flags][i],
+                    raw_zero_reset_prices=raw_zero_reset_prices,
                 )
             hardware_budget.enforce_memory_budget(context="audit_win_ticks_stream:parquet_batch")
             peak_rss_mb = max(peak_rss_mb, hardware_budget.get_process_rss_mb())
@@ -1201,6 +1216,7 @@ def _audit_parquet_stream(
 def audit_win_ticks_stream(
     input_path: str | Path,
     *,
+    symbol: str = WIN_SYMBOL,
     report_path: str | Path | None = None,
     quarantine_path: str | Path | None = None,
     expected_sha256: str | None = None,
@@ -1220,11 +1236,22 @@ def audit_win_ticks_stream(
     safety.assert_runtime_safety_locks()
     hardware_budget.enforce_memory_budget(context="audit_win_ticks_stream:start")
 
+    # F3: bloqueia imediatamente qualquer contrato diferente de WIN (ex.: WDO / SINACOR) antes de ler ou gravar
+    sym_norm = str(symbol or "").strip().upper()
+    if sym_norm != WIN_SYMBOL:
+        raise ValueError(
+            f"Contrato '{symbol}' bloqueado em fail-closed neste auditor (apenas WIN permitido; bloqueio WDO/SINACOR)."
+        )
+
     eff_batch = _clamp_batch_size(batch_size)
     if int(chunk_bytes) < 64:
         raise ValueError(f"chunk_bytes inválido ({chunk_bytes}): mínimo 64.")
-    if int(max_quarantined_rows) < 0:
-        raise ValueError("max_quarantined_rows deve ser >= 0.")
+    # F2: proíbe relaxar quarentena de flags ambíguas em fail-closed
+    if int(max_quarantined_rows) != 0:
+        raise ValueError(
+            f"max_quarantined_rows={max_quarantined_rows} proibido em modo fail-closed "
+            "(quarentena estrita exige max_quarantined_rows == 0)."
+        )
 
     t0 = time.perf_counter()
     in_path = Path(input_path)
@@ -1289,6 +1316,7 @@ def audit_win_ticks_stream(
                         epoch_mode=epoch_mode,
                         manifest_clock_tz=man_tz,
                         manifest_epoch_mode=man_mode,
+                        explicit_clock_manifest=(c_manifest is not None),
                     )
                     peak_rss_mb = max(peak_rss_mb, rss_c)
 
@@ -1497,8 +1525,50 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--run-ledger-jsonl", type=Path, default=None, help="Caminho do espelho JSONL append-only do ledger de runs")
     args = parser.parse_args(argv)
 
+    # F2 & F3: rejeita imediatamente em fail-closed antes de auditar ou gravar relatório
+    if str(args.symbol or "").strip().upper() != WIN_SYMBOL:
+        safety.assert_runtime_safety_locks()
+        blocked_payload = {
+            "schema": SCHEMA_VERSION,
+            "status": "FAIL",
+            "verdict": "FAIL",
+            "passed": False,
+            "failure_reasons": ["WDO_CONTRACT_BLOCKED_FAIL_CLOSED"],
+            "symbol": str(args.symbol).strip().upper(),
+            "seed": PRUMO_SEED,
+            "orders_enabled": False,
+            "entry_permitted": False,
+            "fail_closed": True,
+            "operational_decision": "AGUARDAR",
+            "error": f"Contrato '{args.symbol}' bloqueado em fail-closed antes da auditoria (bloqueio WDO/SINACOR).",
+        }
+        print(json.dumps(blocked_payload, indent=2, ensure_ascii=False))
+        return 1
+
+    if int(args.max_quarantined_rows) != 0:
+        safety.assert_runtime_safety_locks()
+        blocked_q = {
+            "schema": SCHEMA_VERSION,
+            "status": "FAIL",
+            "verdict": "FAIL",
+            "passed": False,
+            "failure_reasons": ["MAX_QUARANTINED_ROWS_NONZERO_FORBIDDEN_FAIL_CLOSED"],
+            "seed": PRUMO_SEED,
+            "orders_enabled": False,
+            "entry_permitted": False,
+            "fail_closed": True,
+            "operational_decision": "AGUARDAR",
+            "error": (
+                f"--max-quarantined-rows={args.max_quarantined_rows} proibido em modo fail-closed "
+                "(quarentena estrita de flags ambíguas exige 0)."
+            ),
+        }
+        print(json.dumps(blocked_q, indent=2, ensure_ascii=False))
+        return 1
+
     report = audit_win_ticks_stream(
         args.input_path,
+        symbol=args.symbol,
         report_path=args.report_out,
         quarantine_path=args.quarantine_out,
         expected_sha256=args.expected_sha256,
@@ -1520,10 +1590,12 @@ def main(argv: Sequence[str] | None = None) -> int:
             force_rerun=bool(args.force_rerun),
             jsonl_path=args.run_ledger_jsonl,
         )
-        report["run_ledger_entry"] = run_entry
+        # F7: preserva imutabilidade do JSON auditado em --report-out; grava entrada de ledger em arquivo lateral
         if args.report_out is not None:
-            _atomic_write_json(args.report_out, report)
-        print(json.dumps(report, indent=2, ensure_ascii=False))
+            sidecar = args.report_out.with_name(f"{args.report_out.stem}.ledger_entry.json")
+            _atomic_write_json(sidecar, run_entry)
+        stdout_payload = {**report, "run_ledger_entry": run_entry}
+        print(json.dumps(stdout_payload, indent=2, ensure_ascii=False))
         return 0 if (report["passed"] and run_entry["promotion_allowed"]) else 1
 
     print(json.dumps(report, indent=2, ensure_ascii=False))

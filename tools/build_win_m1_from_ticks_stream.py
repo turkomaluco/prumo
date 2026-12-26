@@ -170,6 +170,7 @@ class _M1StreamBuilder:
         last: float | None,
         volume: float | None,
         flags_raw: Any,
+        raw_zero_reset_prices: bool = False,
     ) -> None:
         self.total_ticks_scanned += 1
         phase, is_auction = tick_audit.classify_win_session_phase(hhmmss)
@@ -194,14 +195,14 @@ class _M1StreamBuilder:
             self.add_fatal("CORRUPT_ROWS", f"Flags inválidas na linha {row_number}: {exc}", row_number=row_number)
             return
 
-        # Borda 2: Reset zerado de book MT5 (0/0/0/0.0/0) estritamente em PRE_OPEN ou POST_CLOSE
+        # Borda 2 (F4): Reset zerado de book MT5 (0/0/0/0.0/0) estritamente em PRE_OPEN ou POST_CLOSE (CSV e Parquet)
         is_zero_session_reset = (
             phase in {tick_audit.SESSION_PHASE_PRE_OPEN, tick_audit.SESSION_PHASE_POST_CLOSE}
             and flags_int == 0
             and bid in (None, 0.0)
             and ask in (None, 0.0)
             and last in (None, 0.0)
-            and (bid == 0.0 or ask == 0.0 or last == 0.0)
+            and (raw_zero_reset_prices or bid == 0.0 or ask == 0.0 or last == 0.0)
             and volume in (None, 0.0)
         )
         if is_zero_session_reset:
@@ -440,6 +441,7 @@ def build_win_m1_from_ticks_stream(
                     epoch_mode=epoch_mode,
                     manifest_clock_tz=man_tz,
                     manifest_epoch_mode=man_mode,
+                    explicit_clock_manifest=(c_manifest is not None),
                 )
 
     bars = builder.ordered_bars() if not builder.fatal_codes else []
@@ -569,6 +571,7 @@ def _stream_parquet_to_m1(
     epoch_mode: str | None,
     manifest_clock_tz: str | None,
     manifest_epoch_mode: str | None,
+    explicit_clock_manifest: bool = False,
 ) -> tuple[float, dict[str, Any]]:
     peak_rss_mb = hardware_budget.get_process_rss_mb()
     clock_info: dict[str, Any] = {"valid": False, "clock_tz": clock_tz, "epoch_mode": epoch_mode, "errors": []}
@@ -641,18 +644,21 @@ def _stream_parquet_to_m1(
                         time_sec=(data[c_time][i] if c_time else None),
                         epoch_mode=eff_mode,
                     )
-                    bid = tick_audit._parse_optional_float(data[c_bid][i], field_name="bid") if c_bid else None
-                    ask = tick_audit._parse_optional_float(data[c_ask][i], field_name="ask") if c_ask else None
-                    last = tick_audit._parse_optional_float(data[c_last][i], field_name="last")
+                    bid_raw = tick_audit._parse_optional_float(data[c_bid][i], field_name="bid") if c_bid else None
+                    ask_raw = tick_audit._parse_optional_float(data[c_ask][i], field_name="ask") if c_ask else None
+                    last_raw = tick_audit._parse_optional_float(data[c_last][i], field_name="last")
                     vr = tick_audit._parse_optional_float(data[c_vol_real][i], field_name="volume_real") if c_vol_real else None
                     vi = tick_audit._parse_optional_float(data[c_vol][i], field_name="volume") if c_vol else None
-                    vol = vr if (vr is not None and vr > 0.0) else vi
-                    if bid == 0.0:
-                        bid = None
-                    if ask == 0.0:
-                        ask = None
-                    if last == 0.0:
-                        last = None
+                    vol = vr if (vr is not None and vr > 0.0) else (vi if vi is not None else vr)
+                    raw_zero_reset_prices = (
+                        bid_raw in (None, 0.0)
+                        and ask_raw in (None, 0.0)
+                        and last_raw in (None, 0.0)
+                        and (bid_raw == 0.0 or ask_raw == 0.0 or last_raw == 0.0)
+                    )
+                    bid = None if bid_raw == 0.0 else bid_raw
+                    ask = None if ask_raw == 0.0 else ask_raw
+                    last = None if last_raw == 0.0 else last_raw
                 except ValueError as exc:
                     builder.corrupt_rows += 1
                     code = "CLOCK_DOUBLE_OFFSET_DETECTED" if "CLOCK_DOUBLE_OFFSET_DETECTED" in str(exc) else "CORRUPT_ROWS"
@@ -669,6 +675,7 @@ def _stream_parquet_to_m1(
                     last=last,
                     volume=vol,
                     flags_raw=data[c_flags][i],
+                    raw_zero_reset_prices=raw_zero_reset_prices,
                 )
             hardware_budget.enforce_memory_budget(context="build_win_m1_from_ticks:parquet_batch")
             peak_rss_mb = max(peak_rss_mb, hardware_budget.get_process_rss_mb())
@@ -687,6 +694,7 @@ def _stream_csv_to_m1(
     epoch_mode: str | None,
     manifest_clock_tz: str | None,
     manifest_epoch_mode: str | None,
+    explicit_clock_manifest: bool = False,
 ) -> tuple[float, dict[str, Any]]:
     peak_rss_mb = hardware_budget.get_process_rss_mb()
     clock_info: dict[str, Any] = {"valid": False, "clock_tz": clock_tz, "epoch_mode": epoch_mode, "errors": []}
@@ -714,14 +722,15 @@ def _stream_csv_to_m1(
             builder.add_fatal("MISSING_REQUIRED_COLUMNS", "Colunas obrigatórias ausentes no CSV (timestamp, last, flags).")
             return peak_rss_mb, clock_info
 
+        use_man_clock = explicit_clock_manifest or (has_epoch_col and not has_date_time and not has_iso_text)
         clock_info = tick_audit._resolve_and_validate_clock_policy(
             uses_epoch_col=has_epoch_col,
             has_iso_text_ts=has_iso_text,
             has_date_time_text=has_date_time,
             clock_tz=clock_tz,
             epoch_mode=epoch_mode,
-            manifest_clock_tz=manifest_clock_tz,
-            manifest_epoch_mode=manifest_epoch_mode,
+            manifest_clock_tz=(manifest_clock_tz if use_man_clock else None),
+            manifest_epoch_mode=(manifest_epoch_mode if use_man_clock else None),
         )
         if not clock_info["valid"]:
             for code, msg in clock_info["errors"]:
@@ -737,7 +746,8 @@ def _stream_csv_to_m1(
         idx_bid = col_idx.get("bid")
         idx_ask = col_idx.get("ask")
         idx_last = col_idx["last"]
-        idx_vol = col_idx.get("volume_real") if "volume_real" in col_idx else col_idx.get("volume")
+        idx_vol_real = col_idx.get("volume_real")
+        idx_vol = col_idx.get("volume")
         idx_flags = col_idx["flags"]
 
         data_rows = 0
@@ -775,7 +785,9 @@ def _stream_csv_to_m1(
                 bid = tick_audit._parse_optional_float(parts[idx_bid], field_name="bid") if idx_bid is not None else None
                 ask = tick_audit._parse_optional_float(parts[idx_ask], field_name="ask") if idx_ask is not None else None
                 last = tick_audit._parse_optional_float(parts[idx_last], field_name="last")
-                vol = tick_audit._parse_optional_float(parts[idx_vol], field_name="volume") if idx_vol is not None else None
+                vr = tick_audit._parse_optional_float(parts[idx_vol_real], field_name="volume_real") if idx_vol_real is not None else None
+                vi = tick_audit._parse_optional_float(parts[idx_vol], field_name="volume") if idx_vol is not None else None
+                vol = vr if (vr is not None and vr > 0.0) else (vi if vi is not None else vr)
             except ValueError as exc:
                 builder.corrupt_rows += 1
                 code = "CLOCK_DOUBLE_OFFSET_DETECTED" if "CLOCK_DOUBLE_OFFSET_DETECTED" in str(exc) else "CORRUPT_ROWS"
@@ -842,10 +854,12 @@ def main(argv: Sequence[str] | None = None) -> int:
             force_rerun=bool(args.force_rerun),
             jsonl_path=args.run_ledger_jsonl,
         )
-        res["run_ledger_entry"] = run_entry
+        # F7: preserva imutabilidade do manifesto M1 em --manifest-out; grava entrada do ledger em arquivo lateral
         if args.manifest_out is not None:
-            _atomic_write_json(args.manifest_out, res)
-        print(json.dumps(res, indent=2, ensure_ascii=False))
+            sidecar = args.manifest_out.with_name(f"{args.manifest_out.stem}.ledger_entry.json")
+            _atomic_write_json(sidecar, run_entry)
+        stdout_payload = {**res, "run_ledger_entry": run_entry}
+        print(json.dumps(stdout_payload, indent=2, ensure_ascii=False))
         return 0 if (res["passed"] and run_entry["promotion_allowed"]) else 1
 
     print(json.dumps(res, indent=2, ensure_ascii=False))
