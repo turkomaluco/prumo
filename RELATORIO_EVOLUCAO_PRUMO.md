@@ -2773,3 +2773,9 @@ Foram detectados e formalmente resolvidos **2 conflitos** entre `PLANO_ALPHA_PRU
 - **Branch:** dev/quant-autonomo-v081 (commit 7aacdaa; AGUARDAR, orders_enabled=false, fail_closed=true, seed=42)
 - **Arquivo:** src/components/prumo/PrumoFocusView.tsx:111-150
 - **Verificacao:** npm run typecheck (0 erros) e npm run test:quant (55 passed)
+
+---
+## Revisao de KPIs e Tooltip em PrumoFocusView (Editor de Produto do Prumo)
+- **Branch:** dev/quant-autonomo-v081 (commit 7a2b238; AGUARDAR, orders_enabled=false, fail_closed=true, seed=42)
+- **Arquivo:** src/components/prumo/PrumoFocusView.tsx (linhas 153-197: Resumo do dia, Resultado do dia, tooltip de limite diario de perda, Posicao aberta, Saldo e protecao)
+- **Verificacao:** npm run typecheck (0 erros) e npm run test:quant (55 passed)
