@@ -110,13 +110,13 @@ export const PrumoFocusView: React.FC<PrumoFocusProps> = ({
       case "SINAL_APROVADO":
         return `SINAL_APROVADO • PAPER • DRIFT ${driftStabilityState}`;
       case "SPEC_UNVALIDATED":
-        return `AGUARDAR • CUSTOS PENDENTES • DRIFT ${driftStabilityState}`;
+        return `AGUARDAR • Custos não auditados • Oscilação ${driftStabilityState}`;
       case "DAILY_LOCKED":
         return `BLOQUEADO • TRAVA DIÁRIA (-R$ ${dailyMaxLossBrl.toFixed(0)})`;
       case "IN_POSITION":
         return `POSICIONADO • 1 ${symbol} • DRIFT ${driftStabilityState}`;
       default:
-        return `AGUARDAR • FAIL-CLOSED • DRIFT ${driftStabilityState}`;
+        return `AGUARDAR • Trava de segurança ativa • Oscilação ${driftStabilityState}`;
     }
   }, [effectiveState, driftStabilityState, dailyMaxLossBrl, symbol]);
 
@@ -143,8 +143,8 @@ export const PrumoFocusView: React.FC<PrumoFocusProps> = ({
 
         <div className="prumo-mode-tag safe">
           {isLiveExecution
-            ? "SIMULAÇÃO / PAPER • ORDERS_ENABLED: FALSE"
-            : "AGUARDAR • SIMULAÇÃO / PAPER • ORDERS_ENABLED: FALSE"}
+            ? "Backtest / Paper • Ordens desativadas"
+            : "AGUARDAR • Backtest / Paper • Ordens desativadas"}
         </div>
 
         <div className="prumo-state-chip">{statusBadgeText}</div>
