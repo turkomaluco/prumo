@@ -106,15 +106,15 @@ export const PrumoFocusView: React.FC<PrumoFocusProps> = ({
   const statusBadgeText = useMemo(() => {
     switch (effectiveState) {
       case "BLOQUEADO":
-        return `BLOQUEADO • DRIFT ${driftStabilityState}`;
+        return `BLOQUEADO • Oscilação ${driftStabilityState}`;
       case "SINAL_APROVADO":
-        return `SINAL_APROVADO • PAPER • DRIFT ${driftStabilityState}`;
+        return `SINAL_APROVADO • PAPER • Oscilação ${driftStabilityState}`;
       case "SPEC_UNVALIDATED":
         return `AGUARDAR • Custos não auditados • Oscilação ${driftStabilityState}`;
       case "DAILY_LOCKED":
         return `BLOQUEADO • TRAVA DIÁRIA (-R$ ${dailyMaxLossBrl.toFixed(0)})`;
       case "IN_POSITION":
-        return `POSICIONADO • 1 ${symbol} • DRIFT ${driftStabilityState}`;
+        return `POSICIONADO • 1 ${symbol} • Oscilação ${driftStabilityState}`;
       default:
         return `AGUARDAR • Trava de segurança ativa • Oscilação ${driftStabilityState}`;
     }
@@ -230,7 +230,7 @@ export const PrumoFocusView: React.FC<PrumoFocusProps> = ({
 
         <div className="prumo-journal" aria-label="Registro do dia">
           <div className="journal-header">
-            <span>Forward Journal</span>
+            <span>Registro do dia</span>
             <span>{journal.length} registro(s)</span>
           </div>
           {journal.length === 0 ? (
