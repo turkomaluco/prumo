@@ -2767,3 +2767,9 @@ Foram detectados e formalmente resolvidos **2 conflitos** entre `PLANO_ALPHA_PRU
 - **Branch:** dev/quant-autonomo-v081 (commit fa3d35e; AGUARDAR, orders_enabled=false, fail_closed=true, seed=42)
 - **Arquivos:** src/components/prumo/QuantLab.tsx, src/components/prumo/PrumoFocusView.tsx
 - **Verificacao:** npm run typecheck (0 erros) e npm run test:quant (55 passed)
+
+---
+## Revisao de Status em PrumoFocusView (Editor de Produto do Prumo)
+- **Branch:** dev/quant-autonomo-v081 (commit 7aacdaa; AGUARDAR, orders_enabled=false, fail_closed=true, seed=42)
+- **Arquivo:** src/components/prumo/PrumoFocusView.tsx:111-150
+- **Verificacao:** npm run typecheck (0 erros) e npm run test:quant (55 passed)
