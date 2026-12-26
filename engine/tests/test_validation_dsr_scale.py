@@ -1,5 +1,10 @@
 ﻿import random
-from prumo_engine.validation import full_validation_suite
+from prumo_engine.validation import (
+    deflated_sharpe_ratio,
+    full_validation_suite,
+    minimum_track_record_length,
+    return_moments,
+)
 
 
 def test_full_validation_suite_uses_empirical_trial_sr_std_from_matrix():
@@ -27,3 +32,22 @@ def test_full_validation_suite_respects_explicit_trial_sr_std():
 
     assert suite_low["dsr"]["expected_max_sr"] < suite_high["dsr"]["expected_max_sr"]
     assert suite_low["dsr"]["dsr"] > suite_high["dsr"]["dsr"]
+
+
+def test_return_moments_near_zero_std_returns_zero_sharpe_fail_closed():
+    # Ruído numérico ~1e-16 abaixo do piso 1e-12 não pode inflar Sharpe/DSR/MinTRL
+    near_zero = [1.0 + (1e-16 if i % 2 == 0 else 0.0) for i in range(40)]
+    m = return_moments(near_zero)
+    assert m["std"] == 0.0
+    assert m["sharpe"] == 0.0
+    assert m["skew"] == 0.0
+    assert m["kurtosis"] == 3.0
+    assert deflated_sharpe_ratio(near_zero, n_trials=4)["dsr"] < 0.95
+    assert minimum_track_record_length(near_zero)["sufficient"] is False
+
+    # Fold constante em AGUARDAR ([0.0, ...]) retorna sharpe=0.0 sem levantar exceção
+    flat = [0.0] * 10
+    mf = return_moments(flat)
+    assert mf["std"] == 0.0
+    assert mf["sharpe"] == 0.0
+

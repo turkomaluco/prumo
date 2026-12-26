@@ -2749,3 +2749,15 @@ Foram detectados e formalmente resolvidos **2 conflitos** entre `PLANO_ALPHA_PRU
 - **Alteração cirúrgica:** adicionado `test_batch_research_rejects_sealed_holdout_override_fail_closed` em `engine/tests/test_steps_2_3_batch_research.py` cobrindo bloqueio fail-closed com `allow_sealed_holdout_once=True` quando `holdout_policy_path` está ausente e quando as barras caem no Holdout selado `expanded_m1_win` (`2026-12-01`) sem `holdout_audit_reason`.
 - **Verificação:** **`5 passed`** (`engine/tests/test_steps_2_3_batch_research.py`).
 - **Estado final:** **`AGUARDAR`** (`orders_enabled=false`, `entry_permitted=false`, `fail_closed=true`, `seed=42`, `WDO`/`SINACOR` bloqueados).
+
+
+---
+
+## Ciclo 104 — Piso Numérico `std <= 1e-12` em `validation.return_moments` (Fail-Closed sem Quebrar Folds `AGUARDAR`)
+- **Data/Horário:** 2026-12-26 14:58 BRT
+- **Branch:** `dev/quant-autonomo-v081` (HEAD `6d75fd7`; `main`, arquivos constitucionais e UI intocados).
+- **Alterações cirúrgicas:**
+  - `engine/prumo_engine/validation.py`: substituído `if std == 0.0:` por `if std <= 1e-12:` em `return_moments()`, retornando `std=0.0, sharpe=0.0, skew=0.0, kurtosis=3.0` para impedir inflação de Sharpe/DSR/MinTRL por ruído `~1e-16` sem derrubar folds constantes (`AGUARDAR`) em `evaluate_cpcv` e `full_validation_suite`.
+  - `engine/tests/test_validation_dsr_scale.py`: adicionado `test_return_moments_near_zero_std_returns_zero_sharpe_fail_closed`.
+- **Verificação:** **`3 passed`** (`test_validation_dsr_scale.py`) e **`10 passed in 5.90s`** na suíte de validação.
+- **Estado final:** **`AGUARDAR`** (`orders_enabled=false`, `entry_permitted=false`, `fail_closed=true`, `seed=42`, `WDO`/`SINACOR` bloqueados).

@@ -222,8 +222,15 @@ def return_moments(returns: list[float]) -> dict[str, float]:
     diffs = [r - mean for r in clean]
     var = sum(d * d for d in diffs) / (n - 1)
     std = math.sqrt(var)
-    if std == 0.0:
-        return {"n": n, "mean": mean, "std": 0.0, "sharpe": 0.0, "skew": 0.0, "kurtosis": 3.0}
+    if std <= 1e-12:
+        return {
+            "n": n,
+            "mean": mean,
+            "std": 0.0,
+            "sharpe": 0.0,
+            "skew": 0.0,
+            "kurtosis": 3.0,
+        }
     m3 = sum(d ** 3 for d in diffs) / n
     m4 = sum(d ** 4 for d in diffs) / n
     pop_std = math.sqrt(sum(d * d for d in diffs) / n)
