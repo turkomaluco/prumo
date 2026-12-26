@@ -174,6 +174,22 @@ class MissingBBOError(TickCaptureGovernanceError):
     """Levantada quando o lote capturado não contém cotações Bid/Ask válidas (trade-only)."""
 
 
+def validate_capture_symbol(symbol: str) -> str:
+    """Valida símbolo alvo em fail-closed: permite apenas família WIN e bloqueia WDO/SINACOR."""
+    sym_clean = str(symbol or "").strip().upper()
+    if not sym_clean:
+        raise ValueError("Símbolo vazio proibido (fail-closed).")
+    if sym_clean.startswith("WDO"):
+        raise TickCaptureGovernanceError(
+            f"BLOQUEADO (WDO/SINACOR fail-closed): contrato '{sym_clean}' possui costs_validated=false e é proibido."
+        )
+    if not sym_clean.startswith("WIN"):
+        raise TickCaptureGovernanceError(
+            f"BLOQUEADO (contrato não autorizado em fail-closed): apenas família WIN permitida (recebido '{sym_clean}')."
+        )
+    return sym_clean
+
+
 def _sha256_file(path: Path, chunk_bytes: int = 4 * 1024 * 1024) -> str:
     h = hashlib.sha256()
     with path.open("rb") as fh:
@@ -438,9 +454,7 @@ def write_ticks_partitioned_atomic(
         policy_path=policy_path,
     )
     eff_batch = clamp_batch_size(batch_size)
-    sym_clean = str(symbol).strip().upper()
-    if not sym_clean:
-        raise ValueError("Símbolo vazio proibido (fail-closed).")
+    sym_clean = validate_capture_symbol(symbol)
 
     schema_with_clock_meta = TICK_CAPTURE_SCHEMA.with_metadata({
         b"prumo_clock_tz": eff_clock_tz.encode("utf-8"),
@@ -716,9 +730,7 @@ def run_capture_cli(
         reference_today_brt=reference_today_brt,
         policy_path=policy_path,
     )
-    sym_clean = str(symbol).strip().upper()
-    if not sym_clean:
-        raise ValueError("Símbolo obrigatório.")
+    sym_clean = validate_capture_symbol(symbol)
 
     if dry_run:
         return {

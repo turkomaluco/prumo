@@ -527,4 +527,41 @@ def test_07_patch_f1_f8_rico_query_no_plus3h_shift_opening_call_reset_and_dry_ru
     assert proc_bad_clk.returncode != 0
     assert "Conflito de relógio" in proc_bad_clk.stderr
 
+    # Bloqueio fail-closed de WDO / WDOF27 em API e CLI --dry-run (costs_validated=false / SINACOR)
+    for blocked_sym in ("WDO", "WDOF27"):
+        with pytest.raises(cap.TickCaptureGovernanceError, match="WDO/SINACOR"):
+            cap.run_capture_cli(
+                symbol=blocked_sym,
+                session_date="2026-12-21",
+                output_dir=tmp_path / "dry_wdo",
+                dry_run=True,
+                clock_tz="BRT",
+                epoch_mode=cap.EPOCH_MODE_MT5_BROKER_BRT,
+                reference_today_brt=date(2026, 12, 21),
+            )
+    proc_wdo = subprocess.run(
+        [
+            sys.executable,
+            str(TOOLS_DIR / "capture_mt5_ticks_isolated.py"),
+            "--symbol",
+            "WDO",
+            "--session-date",
+            cli_day.isoformat(),
+            "--output-dir",
+            str(tmp_path / "dry_cli_wdo"),
+            "--clock-tz",
+            "BRT",
+            "--epoch-mode",
+            cap.EPOCH_MODE_MT5_BROKER_BRT,
+            "--dry-run",
+        ],
+        capture_output=True,
+        text=True,
+        env=env,
+        check=False,
+    )
+    assert proc_wdo.returncode != 0
+    assert "WDO/SINACOR" in proc_wdo.stderr
+
+
 

@@ -2701,3 +2701,17 @@ Foram detectados e formalmente resolvidos **2 conflitos** entre `PLANO_ALPHA_PRU
   - `tools/build_win_m1_from_ticks_stream.py` (`F4`, `F5`, `F6`, `F7`): paridade Parquet/CSV para `SESSION_RESET_EXCLUDED` e fallback `volume_real/volume`, isolamento de manifesto irmão em CSV e imutabilidade de `--manifest-out` com sidecar `.ledger_entry.json`.
 - **Limpeza de não rastreados:** movidos `tools/diagnose_winz26_ticks_anomalies.py` e `tools/investigate_win_stale_quotes.py` para `artifacts/diagnostics/` (gitignored), preservando todos os relatórios existentes em `artifacts/`.
 - **Regressão:** adicionados testes `F1–F8` em `tests/test_audit_win_ticks_stream.py`, `tests/test_build_win_m1_from_ticks_stream.py` e `engine/tests/test_capture_mt5_ticks_isolated.py`; suíte afetada **`50 passed in 21.42s`** (`verify_ledger_chain=True`, `runs_checked=6`, **`AGUARDAR`**).
+
+
+---
+
+## Ciclo 100 — Validação `--dry-run`, Bloqueio Fail-Closed de `WDO` no Coletor MT5 e Registro `MT5_UNAVAILABLE_OR_OFF_SESSION`
+- **Data/Horário:** 2026-12-26 12:26 BRT (Sábado — fora de pregão B3; próximo pregão útil `2026-12-28`).
+- **Branch:** `dev/quant-autonomo-v081` (HEAD `c2c84ff`; `main`, arquivos constitucionais, `research_ledger.py` e UI 100% intocados).
+- **Correção cirúrgica detectada no `--dry-run`:** `tools/capture_mt5_ticks_isolated.py` aceitava `--symbol WDO` em `--dry-run`; adicionada `validate_capture_symbol()` bloqueando `WDO*` (`costs_validated=false` / SINACOR) e contratos fora da família `WIN` tanto em `run_capture_cli()` quanto em `write_ticks_partitioned_atomic()`, mais regressão em `engine/tests/test_capture_mt5_ticks_isolated.py`.
+- **Resultados da validação:**
+  - `--dry-run` `WING27` (`2026-12-28`, `BRT`, `MT5_BROKER_BRT_PACKED_AS_UTC`, janela `08:55–18:32`): **`EXIT=0`** (`files_written=0`, `46,22 MB` RSS, `AGUARDAR`).
+  - `--dry-run` `--symbol WDO`: **`EXIT=1`** (`BLOQUEADO WDO/SINACOR fail-closed`).
+  - `--dry-run` conflito de relógio (`UTC` vs `MT5_BROKER_BRT_PACKED_AS_UTC`): **`EXIT=1`** (`Conflito de relógio fail-closed`).
+  - Janela curta MT5: **`MT5_UNAVAILABLE_OR_OFF_SESSION`** (sábado `is_b3_business_day=false` e `.venv-mt5` retornou `[-10003, "IPC initialize failed, MetaTrader 5 x64 not found"]`; zero dados simulados; registrado em `artifacts/capture_mt5_dryrun_and_window_validation_seed42.json`).
+- **Estado final:** **`AGUARDAR`** (`orders_enabled=false`, `entry_permitted=false`, `fail_closed=true`, `seed=42`, `WDO`/`SINACOR` bloqueados).
