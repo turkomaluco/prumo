@@ -27,8 +27,7 @@ export function QuantLab({ capital, riskPct }: Props) {
             </h2>
             <p className="text-pretty text-muted">
               A interface Tauri exibe exclusivamente resultados auditados pelo núcleo Python (
-              <code>engine/prumo_engine/</code>). Backtests, validações estatísticas e simulações
-              paralelas no navegador foram desativados para preservar a autoridade quantitativa
+              <code>engine/prumo_engine/</code>). Backtest e validações estatísticas (cálculos paralelos no navegador desativados) para preservar a autoridade quantitativa
               única e impedir divergências entre pesquisa e risco.
             </p>
             <div className="mt-2 flex flex-wrap gap-2 text-xs text-ink">

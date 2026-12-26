@@ -228,7 +228,7 @@ export const PrumoFocusView: React.FC<PrumoFocusProps> = ({
             : "Iniciar Sessão Paper"}
         </button>
 
-        <div className="prumo-journal" aria-label="Forward Journal do dia">
+        <div className="prumo-journal" aria-label="Registro do dia">
           <div className="journal-header">
             <span>Forward Journal</span>
             <span>{journal.length} registro(s)</span>
