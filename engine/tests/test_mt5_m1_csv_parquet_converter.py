@@ -93,7 +93,7 @@ def test_convert_mt5_m1_schema_partitioning_hygiene_alignment_and_warnings(tmp_p
         assert p.is_file()
 
     tbl = pq.read_table(win_2021)
-    assert tbl.schema.names == [
+    assert pq.read_schema(win_2021).names == [
         "datetime",
         "open",
         "high",
