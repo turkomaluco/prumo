@@ -150,9 +150,9 @@ export const PrumoFocusView: React.FC<PrumoFocusProps> = ({
         <div className="prumo-state-chip">{statusBadgeText}</div>
       </header>
 
-      <section className="prumo-kpis" aria-label="Indicadores principais">
+      <section className="prumo-kpis" aria-label="Resumo do dia">
         <div className="prumo-card">
-          <span className="kpi-label">Resultado do Dia</span>
+          <span className="kpi-label">Resultado do dia</span>
           <strong
             className={`kpi-value ${
               dailyPnlBrl > 0 ? "pos" : dailyPnlBrl < 0 ? "neg" : ""
@@ -160,7 +160,7 @@ export const PrumoFocusView: React.FC<PrumoFocusProps> = ({
           >
             {formatBrl(dailyPnlBrl)}
           </strong>
-          <div className="loss-meter" title="Uso da trava diária de perda">
+          <div className="loss-meter" title="Limite diário de perda: quanto da proteção do dia já foi usado">
             <div
               className="loss-meter-fill"
               style={{ width: `${lossUsedPct}%` }}
@@ -172,7 +172,7 @@ export const PrumoFocusView: React.FC<PrumoFocusProps> = ({
         </div>
 
         <div className="prumo-card">
-          <span className="kpi-label">Posição Atual</span>
+          <span className="kpi-label">Posição aberta</span>
           {position ? (
             <>
               <strong className="kpi-value">
@@ -194,7 +194,7 @@ export const PrumoFocusView: React.FC<PrumoFocusProps> = ({
         </div>
 
         <div className="prumo-card">
-          <span className="kpi-label">Banca & Proteção</span>
+          <span className="kpi-label">Saldo e proteção</span>
           <strong className="kpi-value">{formatBrl(equityBrl)}</strong>
           <span className="kpi-sub">
             1 contrato • Sem overnight • Cap 250 pts
