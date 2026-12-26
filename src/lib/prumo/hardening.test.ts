@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { buildSampleB3Dataset } from "./data.ts";
 import { DEFAULT_COSTS_B3, DEFAULT_STRATEGY_PARAMS, runBacktest } from "./backtest.ts";
-import { IA_GATE_T_STAT, IA_MAX_CALIBRATION_ERROR, trainAndEvaluatePatternModel } from "./ml.ts";
+import { computeBrierTStat, IA_GATE_T_STAT, IA_MAX_CALIBRATION_ERROR, trainAndEvaluatePatternModel } from "./ml.ts";
 import { MAX_PERMUTATION_P, MIN_OOS_TRADES } from "./validation.ts";
 import { DEFAULT_SCHOOL_WEIGHTS } from "./types.ts";
 
@@ -54,4 +54,33 @@ test("gate da IA: critérios mais rígidos, probabilidade com erro de calibraç�
     assert.ok(head.calibrationError !== undefined && head.calibrationError >= 0 && head.calibrationError <= 1);
     if (head.passedGate) assert.ok((head.calibrationError ?? 1) <= IA_MAX_CALIBRATION_ERROR);
   }
+});
+
+test("gate da IA: effectiveN < 2 zera brierTStat e reprova cabeçotes em modo conservador", () => {
+  const ds = buildSampleB3Dataset("ITUB4", 200);
+  const horizonBars = 15;
+  const ev = trainAndEvaluatePatternModel(ds.bars, horizonBars, 0.7);
+  const effectiveN = Math.floor(ev.testSamples / horizonBars);
+  assert.ok(ev.testSamples > 0, "janela de teste precisa estar preenchida");
+  assert.ok(effectiveN < 2, `esperado effectiveN < 2, obtido ${effectiveN} (testSamples=${ev.testSamples})`);
+  assert.equal(ev.up.brierTStat, 0);
+  assert.equal(ev.down.brierTStat, 0);
+  assert.equal(ev.up.passedGate, false);
+  assert.equal(ev.down.passedGate, false);
+  assert.equal(ev.passedGate, false);
+});
+
+test("gate da IA: ruído numérico próximo de zero (sd <= 1e-12) e NaN/Infinity retornam brierTStat = 0", () => {
+  // 100 amostras / horizon 5 -> effectiveN = 20 (>= 2), mas diffs com ruído ~1e-16 (sd <= 1e-12)
+  const nearZeroDiffs = Array.from({ length: 100 }, (_, i) => (i % 2 === 0 ? 1e-16 : 0));
+  assert.equal(computeBrierTStat(nearZeroDiffs, 5), 0);
+  // Série constante positiva (sd = 0) -> 0
+  assert.equal(computeBrierTStat(Array.from({ length: 100 }, () => 0.01), 5), 0);
+  // NaN / Infinity -> 0
+  assert.equal(computeBrierTStat([Number.NaN, 0.01, 0.02, 0.03, 0.04, 0.05], 1), 0);
+  assert.equal(computeBrierTStat([Number.POSITIVE_INFINITY, 0.01, 0.02, 0.03, 0.04, 0.05], 1), 0);
+  // Sinal real acima do piso numérico -> t positivo e finito
+  const realDiffs = Array.from({ length: 100 }, (_, i) => (i % 2 === 0 ? 0.02 : 0.01));
+  const tReal = computeBrierTStat(realDiffs, 5);
+  assert.ok(Number.isFinite(tReal) && tReal > 0);
 });

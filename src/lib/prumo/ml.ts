@@ -120,6 +120,24 @@ function emptyHead(label: "alta" | "baixa", reason: string): IALogisticHead {
   };
 }
 
+/**
+ * Estatística t conservadora para diferença de Brier sob rótulos sobrepostos de `horizonBars` barras:
+ * usa `effectiveN = floor(n / floor(max(1, horizonBars)))`, exige `effectiveN >= 2`,
+ * valores finitos e `sampleStd > 1e-12` para impedir explosão por ruído de ponto flutuante.
+ */
+export function computeBrierTStat(diffs: number[], horizonBars: number): number {
+  const safeHorizon = Math.max(1, Math.floor(horizonBars));
+  const effectiveN = Math.floor(diffs.length / safeHorizon);
+  const meanDelta = mean(diffs);
+  const sampleStd = stdDev(diffs);
+  const hasValidStats =
+    effectiveN >= 2 &&
+    Number.isFinite(meanDelta) &&
+    Number.isFinite(sampleStd) &&
+    sampleStd > 1e-12;
+  return hasValidStats ? meanDelta / (sampleStd / Math.sqrt(effectiveN)) : 0;
+}
+
 function evaluateHead(
   label: "alta" | "baixa",
   fit: { weights: number[]; bias: number },
@@ -156,11 +174,9 @@ function evaluateHead(
   const baselineAccuracy = baseCorrect / n;
   const brierScore = brier / n;
   const baselineBrier = baseBrier / n;
-  const sd = stdDev(diffs);
   // Rótulos de `horizonBars` barras se sobrepõem: as diferenças de Brier são autocorrelacionadas e o
-  // nº efetivo de amostras é ~n/horizonte. Dividir o t por sqrt(horizonte) corrige a inflação da estatística.
-  const rawT = zTest.length > 2 && sd > 1e-12 ? mean(diffs) / (sd / Math.sqrt(zTest.length)) : 0;
-  const brierTStat = rawT / Math.sqrt(Math.max(1, horizonBars));
+  // nº efetivo de amostras é floor(n / horizonte). Exige effectiveN >= 2 e desvios finitos > 1e-12.
+  const brierTStat = computeBrierTStat(diffs, horizonBars);
   const calibrationError = bins.reduce((acc, b) => (b.n > 0 ? acc + (b.n / n) * Math.abs(b.p / b.n - b.y / b.n) : acc), 0);
   const enough = zTest.length >= IA_MIN_TEST_SAMPLES;
   const calibrated = calibrationError <= IA_MAX_CALIBRATION_ERROR;

@@ -3,8 +3,10 @@ import test from "node:test";
 import {
   CANONICAL_DRIFT_STATES,
   CANONICAL_STRATEGY_STATES,
+  FRONTEND_CHECK_ADVISORY_ONLY,
   deriveGovernanceViewState,
   deriveStrategyLifecycleView,
+  hasAuthoritativePythonGate,
   normalizeDriftStabilityState,
   type GovernanceSummary,
 } from "./governance.ts";
@@ -295,4 +297,41 @@ test("alinhamento UI v3.1: 4 estados canônicos de drift e estágios de ciclo de
   assert.ok(opsSrc.includes("DRIFT: {govView.driftStabilityState}"), "ProductionOpsPanel deve exibir os 4 estados canônicos de drift");
   assert.ok(opsSrc.includes("getStrategyLifecycle"), "ProductionOpsPanel deve ler /api/v1/strategies/lifecycle");
   assert.ok(routeSrc.includes("getStrategyLifecycle"), "Rota principal deve ler /api/v1/strategies/lifecycle");
+});
+
+test("autoridade única Python: frontend é permanentemente consultivo e hasAuthoritativePythonGate exige travas íntegras", () => {
+  assert.equal(FRONTEND_CHECK_ADVISORY_ONLY, true);
+  assert.equal(hasAuthoritativePythonGate(null), false);
+  assert.equal(
+    hasAuthoritativePythonGate({
+      decision_authority: "quantitative_gate_only",
+      orders_enabled: false,
+      fail_closed: true,
+    }),
+    true,
+  );
+  assert.equal(
+    hasAuthoritativePythonGate({
+      decision_authority: "quantitative_gate_only",
+      orders_enabled: true,
+      fail_closed: true,
+    }),
+    false,
+  );
+  assert.equal(
+    hasAuthoritativePythonGate({
+      decision_authority: "quantitative_gate_only",
+      orders_enabled: false,
+      fail_closed: false,
+    }),
+    false,
+  );
+  assert.equal(
+    hasAuthoritativePythonGate({
+      decision_authority: "frontend_advisory",
+      orders_enabled: false,
+      fail_closed: true,
+    }),
+    false,
+  );
 });

@@ -2715,3 +2715,15 @@ Foram detectados e formalmente resolvidos **2 conflitos** entre `PLANO_ALPHA_PRU
   - `--dry-run` conflito de relógio (`UTC` vs `MT5_BROKER_BRT_PACKED_AS_UTC`): **`EXIT=1`** (`Conflito de relógio fail-closed`).
   - Janela curta MT5: **`MT5_UNAVAILABLE_OR_OFF_SESSION`** (sábado `is_b3_business_day=false` e `.venv-mt5` retornou `[-10003, "IPC initialize failed, MetaTrader 5 x64 not found"]`; zero dados simulados; registrado em `artifacts/capture_mt5_dryrun_and_window_validation_seed42.json`).
 - **Estado final:** **`AGUARDAR`** (`orders_enabled=false`, `entry_permitted=false`, `fail_closed=true`, `seed=42`, `WDO`/`SINACOR` bloqueados).
+
+
+---
+
+## Ciclo 101 — Hardening da Estatística `brierTStat` e Guarda de Autoridade Única Python na Camada Consultiva TypeScript
+- **Data/Horário:** 2026-12-26 14:24 BRT
+- **Branch:** `dev/quant-autonomo-v081` (HEAD `45eeb21`; `main`, arquivos constitucionais e núcleo Python intocados).
+- **Alterações cirúrgicas:**
+  - `src/lib/prumo/ml.ts` e `src/lib/prumo/hardening.test.ts`: extraída `computeBrierTStat(diffs, horizonBars)` usando `effectiveN = Math.floor(n / Math.max(1, Math.floor(horizonBars)))`, exigindo `effectiveN >= 2`, valores finitos e `sampleStd > 1e-12` (bloqueando explosão por ruído `~1e-16`, `NaN`/`Infinity` e janelas curtas).
+  - `src/lib/prumo/governance.ts` e `src/lib/prumo/governance.test.ts`: adicionados `FRONTEND_CHECK_ADVISORY_ONLY = true as const` e `hasAuthoritativePythonGate()` (exigindo `decision_authority === "quantitative_gate_only"`, `orders_enabled === false` e `fail_closed === true`).
+- **Verificação:** `npm run typecheck` (`0` erros) e `npm run test:quant` (**`55 / 55 passed`**).
+- **Estado final:** **`AGUARDAR`** (`orders_enabled=false`, `entry_permitted=false`, `fail_closed=true`, `seed=42`, `WDO`/`SINACOR` bloqueados).

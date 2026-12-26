@@ -324,3 +324,19 @@ export function assertNotBrowserFrontend(operation: string): void {
     );
   }
 }
+
+/** Qualquer diagnóstico em src/lib/prumo/* é permanentemente consultivo (Manifesto v3.1, Regra 1). */
+export const FRONTEND_CHECK_ADVISORY_ONLY = true as const;
+
+export function hasAuthoritativePythonGate(engineDecision: {
+  decision_authority?: string;
+  orders_enabled?: boolean;
+  fail_closed?: boolean;
+} | null): boolean {
+  return (
+    engineDecision !== null &&
+    engineDecision.decision_authority === "quantitative_gate_only" &&
+    engineDecision.orders_enabled === false &&
+    engineDecision.fail_closed === true
+  );
+}
