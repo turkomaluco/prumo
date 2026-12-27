@@ -2932,3 +2932,30 @@ Foram detectados e formalmente resolvidos **2 conflitos** entre `PLANO_ALPHA_PRU
   - **Item 8:** `ORB15_VWAP_VOL_BE1R` formalmente encerrada em **No-Go** (reprovada em `DSR`, `PBO`, `MinTRL`, `CPCV` e negativa nos 3 anos).
   - **Item 10:** ritual formal Go/No-Go mantido em **`AGUARDAR`** até existência de hipótese pré-registrada não-OHLCV aprovada simultaneamente em todos os gates congelados v3.1.
 - **Estado final:** **`AGUARDAR`** (`orders_enabled=false`, `entry_permitted=false`, `fail_closed=true`, `seed=42`, `WDO`/`SINACOR` bloqueados, `main` intocada).
+
+
+---
+
+## Ciclo 111 — Sincronização da Tríade em `111eb10`, Reconciliação de Auditoria Externa (`GPT + Claude + DeepSeek`) e Diferenciação L1 (`ausente` / `travado` / `cruzado`)
+- **Data/Horário:** 2026-12-27 20:39 BRT
+- **Branch de desenvolvimento:** `dev/quant-autonomo-v081` (HEAD `111eb10`; `main`, Holdout selado, Trial Ledger oficial e conversores legados 100% intocados; sem `git push`).
+- **Travas Permanentes Confirmadas:** `PRUMO_SEED=42` · `PYTHONHASHSEED=42` · `PRUMO_FAIL_CLOSED=true` · `PRUMO_ORDERS_ENABLED=false` · `entry_permitted=false` · teto `2,50 GB`/processo · `WDO/SINACOR` bloqueado (`validated: false`) · estado operacional **`AGUARDAR`**.
+
+### 1. Sincronização da Tríade em `111eb10`
+- **Notebook local (`C:\Projetos\prumo`):** `dev/quant-autonomo-v081` em `111eb10`.
+- **Remoto (`origin/dev/quant-autonomo-v081`):** alinhado em `111eb10`.
+- **VM `prumo-oci` (`/home/opc/projetos/prumo`):** sincronizada em `111eb10` sobre Oracle Linux 9.8 com **`Python 3.12.16`** (`.venv312` / `~/prumo_env.sh`).
+
+### 2. Cruzamento Externo (`GPT + Claude + DeepSeek`) e Reconciliação de Âncora
+- **Parecer consolidado externo:** PDF auditado (`SHA-256: 84789ee6...96ffd4`), com reconciliação explícita da cadeia de âncoras de commits na branch `dev/quant-autonomo-v081`:
+  - `1c57e0a` (itens 5 e 9: `convert_win_ticks_filtered.py` + `oci_l1_l2_collector.py`)
+  - `→ a117fdb` (registro do Ciclo 110 em `RELATORIO_EVOLUCAO_PRUMO.md`)
+  - `→ 03dfafe` (suítes `test_microstructure_no_lookahead.py` + `test_post_close_idempotency.py`)
+  - `→ 111eb10` (endurecimento de conservação exata de contagem, decomposição explícita `0x047E` / bit `1024` e guarda prospectiva pós-Holdout `>= 2026-12-17` / janela B3 `08:55–18:32` BRT).
+- **Diferenciação explícita de anomalias L1 em `scripts/convert_win_ticks_filtered.py` + `tests/test_convert_win_ticks_filtered.py`:** adicionados `l1_book_state` (`absent_or_zero` para `0/0` ou `<= 0`, `locked_book` para `bid == ask > 0`, `crossed_book` para `bid > ask > 0`, `normal_l1` para `bid < ask`) e `l1_anomaly_breakdown` no manifesto (com conferência de soma igual a `quarantine_crossed_or_zero`), sem alterar nenhum conversor legado nem o Trial Ledger oficial.
+
+### 3. Pendências Reais do Plano de 30 Dias (`11/14` concluídos)
+- **Item 6:** conciliação tarifária/SINACOR manual (mantém `WDO` bloqueado com `validated: false` e benchmark CDI/drawdown em `UNVALIDATED_PLACEHOLDER`).
+- **Item 8:** `ORB15_VWAP_VOL_BE1R` formalmente encerrada em **No-Go** (reprovada em todos os gates congelados v3.1).
+- **Item 10:** ritual formal Go/No-Go mantido em **`AGUARDAR`** até evidência estatística não-OHLCV aprovada simultaneamente em todos os critérios v3.1.
+- **Estado final:** **`AGUARDAR`** (`orders_enabled=false`, `entry_permitted=false`, `fail_closed=true`, `seed=42`, `WDO`/`SINACOR` bloqueados, `main` intocada).

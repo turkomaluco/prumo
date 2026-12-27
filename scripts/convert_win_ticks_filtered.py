@@ -189,7 +189,17 @@ def _convert_single_contract(
                    OR CAST({qb} AS DOUBLE) <= 0 OR CAST({qa} AS DOUBLE) <= 0
                    OR CAST({qb} AS DOUBLE) >= CAST({qa} AS DOUBLE)
                  THEN 1 ELSE 0
-            END AS _is_crossed_or_zero
+            END AS _is_crossed_or_zero,
+            CASE
+                WHEN CAST({qb} AS DOUBLE) IS NULL OR CAST({qa} AS DOUBLE) IS NULL
+                     OR CAST({qb} AS DOUBLE) <= 0 OR CAST({qa} AS DOUBLE) <= 0
+                    THEN 'absent_or_zero'
+                WHEN CAST({qb} AS DOUBLE) = CAST({qa} AS DOUBLE)
+                    THEN 'locked_book'
+                WHEN CAST({qb} AS DOUBLE) > CAST({qa} AS DOUBLE)
+                    THEN 'crossed_book'
+                ELSE 'normal_l1'
+            END AS l1_book_state
         FROM _raw_src;
         """
     )
@@ -207,7 +217,10 @@ def _convert_single_contract(
             SUM(_is_crossed_or_zero) AS quarantine_crossed_or_zero,
             SUM(CASE WHEN _is_crossed_or_zero = 0 AND core_flag IN (56, 88, 2, 4, 6) THEN 1 ELSE 0 END) AS l1_clean_rows,
             SUM(CASE WHEN _is_crossed_or_zero = 1 OR core_flag = 120 THEN 1 ELSE 0 END) AS quarantine_rows,
-            SUM(_has_bit_1024) AS rows_with_bit_1024
+            SUM(_has_bit_1024) AS rows_with_bit_1024,
+            SUM(CASE WHEN l1_book_state = 'absent_or_zero' THEN 1 ELSE 0 END) AS absent_or_zero_rows,
+            SUM(CASE WHEN l1_book_state = 'locked_book' THEN 1 ELSE 0 END) AS locked_book_rows,
+            SUM(CASE WHEN l1_book_state = 'crossed_book' THEN 1 ELSE 0 END) AS crossed_book_rows
         FROM _classified_ticks;
         """
     ).fetchone()
@@ -218,6 +231,9 @@ def _convert_single_contract(
     quarantine_rows = int(stats[9] or 0)
     rows_with_bit_1024 = int(stats[10] or 0)
     rows_without_bit_1024 = total_rows - rows_with_bit_1024
+    absent_or_zero_rows = int(stats[11] or 0)
+    locked_book_rows = int(stats[12] or 0)
+    crossed_book_rows = int(stats[13] or 0)
 
     if total_rows <= 0:
         raise ValueError(f"BLOQUEADO (fail-closed): arquivo vazio: {src_path.name}")
@@ -342,6 +358,15 @@ def _convert_single_contract(
             "rows_with_bit_1024": rows_with_bit_1024,
             "rows_without_bit_1024": rows_without_bit_1024,
             "role": BITMASK_047E_DECOMPOSITION["bits"]["0x0400"]["role"],
+        },
+        "l1_anomaly_breakdown": {
+            "absent_or_zero": absent_or_zero_rows,
+            "locked_bid_eq_ask": locked_book_rows,
+            "crossed_bid_gt_ask": crossed_book_rows,
+            "sum_l1_anomalies": absent_or_zero_rows + locked_book_rows + crossed_book_rows,
+            "matches_quarantine_crossed_or_zero": (
+                (absent_or_zero_rows + locked_book_rows + crossed_book_rows) == int(stats[7] or 0)
+            ),
         },
         "conservation_check": {
             "total_rows": total_rows,

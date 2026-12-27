@@ -182,3 +182,76 @@ def test_bitmask_0x047e_decomposition_bit1024_and_exact_conservation_fail_closed
         )
     assert not (out_bad / "contract=WINZ26" / "l1_clean.parquet").exists()
     assert not (out_bad / "contract=WINZ26" / "quarantine.parquet").exists()
+
+
+def test_differentiates_absent_zero_locked_and_crossed_book_in_quarantine(tmp_path: Path):
+    src = _write_ticks(
+        tmp_path / "WING27_ticks.parquet",
+        [
+            # 2 linhas L1 normais limpas (bid < ask)
+            (128500.0, 128505.0, 1080),  # trade_buy normal_l1
+            (128500.0, 128505.0, 1112),  # trade_sell normal_l1
+            # 2 ausencias / zeros (0/0 e bid=0)
+            (0.0, 0.0, 1080),            # absent_or_zero
+            (0.0, 128505.0, 1026),       # absent_or_zero
+            # 2 livros travados (bid == ask > 0)
+            (128505.0, 128505.0, 1026),  # locked_book
+            (128510.0, 128510.0, 1080),  # locked_book
+            # 1 livro cruzado (bid > ask > 0)
+            (128515.0, 128505.0, 1026),  # crossed_book
+            # 1 ambiguo 120 com livro L1 normal (normal_l1 em quarentena)
+            (128500.0, 128505.0, 1144),  # normal_l1 + quarantine_ambiguous_120
+        ],
+    )
+    out_dir = tmp_path / "ticks_filtered_states"
+    manifest_json = tmp_path / "manifest_states.json"
+
+    manifest = filt_mod.convert_win_ticks_filtered(
+        input_files=[src],
+        out_dir=out_dir,
+        manifest_json=manifest_json,
+    )
+
+    c = manifest["contracts"][0]
+    assert c["conservation_check"] == {
+        "total_rows": 8,
+        "l1_clean_rows": 2,
+        "quarantine_rows": 6,
+        "sum_clean_plus_quarantine": 8,
+        "unaccounted_rows": 0,
+        "exact_match": True,
+    }
+    assert c["l1_anomaly_breakdown"] == {
+        "absent_or_zero": 2,
+        "locked_bid_eq_ask": 2,
+        "crossed_bid_gt_ask": 1,
+        "sum_l1_anomalies": 5,
+        "matches_quarantine_crossed_or_zero": True,
+    }
+    assert c["counts"]["quarantine_crossed_or_zero"] == 5
+    assert c["counts"]["quarantine_ambiguous_120"] == 1
+
+    quar_pq = out_dir / "contract=WING27" / "quarantine.parquet"
+    clean_pq = out_dir / "contract=WING27" / "l1_clean.parquet"
+    con = duckdb.connect(":memory:")
+    try:
+        quar_states = dict(
+            con.execute(
+                f"SELECT l1_book_state, COUNT(*) FROM read_parquet('{quar_pq.as_posix()}') GROUP BY 1"
+            ).fetchall()
+        )
+        clean_states = dict(
+            con.execute(
+                f"SELECT l1_book_state, COUNT(*) FROM read_parquet('{clean_pq.as_posix()}') GROUP BY 1"
+            ).fetchall()
+        )
+    finally:
+        con.close()
+
+    assert quar_states == {
+        "absent_or_zero": 2,
+        "locked_book": 2,
+        "crossed_book": 1,
+        "normal_l1": 1,
+    }
+    assert clean_states == {"normal_l1": 2}
