@@ -2827,3 +2827,39 @@ Foram detectados e formalmente resolvidos **2 conflitos** entre `PLANO_ALPHA_PRU
   - `scripts/catalog_and_leak_test.py --data-dir data/parquet/m1/WIN@D_2022_2024`: **`PASS`** (`3` partições, `412.560` linhas, `0` corrompidas, `causal_truncation_passed=true`, `causal_max_abs_diff=0.0`, `causal_perm_p_value=0.2189`, `synthetic_leak_detected=true` `p=0.005`, `71,42 MB` RSS).
   - `pytest -v tests/test_scripts_parquet_gates_catalog.py`: **`5 passed in 4.82s`**.
 - **Estado final:** **`AGUARDAR`** (`orders_enabled=false`, `entry_permitted=false`, `fail_closed=true`, `seed=42`, `WDO`/`SINACOR` bloqueados, `main` intocada).
+
+
+---
+
+## Ciclo 107 — Encerramento Formal da Família OHLCV M5 (`ORB15_VWAP_VOL_BE1R`), Paridade `prumo-oci` (Oracle Linux 9.8 / Python 3.12.16) e Quarentena Analítica do Bitmask `1024` (`0x0400`)
+- **Data/Horário:** 2026-12-27 19:15 BRT
+- **Branch de desenvolvimento:** `dev/quant-autonomo-v081` (commit base `1d63904`; `main` preservada intacta; Holdout selado `boundary_sha256: 5e9289f792efd985cad461acf9e6bab1dda4f7711a906e81b58d5a7b562bb8be` e Trial Ledger oficial 100% intocados; sem `git push`).
+- **Travas Permanentes Confirmadas:** `PRUMO_SEED=42` · `PYTHONHASHSEED=42` · `PRUMO_FAIL_CLOSED=true` · `PRUMO_ORDERS_ENABLED=false` · `entry_permitted=false` · `WDO/SINACOR` bloqueado (`validated: false`) · estado operacional **`AGUARDAR`**.
+
+### 1. Encerramento Formal da Família OHLCV M5 (`ORB15_VWAP_VOL_BE1R`)
+- **Avaliação ex-Holdout (`2022-01-03` a `2024-12-30` BRT, `748` pregões elegíveis excluindo gap `2024-09-27`, `82.417` barras M5 causais, `0` sobreposição com Holdout, custos reais WIN validados + latência `80 ms`):**
+  - **`WIN@D_2022_2024` (`0` off-tick na grade 5 pts):** `682` trades, WR `34,31%`, Bruto `-R$ 9.846,00`, Taxas `R$ 409,20`, **Líquido 1x `-R$ 10.255,20`** (negativo nos 3 anos: `2022 -R$ 4.911,80`, `2023 -R$ 3.272,40`, `2024 -R$ 2.071,00`), Estresse `+25%` **`-R$ 11.591,50`**, Estresse `2x` `-R$ 15.807,40`.
+  - **`WIN$_2022_2024` (`329.768` fechamentos M1 off-tick — impróprio para tick/slippage):** `688` trades, WR `34,45%`, **Líquido 1x `-R$ 10.183,80`** (negativo nos 3 anos: `2022 -R$ 4.863,60`, `2023 -R$ 3.895,60`, `2024 -R$ 1.424,60`), Estresse `+25%` **`-R$ 11.443,00`**.
+- **Dry-run em `scripts/prumo_gates.py` (limiares congelados v3.1, `N_global=90`, `seed=42`):**
+  - **`statistical_gates_passed = false` · `operational_decision = AGUARDAR`**: `DSR = 0.000052` (`< 0.95`), `PBO = 0.3429` (`> 0.10`), `MinTRL = None` (Sharpe diário `-0.1306 <= 0`), `CPCV = 0.00` (`< 0.60`, `15/15` caminhos inativos em treino), expectativa diária `-R$ 13,71` (`IC 95% = [-21,16, -5,17]`), reprovação sob estresse `+25%`, Top-5 e estabilidade `±5%` (`5/5` vizinhos negativos).
+- **Decisão Científica:** **ENCERRAMENTO FORMAL** da família OHLCV M5 (`ORB15_VWAP_VOL_BE1R` / `win_orb_vol_m5`), vedando otimizações ou reabertura sem novo pré-registro causal auditado. Evidências preservadas intactas em `artifacts/dryrun_orb15_gates_ledger_seed42.jsonl` (`seq=1`, `entry_sha256: fa8b1c0b1d73d00a3ef6e2234887372651aba6d017100a7d7c5371e51d5125e0`, cadeia `SHA-256` verificada `valid=true`), `artifacts/dryrun_orb15_gates_report_seed42.json` e `artifacts/orb15_wind_vs_wins_dryrun_seed42.json`.
+
+### 2. Conclusão do Pipeline na VM `prumo-oci` (Oracle Linux 9.8 / Python 3.12.16)
+- Ambiente de pesquisa remota consolidado em **Oracle Linux 9.8** com **Python `3.12.16`** (`.venv312` e `~/prumo_env.sh` atualizados com travas congeladas `PRUMO_SEED=42`, `PYTHONHASHSEED=42`, `PRUMO_FAIL_CLOSED=true`, `PRUMO_ORDERS_ENABLED=false` e teto DuckDB `memory_limit <= 2.5GB`, padrão `1GB`, `threads=2`).
+- Conversão e catalogação concluídas na `prumo-oci` com **`412.560` barras M1 `WIN@D` (2022–2024)** em Parquet `ZSTD` e **paridade `SHA-256` confirmada** entre a VM e o notebook local:
+  - CSV de origem `WIN@D_M1_202201030900_202412301824.csv`: `9b04ab61a9d478d07d1d99ed901e095b7511baedb3a7dd772c230097ab13a3ab`
+  - `year=2022/data.parquet` (`136.043` barras): `0e46e001d9e93a9a07a8589671133a8c74948df11d935c85c6320b63b7312a93`
+  - `year=2023/data.parquet` (`134.962` barras): `530759e70fb1af3f1f27cfc259f4e6f16a8cf60dc0fab4d4a237bbde3a38eee7`
+  - `year=2024/data.parquet` (`141.555` barras): `7fdc2019549cb3bfd75a8dbd544ed11f7338094d9d0bbcdc9b842aedb9ec8acc`
+
+### 3. Quarentena Analítica do Bitmask `1024` (`0x0400`) em `data/mt5_raw/ticks_dom/` e Próxima Hipótese de Auditoria
+- **Auditoria preservada em `artifacts/ticks_dom_quarantine_audit_seed42.json` (`0` arquivos brutos alterados):**
+  - `100%` dos registros nos 3 arquivos WIN (`75.000` linhas) carregam o bit estendido MT5 `1024` (`0x0400`), mantendo `0` linhas elegíveis sob o filtro estrito `{56, 88, 120}` em `scripts/convert_ticks_parquet.py` (`fail_closed` preservado):
+    - `WING27_ticks.parquet` (`25.000` linhas): `942` crosses ativos (`149` `bid > ask`, `793` `bid == ask`), `24.058` linhas com quote `bid < ask`; flags observadas: `1112` (`8.721`), `1080` (`7.986`, 9 crosses), `1026` (`3.752`, **923 crosses**), `1028` (`3.470`, 8 crosses), `1144` (`1.069` ambíguos `BUY|SELL`), `1030` (`2`, 2 crosses).
+    - `WINZ26_ticks.parquet` (`25.000` linhas): `419` crosses ativos (`85` `bid > ask`, `334` `bid == ask`), `24.581` linhas com quote `bid < ask`; flags observadas: `1080` (`11.580`, 44 crosses), `1112` (`11.305`, 1 cross), `1026` (`898`, **366 crosses**), `1028` (`892`, 5 crosses), `1144` (`322` ambíguos), `1030` (`3`, 3 crosses).
+    - `WIN$N_ticks.parquet` (`25.000` linhas): `25.000/25.000` resets zerados (`bid=0, ask=0`, `flag=1080`) — série contínua sintética trade-only sem livro L1 (`0` linhas limpas de quote).
+- **Próxima Hipótese de Auditoria Sugerida (sem relaxar `fail_closed`):**
+  - **Identificador proposto (pré-registro de auditoria técnica, não-alpha):** `AUD-WIN-MICRO-BIT1024-001-v1` — auditar em lote de contratos individuais `WIN` (`WING27` / contratos futuros vigentes fora do Holdout, nunca `WIN$N`) a semântica do bit `0x0400` no feed MT5/Rico-PRD e validar uma **pipeline de auditoria de dois estágios estritamente fail-closed**:
+    1. Segregar explicitamente eventos **quote-only** (`(flags & ~0x0400) in {2, 4, 6}`, onde ocorrem `87%–98%` dos crosses `bid >= ask`) dos eventos de **negócio** (`(flags & ~0x0400) in {56, 88}`), mantendo bloqueio/quarentena obrigatória para flags ambíguas `120`/`1144` (`BUY|SELL`), bits desconhecidos fora de `0x047E` e qualquer `bid >= ask` no pregão contínuo (`09:05:01–18:24:59` BRT).
+    2. Somente após comprovar integridade L1/trade em janela multi-pregão ex-Holdout (`>= 20` pregões contínuos de contrato individual `WIN` capturados via `tools/capture_mt5_ticks_isolated.py` com `clock_tz=BRT` e `verify_ledger_chain=true`), avaliar nova hipótese causal **não-OHLCV** de microestrutura (família A: desequilíbrio de agressão unívoca `{56, 88}` / absorção no livro L1) sob os limiares congelados v3.1 (`DSR >= 0.95`, `PBO <= 0.10`, `OOS >= 1.2×MinTRL`, `CPCV >= 0.60`, `+25%` custos/slippage).
+- **Estado final:** **`AGUARDAR`** (`orders_enabled=false`, `entry_permitted=false`, `fail_closed=true`, `seed=42`, `WDO`/`SINACOR` bloqueados, `main` intocada).
