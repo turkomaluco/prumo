@@ -2880,3 +2880,29 @@ Foram detectados e formalmente resolvidos **2 conflitos** entre `PLANO_ALPHA_PRU
   - **`WING27_ticks.parquet` + `WINZ26_ticks.parquet`:** **`39.538` trades direcionais unívocos** com livro L1 limpo (`bid > 0`, `ask > 0`, `bid < ask`), sendo **`19.513` `trade_buy`** (`7.977` em `WING27` + `11.536` em `WINZ26`) e **`20.025` `trade_sell`** (`8.721` em `WING27` + `11.304` em `WINZ26`), além de `9.017` `quote_only`, `1.391` `quarantine_ambiguous_120` e `1.361` `quarantine_crossed_or_zero` (`942` em `WING27` + `419` em `WINZ26`).
   - **`WIN$N_ticks.parquet`:** **`25.000/25.000` zerados em L1** (`bid=0, ask=0` -> `0` `trade_buy`, `0` `trade_sell`, `0` `quote_only`, `25.000` `quarantine_crossed_or_zero`), confirmando indisponibilidade de livro L1 na série sintética contínua.
 - **Estado final:** **`AGUARDAR`** (`orders_enabled=false`, `entry_permitted=false`, `fail_closed=true`, `seed=42`, `WDO`/`SINACOR` bloqueados, `main` intocada).
+
+
+---
+
+## Ciclo 109 — Agregador M1 de Microestrutura em Quarentena (`13bc378`), Timer Pós-Fechamento `prumo-oci` (`dry-run` OK) e Auditoria de Features `WIN@D` com Benchmark `UNVALIDATED_PLACEHOLDER` (`848945c`)
+- **Data/Horário:** 2026-12-27 19:37 BRT
+- **Branch de desenvolvimento:** `dev/quant-autonomo-v081` (commits `13bc378` e `848945c`; `main`, Holdout selado, Trial Ledger oficial e conversores existentes 100% intocados; sem `git push`).
+- **Travas Permanentes Confirmadas:** `PRUMO_SEED=42` · `PYTHONHASHSEED=42` · `PRUMO_FAIL_CLOSED=true` · `PRUMO_ORDERS_ENABLED=false` · `entry_permitted=false` · `WDO/SINACOR` bloqueado (`validated: false`) · estado operacional **`AGUARDAR`**.
+
+### Item 7 — Agregador Isolado de Microestrutura M1 em Quarentena (`13bc378`)
+- Criados `scripts/build_win_micro_m1.py` (DuckDB streaming `memory_limit='1GB'`, `threads=2`, teto `<= 2,50 GB`, escrita atômica `.tmp` → `os.replace`, compressão `ZSTD`, `epoch_mode=MT5_BROKER_BRT_PACKED_AS_UTC` convertido para `datetime_utc` truncado ao minuto sem duplo offset) e `tests/test_build_win_micro_m1.py` (`3 passed in 1.37s`).
+- Execução sobre `data/mt5_raw/ticks_dom/` (`PASS`, pico RSS `51,53 MB`, `strategy_promoted: false`, bloqueando `WDO$N_ticks.parquet`, `WDOF27_ticks.parquet` e `WIN$N_ticks.parquet`):
+  - `contract=WING27/data.parquet`: `93` barras M1 (`19:59–21:31+00`), `7.977` `buy_trades` (`34.484` vol), `8.721` `sell_trades` (`40.814` vol), `delta_vol=-6.330`, `1.069` `neutral_120`, `7.224` `quote_only`, `942` `crossed/zero`, `spread_median=5.0 pts` (`output_sha256: 9a8a63cd24528f97...`).
+  - `contract=WINZ26/data.parquet`: `31` barras M1 (`21:01–21:31+00`), `11.536` `buy_trades` (`86.976` vol), `11.304` `sell_trades` (`87.467` vol), `delta_vol=-491`, `322` `neutral_120`, `1.793` `quote_only`, `419` `crossed/zero`, `spread_median=5.0 pts` (`output_sha256: ec73d89ca170c392...`).
+  - Manifesto preservado em `artifacts/win_micro_m1_build_seed42.json` (`SHA-256: 7ca5675ed736e08edcc80ae81fa58f051cb73d806d74f9cf5e4005eddaa07680`).
+
+### Item 11 — Timer Pós-Fechamento B3 `prumo-oci` (`848945c`, `dry-run` OK sem ativar produção)
+- Criados `scripts/oci_post_close_timer.sh` (LF puro, `~/prumo_env.sh`, `.venv312`, `flock` exclusivo, índice append-only por pregão com `SHA-256`, bloqueio explícito `WDO`) e `docs/oci_post_close_systemd.md` (templates `systemd` com `MemoryMax=2560M` e caminho `/home/opc/projetos/prumo`).
+- Validação via SSH na `prumo-oci` (sem ativar timer `systemd` e com remoção do temporário `/tmp`): `bash -n` **`BASH_SYNTAX_OK`** e `--dry-run` **`exit 0`** (`prumo_repo=/home/opc/projetos/prumo`, `duckdb_memory_limit=1GB`, `threads=2`, `AGUARDAR`, `orders_enabled=false`, `fail_closed=true`, `wdo_costs_validated=false`).
+
+### Item 12 — Auditoria de Features Causais e Benchmark `UNVALIDATED_PLACEHOLDER` em `WIN@D_2022_2024` (`848945c`)
+- Criado `scripts/build_win_features_bench_audit.py` e executado somente-leitura sobre `data/parquet/m1/WIN@D_2022_2024/`: **`PASS_AUDIT_ONLY`** (`412.560` barras M1, `748` pregões elegíveis excluindo gap `2024-09-27`, `0` duplicatas, `0` OHLC inválido, `0` off-tick 5 pts, **`0` sobreposição com Holdout selado** `boundary_sha256: 5e9289f7...`, pico RSS `52,07 MB`).
+- Benchmark CDI e drawdown explicitamente marcados como **`UNVALIDATED_PLACEHOLDER`** (`sinacor_reconciled: false`, `usable_for_strategy_promotion: false`, `strategy_promoted: false`).
+- Relatório preservado em `artifacts/win_features_bench_audit_seed42.json` (`SHA-256: 8acea34cec28c79adbb6f72303b3c5b02caa6b8b5bff8e9f5d886c39680de62f`).
+- Suíte de regressão (`tests/test_build_win_micro_m1.py`, `tests/test_audit_win_micro_bit1024.py`, `tests/test_scripts_parquet_gates_catalog.py`): **`12 passed in 4.18s`**.
+- **Estado final:** **`AGUARDAR`** (`orders_enabled=false`, `entry_permitted=false`, `fail_closed=true`, `seed=42`, `WDO`/`SINACOR` bloqueados, `main` intocada).
