@@ -2863,3 +2863,20 @@ Foram detectados e formalmente resolvidos **2 conflitos** entre `PLANO_ALPHA_PRU
     1. Segregar explicitamente eventos **quote-only** (`(flags & ~0x0400) in {2, 4, 6}`, onde ocorrem `87%–98%` dos crosses `bid >= ask`) dos eventos de **negócio** (`(flags & ~0x0400) in {56, 88}`), mantendo bloqueio/quarentena obrigatória para flags ambíguas `120`/`1144` (`BUY|SELL`), bits desconhecidos fora de `0x047E` e qualquer `bid >= ask` no pregão contínuo (`09:05:01–18:24:59` BRT).
     2. Somente após comprovar integridade L1/trade em janela multi-pregão ex-Holdout (`>= 20` pregões contínuos de contrato individual `WIN` capturados via `tools/capture_mt5_ticks_isolated.py` com `clock_tz=BRT` e `verify_ledger_chain=true`), avaliar nova hipótese causal **não-OHLCV** de microestrutura (família A: desequilíbrio de agressão unívoca `{56, 88}` / absorção no livro L1) sob os limiares congelados v3.1 (`DSR >= 0.95`, `PBO <= 0.10`, `OOS >= 1.2×MinTRL`, `CPCV >= 0.60`, `+25%` custos/slippage).
 - **Estado final:** **`AGUARDAR`** (`orders_enabled=false`, `entry_permitted=false`, `fail_closed=true`, `seed=42`, `WDO`/`SINACOR` bloqueados, `main` intocada).
+
+
+---
+
+## Ciclo 108 — Implementação da Auditoria `AUD-WIN-MICRO-BIT1024-001-v1`, Segregação `0x047E` em `ticks_dom/` e Paridade OCI (`15fe775`)
+- **Data/Horário:** 2026-12-27 19:24 BRT
+- **Branch de desenvolvimento:** `dev/quant-autonomo-v081` (commit `65225b6`, base `15fe775`; `main`, Holdout selado, Trial Ledger oficial e conversores existentes 100% intocados; sem `git push`).
+- **Travas Permanentes Confirmadas:** `PRUMO_SEED=42` · `PYTHONHASHSEED=42` · `PRUMO_FAIL_CLOSED=true` · `PRUMO_ORDERS_ENABLED=false` · `entry_permitted=false` · `WDO/SINACOR` bloqueado (`validated: false`) · estado operacional **`AGUARDAR`**.
+- **Paridade da VM `prumo-oci`:** sincronizada via SSH (`fast-forward 1d63904..15fe775`) em Oracle Linux 9.8 / `Python 3.12.16` (`$PRUMO_PYTHON`).
+- **Entregáveis comitados em `65225b6`:**
+  - `scripts/audit_win_micro_bit1024.py`: auditoria somente-leitura/quarentena via DuckDB streaming (`memory_limit='1GB'`, `threads=2`, teto `<= 2.50 GB`, escrita atômica `.tmp` → `os.replace`, bloqueio fail-closed para qualquer arquivo `WDO/SINACOR` e qualquer bit fora da máscara `0x047E`).
+  - `tests/test_audit_win_micro_bit1024.py`: `4 passed in 2.88s` cobrindo bitmask `0x0400`, separação `quote_only` vs. `trade_buy`/`trade_sell`, quarentena `120`/`1144`, `bid >= ask`, `bid=0/ask=0`, bits desconhecidos fora de `0x047E`, bloqueio `WDO` e teto de memória.
+- **Resultado da auditoria sobre `data/mt5_raw/ticks_dom/` (`artifacts/aud_win_micro_bit1024_001_v1_seed42.json`, coberto por `.gitignore:36`, `6.349 bytes`, `SHA-256: 1cb86593d3aae92fe49375ca19de9a27b064e459981d8cc52f124b23e0483272`, pico RSS `49,83 MB`):**
+  - **Conformidade de bitmask `0x047E`:** `0` registros com bits desconhecidos em `75.000` ticks auditados (`status: PASS`, `WDO$N_ticks.parquet`/`WDOF27_dom.parquet`/`WDOF27_ticks.parquet` ignorados/bloqueados sem leitura).
+  - **`WING27_ticks.parquet` + `WINZ26_ticks.parquet`:** **`39.538` trades direcionais unívocos** com livro L1 limpo (`bid > 0`, `ask > 0`, `bid < ask`), sendo **`19.513` `trade_buy`** (`7.977` em `WING27` + `11.536` em `WINZ26`) e **`20.025` `trade_sell`** (`8.721` em `WING27` + `11.304` em `WINZ26`), além de `9.017` `quote_only`, `1.391` `quarantine_ambiguous_120` e `1.361` `quarantine_crossed_or_zero` (`942` em `WING27` + `419` em `WINZ26`).
+  - **`WIN$N_ticks.parquet`:** **`25.000/25.000` zerados em L1** (`bid=0, ask=0` -> `0` `trade_buy`, `0` `trade_sell`, `0` `quote_only`, `25.000` `quarantine_crossed_or_zero`), confirmando indisponibilidade de livro L1 na série sintética contínua.
+- **Estado final:** **`AGUARDAR`** (`orders_enabled=false`, `entry_permitted=false`, `fail_closed=true`, `seed=42`, `WDO`/`SINACOR` bloqueados, `main` intocada).
