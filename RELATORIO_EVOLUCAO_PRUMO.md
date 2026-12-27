@@ -2906,3 +2906,29 @@ Foram detectados e formalmente resolvidos **2 conflitos** entre `PLANO_ALPHA_PRU
 - Relatório preservado em `artifacts/win_features_bench_audit_seed42.json` (`SHA-256: 8acea34cec28c79adbb6f72303b3c5b02caa6b8b5bff8e9f5d886c39680de62f`).
 - Suíte de regressão (`tests/test_build_win_micro_m1.py`, `tests/test_audit_win_micro_bit1024.py`, `tests/test_scripts_parquet_gates_catalog.py`): **`12 passed in 4.18s`**.
 - **Estado final:** **`AGUARDAR`** (`orders_enabled=false`, `entry_permitted=false`, `fail_closed=true`, `seed=42`, `WDO`/`SINACOR` bloqueados, `main` intocada).
+
+
+---
+
+## Ciclo 110 — Consolidação dos Itens 5 e 9 (`1c57e0a`), Sincronização da Tríade em `1c57e0a` e Status do Plano de 30 Dias (`11/14`)
+- **Data/Horário:** 2026-12-27 19:57 BRT
+- **Branch de desenvolvimento:** `dev/quant-autonomo-v081` (commit consolidado `1c57e0a`; `main`, Holdout selado, Trial Ledger oficial e conversores existentes 100% intocados; sem `git push`).
+- **Travas Permanentes Confirmadas:** `PRUMO_SEED=42` · `PYTHONHASHSEED=42` · `PRUMO_FAIL_CLOSED=true` · `PRUMO_ORDERS_ENABLED=false` · `entry_permitted=false` · `WDO/SINACOR` bloqueado (`validated: false`) · estado operacional **`AGUARDAR`**.
+
+### 1. Commit `1c57e0a` (Itens 5 e 9)
+- **Item 5 (`scripts/convert_win_ticks_filtered.py` + `tests/test_convert_win_ticks_filtered.py`):** conversor streaming DuckDB (`memory_limit='1GB'`, `threads=2`, teto `<= 2,50 GB`, escrita atômica `.tmp` → `os.replace`, Parquet `ZSTD`) operando em quarentena (`data/parquet/ticks_filtered/`), segregando via bitmask `0x047E` / `(flags & ~0x0400)` em `WING27` (`22.989` L1 limpas + `2.011` quarentena) e `WINZ26` (`24.259` L1 limpas + `741` quarentena), bloqueando `WDO/SINACOR`, `WIN$N` sem L1 e bits desconhecidos (`PASS`, `50,52 MB` RSS; manifesto `artifacts/win_ticks_filtered_build_seed42.json`, `SHA-256: 538121c8f694c4ba92399d7513141ae4ed1525a7be46dad4548f1a758817d33e`).
+- **Item 9 (`scripts/oci_l1_l2_collector.py` + `tests/test_oci_l1_l2_collector.py`):** coletor leve L1/L2 em modo `--dry-run`/validação de esquema (PyArrow alinhado a `config/params.yaml`, particionamento diário por contrato WIN, índice `SHA-256`, bloqueio fail-closed `WDO`/live, `broker_connected: false`, `files_written: 0`, `67,65 MB` RSS).
+- **Verificação:** `pytest -q tests/test_convert_win_ticks_filtered.py tests/test_oci_l1_l2_collector.py` → **`5 passed in 2.06s`**.
+
+### 2. Tríade Sincronizada em `1c57e0a`
+- **Notebook local (`C:\Projetos\prumo`):** `dev/quant-autonomo-v081` em `1c57e0a` (working tree limpo).
+- **Remoto (`origin/dev/quant-autonomo-v081`):** alinhado em `1c57e0a`.
+- **VM `prumo-oci` (`/home/opc/projetos/prumo`):** sincronizada via fast-forward em `1c57e0a` sobre Oracle Linux 9.8 com **`Python 3.12.16`** (`.venv312` / `~/prumo_env.sh`).
+
+### 3. Progresso do Plano de 30 Dias (`11/14` concluídos)
+- **Concluídos:** `11 / 14` itens de fundação, governança, auditoria de microestrutura, infraestrutura OCI e validação estatística fail-closed.
+- **Pendentes (`3 / 14`):**
+  - **Item 6:** conciliação tarifária/SINACOR manual (mantém `WDO` bloqueado com `validated: false` e benchmark CDI/drawdown em `UNVALIDATED_PLACEHOLDER`).
+  - **Item 8:** `ORB15_VWAP_VOL_BE1R` formalmente encerrada em **No-Go** (reprovada em `DSR`, `PBO`, `MinTRL`, `CPCV` e negativa nos 3 anos).
+  - **Item 10:** ritual formal Go/No-Go mantido em **`AGUARDAR`** até existência de hipótese pré-registrada não-OHLCV aprovada simultaneamente em todos os gates congelados v3.1.
+- **Estado final:** **`AGUARDAR`** (`orders_enabled=false`, `entry_permitted=false`, `fail_closed=true`, `seed=42`, `WDO`/`SINACOR` bloqueados, `main` intocada).
