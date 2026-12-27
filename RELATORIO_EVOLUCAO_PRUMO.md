@@ -2785,3 +2785,45 @@ Foram detectados e formalmente resolvidos **2 conflitos** entre `PLANO_ALPHA_PRU
 - **Branch:** dev/quant-autonomo-v081 (commit 14acd80; AGUARDAR, orders_enabled=false, fail_closed=true, seed=42)
 - **Arquivo:** src/components/prumo/PrumoFocusView.tsx:107-235 (ProductionOpsPanel.tsx restaurado para manter contrato em governance.test.ts:297)
 - **Verificacao:** npm run typecheck (0 erros) e npm run test:quant (55 passed)
+
+
+---
+
+## Ciclo 105 — Scripts DuckDB/Parquet, Gates v3.1 com Ledger SHA-256 e Catálogo SQLite Anti-Vazamento (com Registro de Conflitos Constitucionais)
+- **Data/Horário:** 2026-12-27 18:46 BRT
+- **Branch de desenvolvimento:** `dev/quant-autonomo-v081` (`main` preservada intacta; arquivos constitucionais 4/4 SHA-256 validados sem alteração; `orders_enabled=false`, `entry_permitted=false`, `fail_closed=true`, `PRUMO_SEED=42`, `PYTHONHASHSEED=42`, `WDO`/`SINACOR` bloqueados `costs_validated=false`, estado operacional `AGUARDAR`).
+- **Conflitos Constitucionais Documentados (Protocolo Obrigatório `AGENTS.md`):**
+  1. **`PBO < 0.40` vs. `PBO <= 0.10` (Manifesto v3.1 Seção 8 / `validation_thresholds.yaml`):** a solicitação mencionou `PBO < 0.40` para `scripts/prumo_gates.py`. Conforme o protocolo de conflito, o afrouxamento foi **interrompido** e prevaleceu integralmente o limiar congelado **`PBO <= 0.10`** lido em runtime via `prumo_engine.policy_loader` e `prumo_engine.validation` (com rejeição fail-closed de qualquer override `pbo_max > 0.10`).
+  2. **`memory_limit='3GB'` vs. Teto v3.1 `<= 2,5 GB` / `duckdb_memory_limit='1GB'` (Manifesto v3.1 Seção 11 / `validation_thresholds.yaml` / `config/params.yaml`):** a solicitação mencionou `memory_limit='3GB'` para `scripts/convert_ticks_parquet.py`. O afrouxamento acima de `2,5 GB` por processo foi **interrompido**; o script usa `duckdb_memory_limit='1GB'` por padrão e `threads <= 2` (`hardware_budget.clamp_workers`), bloqueando em fail-closed valores acima de `2,5 GB` (`max_ram_gb_per_process`).
+- **Ambiente Python verificado:** `engine/.venv/Scripts/python.exe` (Python `3.15.2`) já possuía `duckdb 2.0.1`, `pyarrow 26.0.1` e `pytest 9.2.0` instalados (nenhuma instalação adicional necessária; o Python global `C:\Python315\python.exe` não possui esses pacotes, devendo-se usar o venv do projeto).
+- **Arquivos criados:**
+  - `scripts/convert_ticks_parquet.py`: conversão streaming via DuckDB (`memory_limit='1GB'` padrão / teto `<= 2.5GB`, `threads=2`, compressão `ZSTD`), auditoria JSON atômica com `SHA-256` de entrada/saída, bloqueio fail-closed para `WDO/SINACOR` e para qualquer `flag` WIN desconhecida fora de `{56, 88, 120}` (incluindo `NULL`).
+  - `scripts/prumo_gates.py`: delegação exclusiva ao núcleo Python (`prumo_engine.validation` + `policy_loader`), aplicando limiares congelados v3.1 (`DSR >= 0.95`, `PBO <= 0.10`, `OOS >= 1.2×MinTRL`, `CPCV >= 0.60` com `purge >= horizonte` e `embargo >= 1%`), bloqueio fail-closed de afrouxamentos e `WDO`, e gravação append-only encadeada por `SHA-256` (`prev_sha256` -> `entry_sha256`) com verificação de cadeia.
+  - `scripts/catalog_and_leak_test.py`: varredura somente-leitura de partições `.parquet` gravando catálogo em SQLite (`SHA-256`, metadados, sinalização `WDO` bloqueado, contagem de crosses `bid >= ask` ativos e brutos) e execução de teste anti-vazamento determinístico (`seed=42`) combinando invariância causal por truncamento temporal, permutação em blocos (`prumo_engine.validation.evaluate_block_permutation_test`) e controle positivo sintético de look-ahead.
+  - `tests/test_scripts_parquet_gates_catalog.py`: `5` testes unitários/negativos cobrindo todos os fluxos e bloqueios fail-closed.
+- **Verificações executadas (`PRUMO_SEED=42`, `PYTHONHASHSEED=42`, `PRUMO_FAIL_CLOSED=true`, `PRUMO_ORDERS_ENABLED=false`):**
+  - Smoke test `scripts/catalog_and_leak_test.py --data-dir data --db artifacts/parquet_catalog_smoke_seed42.sqlite3 --out-json artifacts/parquet_catalog_smoke_seed42.json`: **`PASS`** (`76` partições Parquet catalogadas, `2.040.441` linhas, `6` partições com `bid/ask`, `1.901` crosses ativos `bid>=ask>0` / `51.902` brutos, `21` partições `WDO` marcadas como bloqueadas, `0` corrompidas; teste anti-vazamento em `mt5_raw/WIN$N.parquet`: `causal_truncation_passed=true`, `causal_max_abs_diff=0.0`, `causal_perm_p_value=0.9502`, `synthetic_leak_detected=true` com `p=0.005`, pico RSS `71,69 MB`).
+  - `pytest -v tests/test_scripts_parquet_gates_catalog.py`: **`5 passed in 3.27s`**.
+  - `pytest -q` (suíte completa): **`391 passed in 140.54s`** (`0 failed`, `0 skipped`).
+- **Estado final:** **`AGUARDAR`** (`orders_enabled=false`, `entry_permitted=false`, `fail_closed=true`, `seed=42`, `WDO`/`SINACOR` bloqueados, `main` intocada).
+
+
+---
+
+## Ciclo 106 — Conversão Isolada DuckDB ZSTD de `WIN@D` M1 (2022–2024), Alinhamento de Schema e Catálogo Anti-Vazamento
+- **Data/Horário:** 2026-12-27 18:56 BRT
+- **Branch de desenvolvimento:** `dev/quant-autonomo-v081` (`main` preservada intacta; sem push; `PRUMO_SEED=42`, `PYTHONHASHSEED=42`, `PRUMO_FAIL_CLOSED=true`, `PRUMO_ORDERS_ENABLED=false`, `entry_permitted=false`, `WDO`/`SINACOR` bloqueado `validated=false`, estado `AGUARDAR`).
+- **Inspeção de schema e sobreposição (`WIN$` vs. `WIN@D`):**
+  - `data/parquet/m1/WIN$/year=2021..2026/data.parquet`: `693.158` barras totais (`2022–2024`: `412.560` barras), schema canônico `['datetime' (UTC), 'open', 'high', 'low', 'close', 'tickvol', 'vol', 'spread', 'symbol', 'series_type']` (`series_type="adjusted_continuous"`).
+  - `data/WIN@D_M1_202201030900_202412301824.csv` (`SHA-256` `9b04ab61a9d478d07d1d99ed901e095b7511baedb3a7dd772c230097ab13a3ab`): exatamente `412.560` barras (`100%` dos mesmos timestamps 2022–2024 de `WIN$`), porém com preços ajustados por diferença (`0` barras off-tick na grade `5 pts`, apenas `93` fechamentos idênticos a `WIN$`, diferença máxima `12.932 pts`). Isolado em `data/parquet/m1/WIN@D_2022_2024/` para evitar qualquer sobreposição ou duplicação com `WIN$/`.
+- **Entregáveis e ajustes:**
+  - Criado `scripts/convert_m1_ohlcv_parquet.py` (DuckDB streaming `memory_limit='1GB'`, `threads=2`, compressão `ZSTD`, escrita atômica `.tmp` → `os.replace`, validação fail-closed contra duplicatas/OHLC inválido/volume negativo/`WDO`, auditoria SHA-256).
+  - Ajustado `_infer_symbol_and_wdo_block` em `scripts/catalog_and_leak_test.py` para inspecionar caminho relativo e absoluto (reconhecendo `WIN`/`WDO` quando `--data-dir` aponta diretamente para um subdiretório particionado como `WIN@D_2022_2024/`).
+- **Resultados verificados (`.\engine\.venv\Scripts\python.exe`):**
+  - Conversão `data/parquet/m1/WIN@D_2022_2024/`: **`PASS`** (`412.560` linhas, `0` duplicatas, `0` OHLC inválido, `0` off-tick 5 pts, `52,50 MB` RSS):
+    - `year=2022/data.parquet`: `136.043` linhas · `SHA-256` `0e46e001d9e93a9a07a8589671133a8c74948df11d935c85c6320b63b7312a93`
+    - `year=2023/data.parquet`: `134.962` linhas · `SHA-256` `530759e70fb1af3f1f27cfc259f4e6f16a8cf60dc0fab4d4a237bbde3a38eee7`
+    - `year=2024/data.parquet`: `141.555` linhas · `SHA-256` `7fdc2019549cb3bfd75a8dbd544ed11f7338094d9d0bbcdc9b842aedb9ec8acc`
+  - `scripts/catalog_and_leak_test.py --data-dir data/parquet/m1/WIN@D_2022_2024`: **`PASS`** (`3` partições, `412.560` linhas, `0` corrompidas, `causal_truncation_passed=true`, `causal_max_abs_diff=0.0`, `causal_perm_p_value=0.2189`, `synthetic_leak_detected=true` `p=0.005`, `71,42 MB` RSS).
+  - `pytest -v tests/test_scripts_parquet_gates_catalog.py`: **`5 passed in 4.82s`**.
+- **Estado final:** **`AGUARDAR`** (`orders_enabled=false`, `entry_permitted=false`, `fail_closed=true`, `seed=42`, `WDO`/`SINACOR` bloqueados, `main` intocada).
