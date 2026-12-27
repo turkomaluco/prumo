@@ -48,6 +48,32 @@ HASH_CHUNK_BYTES = 1024 * 1024  # 1 MiB streaming
 BITMASK_EXT_1024 = 0x0400  # 1024
 KNOWN_MASK_047E = 0x047E   # 1150
 
+BITMASK_047E_DECOMPOSITION: dict[str, Any] = {
+    "ext_bit_1024_hex": "0x0400",
+    "known_mask_hex": "0x047E",
+    "known_mask_int": KNOWN_MASK_047E,
+    "bits": {
+        "0x0002": {"int": 2, "name": "TICK_FLAG_BID", "role": "quote_only_sem_trade"},
+        "0x0004": {"int": 4, "name": "TICK_FLAG_ASK", "role": "quote_only_sem_trade"},
+        "0x0008": {"int": 8, "name": "TICK_FLAG_LAST", "role": "ultimo_negocio"},
+        "0x0010": {"int": 16, "name": "TICK_FLAG_VOLUME", "role": "volume_negocio"},
+        "0x0020": {"int": 32, "name": "TICK_FLAG_BUY", "role": "agressao_compra"},
+        "0x0040": {"int": 64, "name": "TICK_FLAG_SELL", "role": "agressao_venda"},
+        "0x0400": {
+            "int": 1024,
+            "name": "TICK_FLAG_MT5_EXT_1024",
+            "role": "bit_estendido_mt5_b3_removido_apenas_em_core_flag_para_segregacao_em_quarentena_sem_afrouxar_fail_closed",
+        },
+    },
+    "quarantine_policy": {
+        "l1_clean_core_flags": [2, 4, 6, 56, 88],
+        "ambiguous_quarantine_core_flags": [120],
+        "crossed_or_zero_l1": "bid<=0 OR ask<=0 OR bid>=ask -> quarantine.parquet",
+        "unmapped_known_core_flags": "fail_closed_conservation_abort",
+        "unknown_bits_outside_0x047E": "fail_closed_abort_zero_parquet_written",
+    },
+}
+
 _MEM_RE = re.compile(r"^\s*(\d+(?:\.\d+)?)\s*(MB|MIB|GB|GIB)\s*$", re.IGNORECASE)
 _WDO_RE = re.compile(r"(^|[\\/_\-])(WDO|DOL)", re.IGNORECASE)
 _WIN_INDIVIDUAL_RE = re.compile(r"^(WIN[GJMQVZ]\d{2})(?:_|$)", re.IGNORECASE)
@@ -155,6 +181,10 @@ def _convert_single_contract(
                  WHEN (TRY_CAST({qf} AS BIGINT) & ~CAST({KNOWN_MASK_047E} AS BIGINT)) <> 0 THEN 1
                  ELSE 0
             END AS _has_unknown_bits,
+            CASE WHEN TRY_CAST({qf} AS BIGINT) IS NOT NULL
+                  AND (TRY_CAST({qf} AS BIGINT) & CAST({BITMASK_EXT_1024} AS BIGINT)) <> 0
+                 THEN 1 ELSE 0
+            END AS _has_bit_1024,
             CASE WHEN CAST({qb} AS DOUBLE) IS NULL OR CAST({qa} AS DOUBLE) IS NULL
                    OR CAST({qb} AS DOUBLE) <= 0 OR CAST({qa} AS DOUBLE) <= 0
                    OR CAST({qb} AS DOUBLE) >= CAST({qa} AS DOUBLE)
@@ -176,7 +206,8 @@ def _convert_single_contract(
             SUM(CASE WHEN core_flag = 120 THEN 1 ELSE 0 END) AS quarantine_ambiguous_120,
             SUM(_is_crossed_or_zero) AS quarantine_crossed_or_zero,
             SUM(CASE WHEN _is_crossed_or_zero = 0 AND core_flag IN (56, 88, 2, 4, 6) THEN 1 ELSE 0 END) AS l1_clean_rows,
-            SUM(CASE WHEN _is_crossed_or_zero = 1 OR core_flag = 120 THEN 1 ELSE 0 END) AS quarantine_rows
+            SUM(CASE WHEN _is_crossed_or_zero = 1 OR core_flag = 120 THEN 1 ELSE 0 END) AS quarantine_rows,
+            SUM(_has_bit_1024) AS rows_with_bit_1024
         FROM _classified_ticks;
         """
     ).fetchone()
@@ -185,6 +216,8 @@ def _convert_single_contract(
     unknown_bits = int(stats[1] or 0)
     l1_clean_rows = int(stats[8] or 0)
     quarantine_rows = int(stats[9] or 0)
+    rows_with_bit_1024 = int(stats[10] or 0)
+    rows_without_bit_1024 = total_rows - rows_with_bit_1024
 
     if total_rows <= 0:
         raise ValueError(f"BLOQUEADO (fail-closed): arquivo vazio: {src_path.name}")
@@ -196,6 +229,17 @@ def _convert_single_contract(
         raise ValueError(
             f"BLOQUEADO (fail-closed): bits de flag fora de 0x047E detectados em {src_path.name}: "
             f"{ {str(r[0]): int(r[1]) for r in unk} }"
+        )
+    if (l1_clean_rows + quarantine_rows) != total_rows:
+        unmapped = con.execute(
+            "SELECT COALESCE(CAST(core_flag AS VARCHAR), 'NULL'), COUNT(*) FROM _classified_ticks "
+            "WHERE NOT ((_is_crossed_or_zero = 0 AND core_flag IN (56, 88, 2, 4, 6)) "
+            "OR (_is_crossed_or_zero = 1 OR core_flag = 120)) GROUP BY 1 ORDER BY 2 DESC;"
+        ).fetchall()
+        raise ValueError(
+            f"BLOQUEADO (fail-closed): quebra de conservacao de contagem em {src_path.name}: "
+            f"l1_clean_rows({l1_clean_rows}) + quarantine_rows({quarantine_rows}) != total_rows({total_rows}); "
+            f"core_flags_nao_mapeadas={ {str(r[0]): int(r[1]) for r in unmapped} }"
         )
     if l1_clean_rows <= 0:
         raise ValueError(
@@ -218,7 +262,7 @@ def _convert_single_contract(
             f"""
             COPY (
                 SELECT
-                    * EXCLUDE (_flg_i, _has_unknown_bits, _is_crossed_or_zero),
+                    * EXCLUDE (_flg_i, _has_unknown_bits, _has_bit_1024, _is_crossed_or_zero),
                     CASE
                         WHEN core_flag = 56 THEN 'trade_buy'
                         WHEN core_flag = 88 THEN 'trade_sell'
@@ -239,7 +283,7 @@ def _convert_single_contract(
                 f"""
                 COPY (
                     SELECT
-                        * EXCLUDE (_flg_i, _has_unknown_bits, _is_crossed_or_zero),
+                        * EXCLUDE (_flg_i, _has_unknown_bits, _has_bit_1024, _is_crossed_or_zero),
                         CASE
                             WHEN core_flag = 120 AND _is_crossed_or_zero = 1 THEN 'quarantine_ambiguous_120_and_crossed'
                             WHEN core_flag = 120 THEN 'quarantine_ambiguous_120'
@@ -256,6 +300,24 @@ def _convert_single_contract(
             quar_size = quar_pq.stat().st_size
         elif quar_pq.exists():
             quar_pq.unlink()
+
+        # Revalidacao fail-closed pos-escrita: soma exata das linhas gravadas deve igualar total_rows
+        written_clean = int(
+            con.execute(f"SELECT COUNT(*) FROM read_parquet('{_sql_quote(str(clean_pq.resolve()))}');").fetchone()[0]
+        )
+        written_quar = (
+            int(con.execute(f"SELECT COUNT(*) FROM read_parquet('{_sql_quote(str(quar_pq.resolve()))}');").fetchone()[0])
+            if quar_sha
+            else 0
+        )
+        if written_clean != l1_clean_rows or written_quar != quarantine_rows or (written_clean + written_quar) != total_rows:
+            for p_bad in (clean_pq, quar_pq):
+                if p_bad.exists():
+                    p_bad.unlink()
+            raise RuntimeError(
+                f"BLOQUEADO (fail-closed): divergencia de conservacao pos-escrita em {src_path.name}: "
+                f"written_clean={written_clean}, written_quar={written_quar}, total_rows={total_rows}"
+            )
     finally:
         for tmp in (clean_tmp, quar_tmp):
             if tmp.exists():
@@ -276,6 +338,19 @@ def _convert_single_contract(
         "quarantine_sha256": quar_sha,
         "quarantine_size_bytes": quar_size,
         "compression": "ZSTD",
+        "bit_1024_breakdown": {
+            "rows_with_bit_1024": rows_with_bit_1024,
+            "rows_without_bit_1024": rows_without_bit_1024,
+            "role": BITMASK_047E_DECOMPOSITION["bits"]["0x0400"]["role"],
+        },
+        "conservation_check": {
+            "total_rows": total_rows,
+            "l1_clean_rows": l1_clean_rows,
+            "quarantine_rows": quarantine_rows,
+            "sum_clean_plus_quarantine": l1_clean_rows + quarantine_rows,
+            "unaccounted_rows": total_rows - (l1_clean_rows + quarantine_rows),
+            "exact_match": (l1_clean_rows + quarantine_rows) == total_rows,
+        },
         "counts": {
             "total_rows": total_rows,
             "l1_clean_rows": l1_clean_rows,
@@ -360,6 +435,8 @@ def convert_win_ticks_filtered(
         "total_rows": sum(c["counts"]["total_rows"] for c in contracts_out),
         "l1_clean_rows": sum(c["counts"]["l1_clean_rows"] for c in contracts_out),
         "quarantine_rows": sum(c["counts"]["quarantine_rows"] for c in contracts_out),
+        "rows_with_bit_1024": sum(c["bit_1024_breakdown"]["rows_with_bit_1024"] for c in contracts_out),
+        "rows_without_bit_1024": sum(c["bit_1024_breakdown"]["rows_without_bit_1024"] for c in contracts_out),
         "trade_buy": sum(c["counts"]["trade_buy"] for c in contracts_out),
         "trade_sell": sum(c["counts"]["trade_sell"] for c in contracts_out),
         "quote_only_clean": sum(c["counts"]["quote_only_clean"] for c in contracts_out),
@@ -367,6 +444,7 @@ def convert_win_ticks_filtered(
         "quarantine_ambiguous_120": sum(c["counts"]["quarantine_ambiguous_120"] for c in contracts_out),
         "quarantine_crossed_or_zero": sum(c["counts"]["quarantine_crossed_or_zero"] for c in contracts_out),
         "quarantine_unknown_bits": 0,
+        "conservation_exact_match": all(c["conservation_check"]["exact_match"] for c in contracts_out),
     }
 
     manifest = {
@@ -375,7 +453,7 @@ def convert_win_ticks_filtered(
         "status": "PASS",
         "output_dir": str(out_dir.resolve()),
         "compression": "ZSTD",
-        "bitmasks": {"ext_bit_1024_hex": "0x0400", "known_mask_hex": "0x047E", "known_mask_int": KNOWN_MASK_047E},
+        "bitmasks": BITMASK_047E_DECOMPOSITION,
         "blocked_wdo_files_skipped": blocked_wdo,
         "blocked_non_l1_continuous_skipped": blocked_continuous,
         "totals": totals,

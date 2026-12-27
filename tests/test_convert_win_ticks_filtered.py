@@ -125,3 +125,60 @@ def test_blocks_unknown_bits_wdo_win_n_and_memory_above_cap(tmp_path: Path):
             manifest_json=manifest_json,
             memory_limit="3GB",
         )
+
+
+def test_bitmask_0x047e_decomposition_bit1024_and_exact_conservation_fail_closed(tmp_path: Path):
+    # Mix de linhas COM bit 1024 (1080, 1144) e SEM bit 1024 (88, 2) -> conservacao exata 4 == 3 + 1
+    mixed = _write_ticks(
+        tmp_path / "WING27_ticks.parquet",
+        [
+            (128500.0, 128505.0, 1080),  # com bit 1024 -> l1_clean
+            (128500.0, 128505.0, 88),    # sem bit 1024 -> l1_clean
+            (128500.0, 128505.0, 2),     # sem bit 1024 -> l1_clean
+            (128500.0, 128505.0, 1144),  # com bit 1024 -> quarantine_ambiguous_120
+        ],
+    )
+    out_dir = tmp_path / "ticks_filtered_ok"
+    manifest_json = tmp_path / "manifest_ok.json"
+    manifest = filt_mod.convert_win_ticks_filtered(
+        input_files=[mixed],
+        out_dir=out_dir,
+        manifest_json=manifest_json,
+    )
+
+    assert manifest["bitmasks"]["known_mask_hex"] == "0x047E"
+    assert manifest["bitmasks"]["bits"]["0x0400"]["int"] == 1024
+    assert manifest["totals"]["rows_with_bit_1024"] == 2
+    assert manifest["totals"]["rows_without_bit_1024"] == 2
+    assert manifest["totals"]["conservation_exact_match"] is True
+
+    c = manifest["contracts"][0]
+    assert c["bit_1024_breakdown"]["rows_with_bit_1024"] == 2
+    assert c["bit_1024_breakdown"]["rows_without_bit_1024"] == 2
+    assert c["conservation_check"] == {
+        "total_rows": 4,
+        "l1_clean_rows": 3,
+        "quarantine_rows": 1,
+        "sum_clean_plus_quarantine": 4,
+        "unaccounted_rows": 0,
+        "exact_match": True,
+    }
+
+    # Quebra de conservacao: flag 1048 (= 1024 + 24, LAST|VOLUME sem direcao, dentro de 0x047E)
+    # nao pertence a l1_clean nem a quarantine_120/crossed -> deve falhar fechado sem gravar Parquet
+    unmapped = _write_ticks(
+        tmp_path / "WINZ26_ticks.parquet",
+        [
+            (128500.0, 128505.0, 1080),
+            (128500.0, 128505.0, 1024 | 24),
+        ],
+    )
+    out_bad = tmp_path / "ticks_filtered_bad"
+    with pytest.raises(ValueError, match="quebra de conservacao de contagem"):
+        filt_mod.convert_win_ticks_filtered(
+            input_files=[unmapped],
+            out_dir=out_bad,
+            manifest_json=tmp_path / "manifest_bad.json",
+        )
+    assert not (out_bad / "contract=WINZ26" / "l1_clean.parquet").exists()
+    assert not (out_bad / "contract=WINZ26" / "quarantine.parquet").exists()

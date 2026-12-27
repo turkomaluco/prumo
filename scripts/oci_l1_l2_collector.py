@@ -20,7 +20,7 @@ import math
 import os
 import re
 import sys
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, time as dt_time, timedelta, timezone
 from pathlib import Path
 from typing import Any, Sequence
 
@@ -38,13 +38,35 @@ import duckdb  # noqa: E402
 import pyarrow as pa  # noqa: E402
 import pyarrow.parquet as pq  # noqa: E402
 
-from prumo_engine import hardware_budget, policy_loader, safety  # noqa: E402
+from prumo_engine import hardware_budget, holdout_guard, policy_loader, safety  # noqa: E402
 
 SCHEMA_VERSION = "prumo-oci-l1-l2-collector-v1"
 HASH_CHUNK_BYTES = 1024 * 1024  # 1 MiB streaming
+BITMASK_EXT_1024 = 0x0400
 KNOWN_MASK_047E = 0x047E
 VALID_AGGRESSORS = frozenset({"BUY", "SELL", "NEUTRAL", "QUOTE"})
 BRT = timezone(timedelta(hours=-3))
+B3_WIN_CAPTURE_WINDOW_START_BRT = dt_time(8, 55, 0)
+B3_WIN_CAPTURE_WINDOW_END_BRT = dt_time(18, 32, 0)
+
+BITMASK_047E_DECOMPOSITION: dict[str, Any] = {
+    "ext_bit_1024_hex": "0x0400",
+    "known_mask_hex": "0x047E",
+    "known_mask_int": KNOWN_MASK_047E,
+    "bits": {
+        "0x0002": {"int": 2, "name": "TICK_FLAG_BID", "role": "quote_only_sem_trade"},
+        "0x0004": {"int": 4, "name": "TICK_FLAG_ASK", "role": "quote_only_sem_trade"},
+        "0x0008": {"int": 8, "name": "TICK_FLAG_LAST", "role": "ultimo_negocio"},
+        "0x0010": {"int": 16, "name": "TICK_FLAG_VOLUME", "role": "volume_negocio"},
+        "0x0020": {"int": 32, "name": "TICK_FLAG_BUY", "role": "agressao_compra"},
+        "0x0040": {"int": 64, "name": "TICK_FLAG_SELL", "role": "agressao_venda"},
+        "0x0400": {
+            "int": 1024,
+            "name": "TICK_FLAG_MT5_EXT_1024",
+            "role": "bit_estendido_mt5_b3_permitido_na_mascara_0x047E_sem_afrouxar_quarentena_nem_bits_desconhecidos",
+        },
+    },
+}
 
 _MEM_RE = re.compile(r"^\s*(\d+(?:\.\d+)?)\s*(MB|MIB|GB|GIB)\s*$", re.IGNORECASE)
 _WDO_RE = re.compile(r"^(WDO|DOL)", re.IGNORECASE)
@@ -115,11 +137,38 @@ def validate_contract_fail_closed(contract: str) -> str:
     return clean
 
 
+def _prospective_min_date_from_holdout_policy() -> tuple[date, str]:
+    """Deriva a primeira data prospectiva permitida estritamente apos o Holdout selado."""
+    hp = holdout_guard.load_holdout_policy()
+    sealed_ends: list[date] = []
+    boundaries = hp.get("boundaries")
+    if isinstance(boundaries, dict):
+        for sec in boundaries.values():
+            if isinstance(sec, dict) and sec.get("oos_holdout_end"):
+                sealed_ends.append(date.fromisoformat(str(sec["oos_holdout_end"])[:10]))
+    for rng in hp.get("sealed_ranges") or []:
+        if isinstance(rng, (list, tuple)) and len(rng) == 2 and rng[1]:
+            sealed_ends.append(date.fromisoformat(str(rng[1])[:10]))
+    if not sealed_ends:
+        raise RuntimeError("BLOQUEADO (fail-closed): holdout_policy.yaml sem fronteiras oos_holdout_end validas.")
+    latest_sealed = max(sealed_ends)
+    boundary_sha = str(hp.get("boundary_sha256") or hp.get("policy_sha256") or "")
+    return latest_sealed + timedelta(days=1), boundary_sha
+
+
 def validate_session_date_fail_closed(session_date: str) -> str:
+    """Valida formato ISO e garante que session_date esteja estritamente na janela prospectiva pos-Holdout."""
     clean = (session_date or "").strip()
     if not _ISO_DATE_RE.match(clean):
         raise ValueError(f"BLOQUEADO (fail-closed): session_date invalido {session_date!r}; use YYYY-MM-DD.")
-    datetime.strptime(clean, "%Y-%m-%d")
+    parsed = date.fromisoformat(clean)
+    min_prospective, _boundary_sha = _prospective_min_date_from_holdout_policy()
+    if parsed < min_prospective:
+        raise ValueError(
+            f"BLOQUEADO (fail-closed janela prospectiva/Holdout): session_date={clean} "
+            f"esta fora do escopo prospectivo permitido (exige >= {min_prospective.isoformat()}, "
+            "estritamente apos o Holdout selado em holdout_policy.yaml)."
+        )
     return clean
 
 
@@ -129,9 +178,18 @@ def partition_output_path(out_dir: Path, contract: str, session_date: str) -> Pa
     return out_dir / f"contract={c}" / f"date={d}" / "l1_l2.parquet"
 
 
-def validate_l1_l2_records_fail_closed(records: Sequence[dict[str, Any]], contract: str) -> pa.Table:
-    """Valida estritamente registros L1/L2 contra o schema canonico (fail-closed)."""
+def validate_l1_l2_records_fail_closed(
+    records: Sequence[dict[str, Any]],
+    contract: str,
+    *,
+    expected_session_date: str | None = None,
+) -> pa.Table:
+    """Valida estritamente registros L1/L2 contra o schema canonico, janela prospectiva e horario B3 (fail-closed)."""
     clean_contract = validate_contract_fail_closed(contract)
+    clean_expected_date = (
+        validate_session_date_fail_closed(expected_session_date) if expected_session_date is not None else None
+    )
+    min_prospective, _ = _prospective_min_date_from_holdout_policy()
     if not records:
         raise ValueError("BLOQUEADO (fail-closed): lote L1/L2 vazio.")
 
@@ -146,6 +204,26 @@ def validate_l1_l2_records_fail_closed(records: Sequence[dict[str, Any]], contra
             raise ValueError(f"BLOQUEADO (fail-closed): linha {idx} timestamp_brt invalido: {ts!r}") from exc
         if dt.utcoffset() is None:
             raise ValueError(f"BLOQUEADO (fail-closed): linha {idx} timestamp_brt sem fuso horario: {ts!r}")
+
+        dt_brt = dt.astimezone(BRT)
+        rec_day = dt_brt.date()
+        if rec_day < min_prospective:
+            raise ValueError(
+                f"BLOQUEADO (fail-closed janela prospectiva/Holdout): linha {idx} data BRT {rec_day.isoformat()} "
+                f"< minimo prospectivo {min_prospective.isoformat()}."
+            )
+        if clean_expected_date is not None and rec_day.isoformat() != clean_expected_date:
+            raise ValueError(
+                f"BLOQUEADO (fail-closed): linha {idx} data BRT {rec_day.isoformat()} "
+                f"diverge de session_date={clean_expected_date}."
+            )
+        rec_tod = dt_brt.time()
+        if not (B3_WIN_CAPTURE_WINDOW_START_BRT <= rec_tod <= B3_WIN_CAPTURE_WINDOW_END_BRT):
+            raise ValueError(
+                f"BLOQUEADO (fail-closed janela B3 WIN): linha {idx} horario BRT {rec_tod.isoformat()} "
+                f"fora da janela permitida ({B3_WIN_CAPTURE_WINDOW_START_BRT.isoformat()}-"
+                f"{B3_WIN_CAPTURE_WINDOW_END_BRT.isoformat()})."
+            )
 
         bid = float(rec["bid"])
         ask = float(rec["ask"])
@@ -209,7 +287,9 @@ def write_l1_l2_partition_atomic(
 
     clean_contract = validate_contract_fail_closed(contract)
     clean_date = validate_session_date_fail_closed(session_date)
-    table = validate_l1_l2_records_fail_closed(records, clean_contract)
+    min_prospective, boundary_sha = _prospective_min_date_from_holdout_policy()
+    table = validate_l1_l2_records_fail_closed(records, clean_contract, expected_session_date=clean_date)
+    rows_with_bit_1024 = sum(1 for r in records if (int(r["flags"]) & BITMASK_EXT_1024) != 0)
 
     final_pq = partition_output_path(out_dir, clean_contract, clean_date)
     final_pq.parent.mkdir(parents=True, exist_ok=True)
@@ -237,6 +317,14 @@ def write_l1_l2_partition_atomic(
     finally:
         con.close()
 
+    if verified_rows != len(records):
+        if final_pq.exists():
+            final_pq.unlink()
+        raise RuntimeError(
+            f"BLOQUEADO (fail-closed): quebra de conservacao na escrita L1/L2: "
+            f"verified_rows={verified_rows} != input_rows={len(records)}"
+        )
+
     file_sha = sha256_file_stream(final_pq)
     hw_post = hardware_budget.enforce_memory_budget(context="oci_l1_l2_write_post")
 
@@ -247,6 +335,24 @@ def write_l1_l2_partition_atomic(
         "broker_connected": False,
         "contract": clean_contract,
         "session_date_brt": clean_date,
+        "prospective_guard": {
+            "min_prospective_date_brt": min_prospective.isoformat(),
+            "holdout_boundary_sha256": boundary_sha,
+            "capture_window_brt": [
+                B3_WIN_CAPTURE_WINDOW_START_BRT.isoformat(),
+                B3_WIN_CAPTURE_WINDOW_END_BRT.isoformat(),
+            ],
+        },
+        "bitmasks": BITMASK_047E_DECOMPOSITION,
+        "bit_1024_breakdown": {
+            "rows_with_bit_1024": rows_with_bit_1024,
+            "rows_without_bit_1024": len(records) - rows_with_bit_1024,
+        },
+        "conservation_check": {
+            "input_rows": len(records),
+            "verified_written_rows": verified_rows,
+            "exact_match": verified_rows == len(records),
+        },
         "partition_path": str(final_pq.resolve()),
         "partition_rel_path": f"contract={clean_contract}/date={clean_date}/l1_l2.parquet",
         "rows": verified_rows,
@@ -306,6 +412,7 @@ def run_dry_run_schema_validation(
     clean_date = validate_session_date_fail_closed(
         session_date or datetime.now(BRT).strftime("%Y-%m-%d")
     )
+    min_prospective, boundary_sha = _prospective_min_date_from_holdout_policy()
     target_path = partition_output_path(out_dir, clean_contract, clean_date)
 
     # Teste in-memory de esquema PyArrow + DuckDB (zero escrita em disco, zero conexao externa)
@@ -325,6 +432,7 @@ def run_dry_run_schema_validation(
             }
         ],
         clean_contract,
+        expected_session_date=clean_date,
     )
 
     con = duckdb.connect(":memory:")
@@ -346,6 +454,15 @@ def run_dry_run_schema_validation(
         "files_written": 0,
         "contract": clean_contract,
         "session_date_brt": clean_date,
+        "prospective_guard": {
+            "min_prospective_date_brt": min_prospective.isoformat(),
+            "holdout_boundary_sha256": boundary_sha,
+            "capture_window_brt": [
+                B3_WIN_CAPTURE_WINDOW_START_BRT.isoformat(),
+                B3_WIN_CAPTURE_WINDOW_END_BRT.isoformat(),
+            ],
+        },
+        "bitmasks": BITMASK_047E_DECOMPOSITION,
         "planned_partition_path": str(target_path),
         "schema_fields": [{"name": f.name, "type": str(f.type), "nullable": f.nullable} for f in L1_L2_PARQUET_SCHEMA],
         "in_memory_check": {

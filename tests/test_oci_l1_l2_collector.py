@@ -134,3 +134,96 @@ def test_blocks_wdo_continuous_live_mode_crossed_book_and_memory_cap(tmp_path: P
             ],
             "WING27",
         )
+
+
+def test_prospective_date_and_b3_window_guard_and_bitmask_decomposition(tmp_path: Path):
+    # Dry-run expoe decomposicao 0x047E + guarda prospectiva
+    rep = col_mod.run_dry_run_schema_validation(contract="WING27", session_date="2026-12-28", out_dir=tmp_path / "d")
+    assert rep["bitmasks"]["known_mask_hex"] == "0x047E"
+    assert rep["bitmasks"]["bits"]["0x0400"]["int"] == 1024
+    assert rep["prospective_guard"]["min_prospective_date_brt"] == "2026-12-17"
+
+    # Datas dentro do Holdout selado ou retroativas (<= 2026-12-16) sao bloqueadas fail-closed
+    for blocked_date in ("2026-12-16", "2026-12-15", "2026-02-10", "2024-05-01"):
+        with pytest.raises(ValueError, match="janela prospectiva/Holdout"):
+            col_mod.run_dry_run_schema_validation(contract="WING27", session_date=blocked_date)
+        assert col_mod.main(["--dry-run", "--contract", "WING27", "--session-date", blocked_date]) == 2
+
+    # Registro com data divergente do session_date e rejeitado fail-closed
+    with pytest.raises(ValueError, match="diverge de session_date"):
+        col_mod.validate_l1_l2_records_fail_closed(
+            [
+                {
+                    "timestamp_brt": "2026-12-29T09:05:00-03:00",
+                    "contract": "WING27",
+                    "bid": 128500.0,
+                    "ask": 128505.0,
+                    "bid_size": 10,
+                    "ask_size": 10,
+                    "last": 128505.0,
+                    "volume": 1,
+                    "aggressor": "BUY",
+                    "flags": 1080,
+                }
+            ],
+            "WING27",
+            expected_session_date="2026-12-28",
+        )
+
+    # Registro fora da janela B3 WIN (08:55-18:32 BRT) e rejeitado fail-closed
+    for off_session_ts in ("2026-12-28T08:00:00-03:00", "2026-12-28T19:00:00-03:00"):
+        with pytest.raises(ValueError, match="janela B3 WIN"):
+            col_mod.validate_l1_l2_records_fail_closed(
+                [
+                    {
+                        "timestamp_brt": off_session_ts,
+                        "contract": "WING27",
+                        "bid": 128500.0,
+                        "ask": 128505.0,
+                        "bid_size": 10,
+                        "ask_size": 10,
+                        "last": 128505.0,
+                        "volume": 1,
+                        "aggressor": "BUY",
+                        "flags": 1080,
+                    }
+                ],
+                "WING27",
+                expected_session_date="2026-12-28",
+            )
+
+    # Escrita atomica expoe bit_1024_breakdown e conservation_check exato
+    entry = col_mod.write_l1_l2_partition_atomic(
+        records=[
+            {
+                "timestamp_brt": "2026-12-28T09:05:00-03:00",
+                "contract": "WING27",
+                "bid": 128500.0,
+                "ask": 128505.0,
+                "bid_size": 10,
+                "ask_size": 12,
+                "last": 128505.0,
+                "volume": 3,
+                "aggressor": "BUY",
+                "flags": 1080,  # com bit 1024
+            },
+            {
+                "timestamp_brt": "2026-12-28T09:05:01-03:00",
+                "contract": "WING27",
+                "bid": 128500.0,
+                "ask": 128505.0,
+                "bid_size": 10,
+                "ask_size": 12,
+                "last": 128500.0,
+                "volume": 2,
+                "aggressor": "SELL",
+                "flags": 88,    # sem bit 1024
+            },
+        ],
+        contract="WING27",
+        session_date="2026-12-28",
+        out_dir=tmp_path / "l1_l2",
+        index_jsonl=tmp_path / "idx.jsonl",
+    )
+    assert entry["bit_1024_breakdown"] == {"rows_with_bit_1024": 1, "rows_without_bit_1024": 1}
+    assert entry["conservation_check"] == {"input_rows": 2, "verified_written_rows": 2, "exact_match": True}
