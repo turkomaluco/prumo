@@ -53,23 +53,30 @@ def test_forward_journal_auto_resolve_and_reaction_capture(tmp_path, monkeypatch
         "expected_cost": 0.5,
         "decision": "CANDIDATO_A_ENTRADA",
     })
-    future = datetime.now(timezone.utc) + timedelta(minutes=5)
+    now_utc = datetime.now(timezone.utc) + timedelta(minutes=5)
     bars = [
-        {"timestamp": future.isoformat(), "open": 130000.0, "high": 130120.0, "low": 129980.0, "close": 130100.0},
-        {"timestamp": (future + timedelta(minutes=5)).isoformat(), "open": 130100.0, "high": 130250.0, "low": 130090.0, "close": 130220.0},
-        {"timestamp": (future + timedelta(minutes=15)).isoformat(), "open": 130220.0, "high": 130300.0, "low": 130180.0, "close": 130280.0},
-        {"timestamp": (future + timedelta(minutes=60)).isoformat(), "open": 130280.0, "high": 130310.0, "low": 130140.0, "close": 130150.0},
+        {"timestamp": now_utc.isoformat(), "open": 130000.0, "high": 130120.0, "low": 129980.0, "close": 130100.0},
+        {"timestamp": (now_utc + timedelta(minutes=5)).isoformat(), "open": 130100.0, "high": 130250.0, "low": 130090.0, "close": 130220.0},
+        {"timestamp": (now_utc + timedelta(minutes=15)).isoformat(), "open": 130220.0, "high": 130300.0, "low": 130180.0, "close": 130280.0},
+        {"timestamp": (now_utc + timedelta(minutes=60)).isoformat(), "open": 130280.0, "high": 130310.0, "low": 130140.0, "close": 130150.0},
     ]
     resolved = forward_journal.auto_resolve_from_bars(bars, "WIN")
     assert resolved["resolved"] == 1
     assert resolved["details"][0]["decision_id"] == rec["decision_id"]
     assert resolved["details"][0]["outcome"] == "target"
 
+    event_dt = datetime(2026, 4, 10, 14, 0, tzinfo=timezone.utc)  # 11:00 BRT (evita virada de dia em +60m)
+    event_bars = [
+        {"timestamp": event_dt.isoformat(), "open": 130000.0, "high": 130120.0, "low": 129980.0, "close": 130100.0},
+        {"timestamp": (event_dt + timedelta(minutes=5)).isoformat(), "open": 130100.0, "high": 130250.0, "low": 130090.0, "close": 130220.0},
+        {"timestamp": (event_dt + timedelta(minutes=15)).isoformat(), "open": 130220.0, "high": 130300.0, "low": 130180.0, "close": 130280.0},
+        {"timestamp": (event_dt + timedelta(minutes=60)).isoformat(), "open": 130280.0, "high": 130310.0, "low": 130140.0, "close": 130150.0},
+    ]
     cap = forward_journal.capture_event_reactions_from_bars(
         event_uid="bcb-copom-test",
         instrument="WIN",
-        scheduled_at=future.isoformat(),
-        bars=bars,
+        scheduled_at=event_dt.isoformat(),
+        bars=event_bars,
     )
     assert cap["recorded"] == 3
     summary = forward_journal.summarize_conditional_reactions("WIN")
