@@ -164,8 +164,8 @@ def main() -> int:
             try:
                 if proc.stdin:
                     proc.stdin.close()
-            except Exception:
-                pass
+            except OSError as exc:
+                print(f"[WARN] Falha ao fechar stdin do sidecar: {exc}", file=sys.stderr)
             proc.terminate()
             try:
                 proc.wait(timeout=5)

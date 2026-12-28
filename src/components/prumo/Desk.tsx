@@ -33,7 +33,8 @@ export function Desk() {
       try {
         const feed = (await getFeedStatus()) as { active_adapter?: string };
         if (active) setFeedLabel(feed.active_adapter ?? "none");
-      } catch {
+      } catch (err) {
+        console.warn("[Desk] Falha ao consultar status do feed:", err);
         if (active) setFeedLabel("offline");
       }
       try {
@@ -44,8 +45,8 @@ export function Desk() {
           const ts = Math.floor(new Date(ev.starts_at).getTime() / 1000);
           if (Number.isFinite(ts)) next.push({ time: ts, label: `BCB: ${ev.title}`, kind: "bcb" });
         }
-      } catch {
-        /* motor offline */
+      } catch (err) {
+        console.warn("[Desk] Calendário BCB indisponível (motor offline):", err);
       }
       try {
         const mac = (await getMacroSurprises()) as {
@@ -58,8 +59,8 @@ export function Desk() {
             next.push({ time: ts, label: `Surpresa ${m.indicator}: ${sign}${m.surprise}`, kind: "bcb" });
           }
         }
-      } catch {
-        /* motor offline */
+      } catch (err) {
+        console.warn("[Desk] Surpresas macro indisponíveis (motor offline):", err);
       }
       try {
         const news = await engineRequest<NewsResponse>("/api/v1/intelligence/news?limit=30&min_relevance=60");
@@ -67,8 +68,8 @@ export function Desk() {
           const ts = Math.floor(new Date(item.published_at).getTime() / 1000);
           if (Number.isFinite(ts)) next.push({ time: ts, label: item.title, kind: "news_high" });
         }
-      } catch {
-        /* motor offline */
+      } catch (err) {
+        console.warn("[Desk] Notícias indisponíveis (motor offline):", err);
       }
       if (active) setChartMarkers(next);
     };
@@ -79,8 +80,10 @@ export function Desk() {
   }, []);
 
   const scene = SCENES.find((item) => item.id === desk.sceneId) ?? SCENES[0];
+  // Abertura oficial B3 em 09:00 America/Sao_Paulo (-03:00) = 12:00 UTC, alinhada aos marcadores ISO
+  const demoOpenBrtSec = Math.floor(Date.parse("2026-12-01T09:00:00-03:00") / 1000);
   const chartBars = scene.bars.map((b, idx) => ({
-    t: Math.floor(Date.UTC(2026, 11, 1, 9, 0, 0) / 1000) + idx * 300,
+    t: demoOpenBrtSec + idx * 300,
     o: b.o,
     h: b.h,
     l: b.l,

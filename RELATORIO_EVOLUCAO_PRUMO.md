@@ -2959,3 +2959,30 @@ Foram detectados e formalmente resolvidos **2 conflitos** entre `PLANO_ALPHA_PRU
 - **Item 8:** `ORB15_VWAP_VOL_BE1R` formalmente encerrada em **No-Go** (reprovada em todos os gates congelados v3.1).
 - **Item 10:** ritual formal Go/No-Go mantido em **`AGUARDAR`** até evidência estatística não-OHLCV aprovada simultaneamente em todos os critérios v3.1.
 - **Estado final:** **`AGUARDAR`** (`orders_enabled=false`, `entry_permitted=false`, `fail_closed=true`, `seed=42`, `WDO`/`SINACOR` bloqueados, `main` intocada).
+
+
+---
+
+## Ciclo 112 — Correção `MT5_BROKER_BRT_PACKED_AS_UTC`, Gate de Feriado Útil (`STATUS_OK_NO_NEW_SESSIONS`), Recoleta dos 5 CSVs Legados, Higiene UI/Scripts e Pacote Isolado Colab
+- **Data/Horário:** 2026-12-28 19:40 BRT
+- **Branch de desenvolvimento:** `dev/quant-autonomo-v081` (base `ff0990f`; `main`, Holdout selado, Trial Ledger oficial e evidências históricas 100% intocados; sem `git push`).
+- **Travas Permanentes Confirmadas:** `PRUMO_SEED=42` · `PYTHONHASHSEED=42` · `PRUMO_FAIL_CLOSED=true` · `PRUMO_ORDERS_ENABLED=false` · `entry_permitted=false` · `WDO/SINACOR` bloqueado (`validated: false`) · estado operacional **`AGUARDAR`**.
+
+### 1. Correções na Coleta Diária MT5 (`scripts/mt5_daily_collect.py` e `scripts/run_mt5_daily.ps1`)
+- **`scripts/mt5_daily_collect.py`:** corrigido bug crítico de duplo offset UTC→BRT (`395–396` barras `08:50–15:24/31` → `561–566` barras `09:00/03–18:24/31` com `epoch_mode=MT5_BROKER_BRT_PACKED_AS_UTC`), integrado `prumo_engine.b3_calendar.is_b3_business_day()` emitindo `NON_TRADING_DAY_SKIP` (`exit 0`) em feriados/fins de semana B3 (resolvendo `py_exit=1` em `2026-12-24` e `2026-12-25`), adicionadas checagens fail-closed de travas (`PRUMO_SEED=42`, `PYTHONHASHSEED=42`, bloqueio explícito `WDO/DOL`, `mt5.symbol_select`) e escrita atômica `.tmp` → `os.replace` para CSV e manifesto.
+- **`scripts/run_mt5_daily.ps1`:** eliminado vazamento de `$env:PRUMO_TARGET_DAY` entre iterações via isolamento de `$forcedDay` + limpeza antes/no `finally` de cada iteração; adicionados parâmetros opcionais `-TargetDay` e `-Force` (compatíveis com `\Prumo_MT5_Daily_Collect`, confirmado limpo em `State: Ready` sem argumentos residuais); adicionados contadores (`targets`, `collected`, `uploaded`, `verified`, `failed`, `skipped_exists`, `skipped_holiday`), `SUMMARY:` obrigatório no log, aviso `[WARN_NOTIFY_ICON]` se o `NotifyIcon` falhar mantendo `ALERTA_FALHA_*.txt`, `$proc.Dispose()` + cleanup de temporários, e gate de feriado útil (`STATUS_OK_NO_NEW_SESSIONS` quando `failed == 0` e `100%` dos alvos estão em `SKIP_EXISTS` ou `NON_TRADING_DAY_SKIP`, ex.: `2026-12-31` e `2027-01-01`), preservando fail-closed para falhas reais.
+
+### 2. Fechamento da Coleta das 19:15 (`2026-12-28`) e Recoleta dos 5 CSVs Legados (`-Force`)
+- **Coleta automática das 19:15 (`2026-12-28`):** **`SUMMARY: targets=7 collected=1 uploaded=1 verified=1 failed=0 skipped_exists=4 skipped_holiday=2`**, `WING27_M1_20261228.csv` (`566` barras `09:00–18:31`, `SHA-256: aa05c50b...`, `sha256sum -c OK` na `prumo-oci`), zero alertas pós-19:15 e `.collect.lock` ausente.
+- **Recoleta atômica dos 5 CSVs legados (`2026-12-17..23`, sem apagar arquivos antes):** todos `5/5` confirmados com `MT5_BROKER_BRT_PACKED_AS_UTC`, `scp` e `sha256sum -c OK` na `prumo-oci` (paridade exata com Ciclo 97):
+  - `2026-12-17`: `395` → **`562`** barras (`09:03–18:24`, `SHA-256: 396c8866...`)
+  - `2026-12-18`: `395` → **`562`** barras (`09:03–18:24`, `SHA-256: 0b557aef...`)
+  - `2026-12-21`: `395` → **`563`** barras (`09:02–18:24`, `SHA-256: 0102c55d...`)
+  - `2026-12-22`: `395` → **`563`** barras (`09:02–18:24`, `SHA-256: fe44687d...`)
+  - `2026-12-23`: `396` → **`561`** barras (`09:03–18:24`, `SHA-256: 7aff0927...`)
+
+### 3. Higiene de Exceções, Alinhamento BRT e Pacote Isolado Colab
+- Substituídos blocos `catch`/`except` vazios por tratamento/log explícito em `src/components/prumo/Desk.tsx` (além de alinhar barras demo para `09:00` BRT = `12:00 UTC`), `src/components/prumo/NewsTicker.tsx`, `scripts/run_sidecar_resilience_soak_seed42.py` e `scripts/smoke_test_sidecar_manifesto.py`.
+- `src/components/prumo/CandleChart.tsx` auditado com `0` referências externas em todo o repositório (mantido aguardando confirmação de remoção).
+- Criado pacote isolado fora do repositório em `C:\Temp\colab_lab\win_m1\` contendo exclusivamente os 6 CSVs íntegros de `WING27_M1` (`2026-12-17..23` e `2026-12-28`), manifestos JSON, `SHA256SUMS.txt` verificado e `C:\Temp\colab_lab\README_LAB_OFFLINE.txt` fixando `CLASSIFICATION=LAB_OFFLINE_NON_AUTHORITATIVE`, `ALLOW_PROMOTION=False`, `WDO_COSTS_VALIDATED=False` e `DECISION=AGUARDAR`.
+- **Estado final:** **`AGUARDAR`** (`orders_enabled=false`, `entry_permitted=false`, `fail_closed=true`, `seed=42`, `WDO`/`SINACOR` bloqueados, `main` intocada).

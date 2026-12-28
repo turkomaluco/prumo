@@ -126,15 +126,16 @@ def _spawn_sidecar(exe_path: Path, data_dir: Path, port: int) -> subprocess.Pope
 def _wait_health(base_url: str, timeout_s: float = 30.0) -> float:
     t0 = time.perf_counter()
     deadline = t0 + timeout_s
+    last_err: Exception | None = None
     while time.perf_counter() < deadline:
         try:
             st, body, _ = _http_json(base_url, "/health", timeout=1.5)
             if st == 200 and body.get("status") == "ok":
                 return round(time.perf_counter() - t0, 3)
-        except Exception:
-            pass
+        except Exception as exc:
+            last_err = exc
         time.sleep(0.25)
-    raise TimeoutError(f"Sidecar não respondeu /health em {timeout_s}s")
+    raise TimeoutError(f"Sidecar não respondeu /health em {timeout_s}s (último erro: {last_err!r})")
 
 
 def _percentile(values: list[float], p: float) -> float:

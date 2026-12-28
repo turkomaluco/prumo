@@ -49,8 +49,9 @@ export function NewsTicker() {
         refreshTimerRef.current = null;
         void load();
       }, 8_000);
-    } catch {
-      /* o status do rodapé já mostra falhas */
+    } catch (err) {
+      console.warn("[NewsTicker] Falha ao atualizar notícias:", err);
+      setOffline(err instanceof EngineError ? err.code === "unreachable" || err.code === "timeout" : true);
     }
   }, [load]);
 
